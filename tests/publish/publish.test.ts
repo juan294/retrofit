@@ -132,7 +132,7 @@ describe("the analysis that is published", () => {
     expect(await marker()).toBe("newest");
     const [site] = await d.accounts.listPublishedSites(OWNER);
     expect(site).toMatchObject({ claimId: claim.id, fetchedAt: T2, publishedAt: "2026-11-21T10:00:00.000Z" });
-    expect((await d.accounts.getPublicReport(HOST))?.report).toMatchObject({ status: "ready", scoreVersion: "score/v1", host: HOST, fetchedAt: T2 });
+    expect((await d.accounts.getPublicReport(HOST))?.report).toMatchObject({ status: "ready", scoreVersion: "score/v2", host: HOST, fetchedAt: T2 });
   });
 
   // P4-R3. Fails if the last started analysis wins over one with a newer read (it can use an older cached read of another typed address).

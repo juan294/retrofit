@@ -84,6 +84,46 @@ describe("crawlSite", () => {
     expect(JSON.stringify(snapshot)).not.toContain("hello@crumb-and-crust.example");
   });
 
+  it.each([
+    { reason: "first HTTP declaration", robotsStatus: 200, declarations: ["invalid", "ftp://example.test/map", "{{origin}}/maps/site.xml", "{{origin}}/other.xml"], path: "/maps/site.xml", status: 200 },
+    { reason: "missing declared file", robotsStatus: 200, declarations: ["{{origin}}/missing.xml"], path: "/missing.xml", status: 404 },
+    { reason: "no declaration", robotsStatus: 200, declarations: [], path: "/sitemap.xml", status: 200 },
+    { reason: "FTP declaration", robotsStatus: 200, declarations: ["ftp://example.test/map"], path: "/sitemap.xml", status: 200 },
+    { reason: "credential-bearing declaration", robotsStatus: 200, declarations: ["https://user:example@maps.example.test/private.xml"], path: "/sitemap.xml", status: 200 },
+    { reason: "oversized declaration", robotsStatus: 200, declarations: [`{{origin}}/${"x".repeat(5000)}`], path: "/sitemap.xml", status: 200 },
+    { reason: "robots error page", robotsStatus: 404, declarations: ["{{origin}}/missing.xml"], path: "/sitemap.xml", status: 200 },
+  ])("probes the sitemap for a $reason", async ({ robotsStatus, declarations, path, status }) => {
+    const site: FixtureSite = {
+      ...bakery,
+      "/robots.txt": {
+        status: robotsStatus,
+        headers: { "content-type": "text/plain" },
+        body: ["User-agent: *", "Allow: /", ...declarations.map((url) => `Sitemap: ${url}`)].join("\n"),
+      },
+      "/maps/site.xml": { headers: { "content-type": "application/xml" }, body: "<urlset/>" },
+    };
+    const { snapshot, server } = await crawl({ "bakery.fixture.test": site }, "bakery.fixture.test");
+    expect(snapshot.probes.sitemap).toMatchObject({ url: server.origin("bakery.fixture.test") + path, status });
+    if (path === "/maps/site.xml") expect(snapshot.probes.sitemap.body).toBe("<urlset/>");
+  });
+
+  it("applies the other host's robots rules to a declared sitemap and records its unread URL", async () => {
+    const server = await serveSites((origin) => ({
+      "bakery.fixture.test": {
+        ...bakery,
+        "/robots.txt": { headers: { "content-type": "text/plain" }, body: `User-agent: *\nAllow: /\nSitemap: ${origin("maps.fixture.test")}/site.xml` },
+      },
+      "maps.fixture.test": {
+        "/robots.txt": { headers: { "content-type": "text/plain" }, body: "User-agent: *\nDisallow: /site.xml" },
+      },
+    }));
+    close = () => server.close();
+    const { fetch, clock } = fakeTimeContext();
+    const snapshot = await crawlSite(server.origin("bakery.fixture.test"), { config, fetch, clock });
+    expect(snapshot?.probes.sitemap).toMatchObject({ url: `${server.origin("maps.fixture.test")}/site.xml`, status: null, body: null });
+    expect(server.requests.filter((r) => r.host === "maps.fixture.test").map((r) => r.path)).toEqual(["/robots.txt"]);
+  });
+
   // Fails if SKIP_PATH stops matching sign-in, account or cart paths.
   it("never requests login, account or cart pages", async () => {
     const { snapshot, server } = await crawl({ "bakery.fixture.test": bakery }, "bakery.fixture.test");

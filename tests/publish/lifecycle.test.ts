@@ -110,7 +110,7 @@ describe("the public page read", () => {
         return (t[name] as (...a: unknown[]) => unknown)(...args);
       },
     });
-    expect(await readPublishedPage({ accounts }, HOST)).toMatchObject({ host: HOST, fetchedAt: "2026-11-20T08:00:00.000Z", report: { scoreVersion: "score/v1" } });
+    expect(await readPublishedPage({ accounts }, HOST)).toMatchObject({ host: HOST, fetchedAt: "2026-11-20T08:00:00.000Z", report: { scoreVersion: "score/v2" } });
     expect(calls).toEqual(["getPublicReport"]);
     for (const other of ["SHOP.example.com", `${HOST}.`, `${HOST}:443`, "..", `${sha256Hex("x")}`]) expect(await readPublishedPage({ accounts: d.accounts }, other), other).toBeNull();
   });

@@ -187,8 +187,9 @@ export function runtimeWaitUntil(task: Promise<unknown>): void {
 }
 
 export function getServerDeps(): ServerDeps {
-  if (!singletons.deps) {
-    const config = getConfig();
+  // A development reload replaces the scorer module while the process still holds its previous function.
+  if (!singletons.deps || (process.env.NODE_ENV === "development" && singletons.deps.score !== scoreSnapshot)) {
+    const config = singletons.deps?.config ?? getConfig();
     singletons.deps = {
       config,
       store: getStore(config),

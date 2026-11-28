@@ -24,6 +24,7 @@ import {
 
 export { MAX_TEXT_CHARS };
 
+export const THIN_MAIN_CHARS = 200;
 export const EMAIL_PLACEHOLDER = "[email removed]";
 
 export interface ExtractInput {
@@ -169,11 +170,11 @@ function scrubUrl(url: URL): string | null {
   }
 }
 
+const MAX_LINK_TEXT_CHARS = 2048;
+
 function extractLinks($: CheerioAPI, base: string, host: string): LinkExtract[] {
-  const links: LinkExtract[] = [];
-  const seen = new Set<string>();
+  const links = new Map<string, LinkExtract>();
   for (const el of $("a[href]").toArray()) {
-    if (links.length >= MAX_LINKS) break;
     const raw = ($(el).attr("href") ?? "").trim();
     let href: string | null;
     let sameHost = false;
@@ -188,11 +189,17 @@ function extractLinks($: CheerioAPI, base: string, host: string): LinkExtract[] 
       sameHost = parsed.hostname === host;
       href = scrubUrl(parsed);
     }
-    if (!href || seen.has(href)) continue;
-    seen.add(href);
-    links.push({ href, text: cleanText(nodeText($(el).get(0) as unknown as DomNode, NON_CONTENT), 2048), sameHost });
+    if (!href) continue;
+    const kept = links.get(href);
+    if ((!kept && links.size >= MAX_LINKS) || kept?.text.length === MAX_LINK_TEXT_CHARS) continue;
+    const text = cleanText(nodeText(el, NON_CONTENT), MAX_LINK_TEXT_CHARS);
+    if (!kept) {
+      links.set(href, { href, text, sameHost });
+    } else if (text) {
+      kept.text = kept.text ? clip(`${kept.text} ${text}`, MAX_LINK_TEXT_CHARS) : text;
+    }
   }
-  return links;
+  return [...links.values()];
 }
 
 function extractForms($: CheerioAPI, pageUrl: string, base: string): FormExtract[] {
@@ -511,9 +518,11 @@ export function extractPage(input: ExtractInput): PageExtract {
   let records: RecordCollections = {};
   if (!noindex) {
     const main = $("main").get(0) ?? $("article").get(0);
-    const root = (main ?? $("body").get(0)) as unknown as DomNode | undefined;
-    const skip = main ? NON_CONTENT : NON_CONTENT_OR_CHROME;
-    const full = scrubEmails(normalize(nodeText(root, skip)));
+    let full = scrubEmails(normalize(nodeText(main, NON_CONTENT)));
+    if (full.length < THIN_MAIN_CHARS) {
+      const body = scrubEmails(normalize(nodeText($("body").get(0), NON_CONTENT_OR_CHROME)));
+      if (body.length > full.length) full = body;
+    }
     text = clip(full, MAX_TEXT_CHARS);
     textTruncated = text.length < full.length;
     ({ items: jsonLd, invalid: jsonLdInvalid } = extractJsonLd($));

@@ -5,7 +5,7 @@ import { FIX_HINTS, fixFirst } from "@/lib/score/fixes";
 const check = (id: string, weight: number, result: "pass" | "fail" | "not-checked") => ({ id, weight, result });
 
 describe("fix hints", () => {
-  // Fails if a score/v1 check has no plain-language fix, so "Fix these first" could show a blank line.
+  // Fails if a score/v2 check has no plain-language fix, so "Fix these first" could show a blank line.
   it("every check has a one-sentence fix", () => {
     for (const d of CHECK_DEFINITIONS) {
       expect(FIX_HINTS[d.id]).toMatch(/^[A-Z].{20,220}\.$/);

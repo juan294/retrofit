@@ -4,11 +4,7 @@ This is the single release procedure for Retrofit. Native `rpi-release` delegate
 
 ## Present readiness
 
-v0.1.0 (2026-11-20) and v0.2.0 (2026-11-22, `7aa6eb1`) are released; the machine-readable record is `.rpi/release-profile.json`. The next release is v0.3.0: accounts, claims, publishing, billing in Stripe test mode. It is **not ready** until all of these are true:
-
-- The pre-launch Wave 1 repairs are merged and the gate and the analyzer accept the candidate.
-- Juan approved the texts of `/privacy` and `/terms` (done 2026-11-25; a later change of either text needs a new approval) and did the UI review (owner checks 1 and 5 of the accounts plan).
-- The production steps below are authorized, each one by name.
+v0.1.0 (2026-11-20), v0.2.0 (2026-11-22, `7aa6eb1`), v0.3.0 (2026-11-28, `a585f14`) and v0.3.1 (2026-11-28, `9efc974`, deployment `dpl_3qyUAkdyp8jD4N9ugHSAWtLyo56q`) are released; the machine-readable record is `.rpi/release-profile.json`. The v0.4.0 candidate introduces score/v2. Its rollback target is v0.3.1 (`dpl_3qyUAkdyp8jD4N9ugHSAWtLyo56q`). Each production step of a release needs Juan's authorization by name.
 
 Do not report a test count or coverage that the current gate run did not produce.
 
@@ -23,7 +19,7 @@ Do not report a test count or coverage that the current gate run did not produce
 | State | Supabase Postgres project `retrofit` (us-east-1; functions are pinned to `iad1`). Temporary: crawl jobs, visitor-owned analyses (7 days), free-inference sessions, quotas, the ledger and the overrun hold. Durable since v0.3.0: accounts, claims, saved reports, published sites, API-key hashes, billing rows, notify signups and the Supabase Auth users. Visitor LLM keys stay in the browser and are never server state. |
 | Network | Server: guarded fetch of public sites (robots, pacing, SSRF guard) and the Otari upstream for the free path. Browser: the visitor's provider router or Retrofit's free path, and consented peers. |
 | Release owner | Juan |
-| Rollback | `vercel rollback <previous deployment>` with owner authorization. For v0.3.0 the target is v0.2.0, `dpl_DiLC69wsp8xZ2QJnxa2xD7ehLouu`. Never roll back the migrations: they only add objects, and v0.2.0 uses none of them. Effects of v0.2.0 on v0.3.0 data: public pages and badges answer 404, sign-in links already sent answer 404, and nobody can delete an account or unsubscribe, so fix forward soon. After a rollback, pushes to `main` do not take the domains until a deployment is promoted (INFERRED from Vercel's documentation): end it with `vercel promote <deployment>`. |
+| Rollback | `vercel rollback <previous deployment>` with owner authorization. For v0.3.1 the target is v0.3.0, `dpl_53JsNd2skLdqKr6swQKcrWLhxHbD`; behind it v0.2.0, `dpl_DiLC69wsp8xZ2QJnxa2xD7ehLouu`. Never roll back the migrations: they only add objects, and v0.2.0 uses none of them. Effects of v0.2.0 on v0.3.0 data: public pages and badges answer 404, sign-in links already sent answer 404, and nobody can delete an account or unsubscribe, so fix forward soon. After a rollback, pushes to `main` do not take the domains until a deployment is promoted (INFERRED from Vercel's documentation): end it with `vercel promote <deployment>`. |
 | Hosted CI | `.github/workflows/ci.yml` (Gate and Database) runs on every push of `develop` and `main`. It is a second check, not the release gate: the local gate and the analyzer decide. Sutura owns cadence and routing. |
 | Deadline | Submission closes 2027-01-11 8:00 am PT. Judges need free access until 2027-01-18 17:00 Pacific time (2027-01-19T01:00Z). |
 | Wave A | Mandatory: fixed candidate, nonempty passing evidence, required miss blocks, tag last. |

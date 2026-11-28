@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import BotPage from "@/app/bot/page";
 import { agentTexts, SCORE_ENDPOINT_TEXT } from "@/lib/analysis/texts";
+import { SCORE_VERSION } from "@/lib/score/score";
 import { loadConfig } from "@/lib/config";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -28,8 +29,11 @@ const guide = () => JSON.stringify((JSON.parse(read("public/retrofit_guide.netwo
 describe("the published score texts", () => {
   // Fails if /bot or the tool publishes another text than the contract's.
   it("are the contract's, word for word", async () => {
+    const action = await toolDescription();
+    expect(SCORE_ENDPOINT_TEXT).toContain(SCORE_VERSION);
+    expect(action).toContain(SCORE_VERSION);
     expect(surface1).toContain(`"${SCORE_ENDPOINT_TEXT}"`);
-    expect(surface2).toContain(`"${await toolDescription()}"`);
+    expect(surface2).toContain(`"${action}"`);
     const html = renderToStaticMarkup(createElement(BotPage)).replaceAll("&#x27;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">");
     expect(html).toContain(SCORE_ENDPOINT_TEXT);
   });

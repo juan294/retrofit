@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { visitorTexts } from "../analysis/texts";
+import { SCORE_VERSION } from "../score/definitions";
 import type { Config } from "../config";
 import type { Clock, Store } from "../store/types";
 
@@ -121,7 +122,11 @@ export async function readJobMarkingStale<S, R>(deps: JobDeps, id: string, o: { 
 }
 
 function reusable(job: CrawlJob, config: Config, now: number): boolean {
-  if (job.status === "ready") return now - job.updatedAt <= config.crawlCacheTtlS * 1000;
+  if (job.status === "ready") {
+    const report = job.score;
+    return typeof report === "object" && report !== null && "scoreVersion" in report &&
+      report.scoreVersion === SCORE_VERSION && now - job.updatedAt < config.crawlCacheTtlS * 1000;
+  }
   if (job.status === "crawling") return !isStale(job, config, now);
   if (job.status === "queued") return !isQueueExpired(job, config, now);
   return false;

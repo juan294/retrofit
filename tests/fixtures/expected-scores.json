@@ -1,6 +1,6 @@
 {
-  "scoreVersion": "score/v1",
-  "note": "Written by hand from the score/v1 rules (phase-3.md and docs/research/score-tool-contract.md), not copied from output. Fixture sites run on http over loopback, so sec.https fails for every site.",
+  "scoreVersion": "score/v2",
+  "note": "Derived by hand from the score/v2 table and the fixture markup. Hostile gains four points of passing weight for the Checkout link, giving 40/92. Personal earns 48/86 from robots access, declared XML, body text, title and description, language, JSON-LD, the site owner and contact links. Its Person has no offers, LocalBusiness or forms. Bakery and agentified serve the XML they declare. The other existing check outcomes stay the same. All fixture origins use HTTP.",
   "sites": {
     "bakery": {
       "score": 62,
@@ -72,9 +72,9 @@
       }
     },
     "hostile": {
-      "score": 39,
+      "score": 43,
       "checked": 14,
-      "passed": 5,
+      "passed": 6,
       "checks": {
         "aw.manifest": "fail",
         "aw.network-valid": "fail",
@@ -90,7 +90,7 @@
         "data.offers": "pass",
         "data.hours": "not-checked",
         "act.form-labels": "not-checked",
-        "act.task-links": "fail",
+        "act.task-links": "pass",
         "sec.https": "fail"
       }
     },
@@ -114,6 +114,29 @@
         "data.hours": "not-checked",
         "act.form-labels": "not-checked",
         "act.task-links": "fail",
+        "sec.https": "fail"
+      }
+    },
+    "personal": {
+      "score": 55,
+      "checked": 13,
+      "passed": 8,
+      "checks": {
+        "aw.manifest": "fail",
+        "aw.network-valid": "fail",
+        "aw.cors": "fail",
+        "disc.robots-agents": "pass",
+        "disc.sitemap": "pass",
+        "disc.llms-txt": "fail",
+        "read.server-text": "pass",
+        "read.title-description": "pass",
+        "read.lang": "pass",
+        "data.jsonld": "pass",
+        "data.business": "pass",
+        "data.offers": "not-checked",
+        "data.hours": "not-checked",
+        "act.form-labels": "not-checked",
+        "act.task-links": "pass",
         "sec.https": "fail"
       }
     }

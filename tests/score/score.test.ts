@@ -18,7 +18,7 @@ beforeAll(async () => {
   }
 }, 60_000);
 
-describe("score/v1 table", () => {
+describe("score/v2 table", () => {
   // Fails if a weight changes without a new score version, or a check is added or dropped.
   it("has 16 checks in table order whose weights total 100", () => {
     expect(CHECK_IDS).toEqual([
@@ -40,30 +40,30 @@ describe("scoreChecks", () => {
   // Fails if the score rounds instead of flooring, or divides by all weights instead of checked weights.
   it("floors passed weight over checked weight", () => {
     // aw.manifest 15 pass, aw.network-valid 10 fail, aw.cors 5 fail, disc.robots-agents 8 pass: 23 / 38 = 60.5.
-    const s = scoreChecks(make(["pass", "fail", "fail", "pass"]));
+    const s = scoreChecks(make(["pass", "fail", "fail", "pass"]), { homeRead: true });
     expect(s).toMatchObject({ score: 60, checked: 4, passed: 2 });
-    expect(s.summary).toBe("Agent-readiness score 60 of 100 (score/v1). 2 of 4 checked checks passed. 12 checks were not checked.");
+    expect(s.summary).toBe("Agent-readiness score 60 of 100 (score/v2). 2 of 4 checked checks passed. 12 checks were not checked.");
   });
 
   // Fails if the singular form is lost.
   it("uses the singular for one check not checked", () => {
-    const s = scoreChecks(make([...Array(15).fill("pass"), "not-checked"]));
+    const s = scoreChecks(make([...Array(15).fill("pass"), "not-checked"]), { homeRead: true });
     expect(s.score).toBe(100);
-    expect(s.summary).toBe("Agent-readiness score 100 of 100 (score/v1). 15 of 15 checked checks passed. 1 check was not checked.");
+    expect(s.summary).toBe("Agent-readiness score 100 of 100 (score/v2). 15 of 15 checked checks passed. 1 check was not checked.");
   });
 
   // Fails if a score is given with fewer than 3 checked checks.
   it("gives no score with fewer than 3 checked checks", () => {
-    const s = scoreChecks(make(["pass", "pass"]));
+    const s = scoreChecks(make(["pass", "pass"]), { homeRead: true });
     expect(s).toMatchObject({ score: null, checked: 2, passed: 2 });
     expect(s.summary).toBe("Retrofit could check only 2 of 16 checks, so there is no score.");
-    expect(scoreChecks(make(["pass", "fail", "fail"])).score).toBe(50);
+    expect(scoreChecks(make(["pass", "fail", "fail"]), { homeRead: true }).score).toBe(50);
   });
 });
 
 describe("scoreSnapshot on the fixture sites", () => {
   for (const name of Object.keys(SITES) as (keyof typeof expected.sites)[]) {
-    // Fails if any check rule, weight or the score formula drifts from score/v1.
+    // Fails if any check rule, weight or the score formula drifts from score/v2.
     it(`${name} matches the golden file`, () => {
       const report = reports.get(name)!;
       const want = expected.sites[name];
@@ -72,14 +72,20 @@ describe("scoreSnapshot on the fixture sites", () => {
     });
   }
 
+  it("keeps the probe results but withholds the score when the home page was not read", () => {
+    const report = scoreSnapshot({ ...snapshots.get("bakery")!, pages: [] });
+    expect(report.checks).toHaveLength(16);
+    expect(report).toMatchObject({ checked: 7, score: null, summary: "Retrofit could not read the home page, so there is no score." });
+  });
+
   // Fails if the report shape drifts from the tool contract or names the wrong URL.
   it("returns the contract's report shape", () => {
     const report = reports.get("bakery")!;
     const snapshot = snapshots.get("bakery")!;
     expect(Object.keys(report)).toEqual(["scoreVersion", "url", "finalUrl", "host", "fetchedAt", "score", "checked", "total", "passed", "webmcp", "summary", "checks"]);
-    expect(report).toMatchObject({ scoreVersion: "score/v1", url: snapshot.inputUrl, finalUrl: snapshot.finalUrl, host: snapshot.host, fetchedAt: snapshot.fetchedAt, total: 16, webmcp: "not checked" });
+    expect(report).toMatchObject({ scoreVersion: "score/v2", url: snapshot.inputUrl, finalUrl: snapshot.finalUrl, host: snapshot.host, fetchedAt: snapshot.fetchedAt, total: 16, webmcp: "not checked" });
     expect(report.checks.map((c) => c.id)).toEqual(CHECK_IDS);
-    expect(report.summary).toBe("Agent-readiness score 62 of 100 (score/v1). 11 of 16 checked checks passed. All 16 checks were checked.");
+    expect(report.summary).toBe("Agent-readiness score 62 of 100 (score/v2). 11 of 16 checked checks passed. All 16 checks were checked.");
     expect(report.checks.find((c) => c.id === "data.hours")).toMatchObject({ group: "Structured data", weight: 3, rule: "OpeningHoursSpecification present (not checked without LocalBusiness)" });
   });
 

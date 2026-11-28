@@ -56,7 +56,7 @@ describe("Retrofit's action bridge shares score_site", () => {
   it("asks Retrofit's own score API from the bridge frame and maps a ready answer", async () => {
     const body = {
       status: "ready",
-      scoreVersion: "score/v1",
+      scoreVersion: "score/v2",
       host: "bakery.example",
       score: 62,
       checks: Array.from({ length: 16 }, (_, i) => ({ id: `c${i}`, group: "g", weight: 1, result: "pass", rule: "r", evidence: "e" })),
@@ -110,7 +110,7 @@ describe("score_site polls inside one bridge call", () => {
   const running = () => new Response(JSON.stringify({ status: "running" }), { status: 202, headers: { "content-type": "application/json" } });
   const ready = () =>
     new Response(
-      JSON.stringify({ status: "ready", scoreVersion: "score/v1", host: "bakery.example", score: 62, checks: Array.from({ length: 16 }, (_, i) => ({ id: `c${i}` })) }),
+      JSON.stringify({ status: "ready", scoreVersion: "score/v2", host: "bakery.example", score: 62, checks: Array.from({ length: 16 }, (_, i) => ({ id: `c${i}` })) }),
       { status: 200, headers: { "content-type": "application/json" } },
     );
 

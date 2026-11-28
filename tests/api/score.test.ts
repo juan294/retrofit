@@ -18,6 +18,7 @@ afterEach(async () => {
   close = undefined;
 });
 
+const DAILY_LIMIT_MESSAGE = "Retrofit reached today's analysis limit. Try again tomorrow.";
 const COUNTING_SITE = "Retrofit is still starting another score of this site. Call again in 2 seconds with the same URL.";
 const MESSAGES = {
   missing_url: "Add the website address in the url query parameter, such as /api/score?url=https%3A%2F%2Fexample.com.",
@@ -258,6 +259,9 @@ describe("GET /api/score client limit (contract rule 6)", () => {
     await holdAllSlots(d);
     for (let i = 0; i < 5; i++) expect((await call(d, q("https://a.example.com"))).status).toBe(202);
     expect((await call(d, q("https://b.example.com"))).status).toBe(202);
+    // A v1 report for the next origin cannot bypass the client limit or be returned as a fallback.
+    const old = await startOrJoinCrawl(d, "https://c.example.com");
+    await updateJob(d, (await getJob(d.store, old.jobId))!, { status: "ready", score: { scoreVersion: "score/v1", score: 42 } });
     const limited = await call(d, q("https://c.example.com"));
     expect(limited.status).toBe(429);
     expect(limited.headers.get("retry-after")).toBe("2400");
@@ -300,6 +304,21 @@ describe("GET /api/score client limit (contract rule 6)", () => {
 });
 
 describe("GET /api/score daily cap (contract rule 7)", () => {
+  it("returns the daily limit and its reset time when a fresh v1 report needs a new read", async () => {
+    const fc = fakeClock(Date.parse("2026-11-14T23:55:00.000Z"));
+    const d = testDeps({ clock: fc.clock, env: { CRAWL_MAX_HOSTS_PER_DAY: "1" } });
+    const origin = "https://bakery.example.com";
+    const old = await startOrJoinCrawl(d, origin);
+    await updateJob(d, (await getJob(d.store, old.jobId))!, { status: "ready", score: { scoreVersion: "score/v1", score: 42 } });
+    fc.advance(10 * 60_000);
+    await d.store.incrementWindow("crawl-origins:2026-11-15", 86_400);
+    const res = await call(d, q(origin));
+    expect(res.status).toBe(429);
+    expect(res.json).toEqual({ status: "error", error: "daily_limit", message: DAILY_LIMIT_MESSAGE, retryAt: "2026-11-16T00:00:00.000Z", retryAfterSeconds: 86_100 });
+    expect(res.headers.get("retry-after")).toBe("86100");
+    expect(await d.store.claimNext(CRAWL_QUEUE)).toBeNull();
+  });
+
   // Validation V04. Fails if a score call whose site's daily count is still undecided is admitted (its job
   // queued, so it could pass the daily cap) or refused with daily_limit, instead of a 2 s retry.
   it("answers 503 with Retry-After 2 and queues nothing while the site's daily count is undecided", async () => {
@@ -355,7 +374,8 @@ describe("GET /api/score headers and privacy (contract E33)", () => {
       expect(r.headers.get("cache-control")).toBe("no-store");
       expect(r.headers.get("content-type")).toBe("application/json");
       expect(r.headers.get("set-cookie")).toBeNull();
-      expect(r.body).not.toMatch(/analysis|retrofit_visitor/i);
+      // The contract's daily-limit message contains the ordinary word "analysis".
+      expect(r.body.replace(JSON.stringify(DAILY_LIMIT_MESSAGE), "")).not.toMatch(/analysis|retrofit_visitor/i);
       expect(r.body).not.toContain(`${PUBLIC_ORIGIN}/r/`);
       expect(r.body).not.toContain(`${PUBLIC_ORIGIN}/p/`);
     }
