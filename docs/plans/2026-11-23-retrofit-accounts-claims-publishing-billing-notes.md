@@ -224,3 +224,7 @@ Juan authorized the five production steps by name on 2026-11-28 and accepted the
 - Production evidence (`JUDGE_CODE` from `.env.development.local`, as on 2026-11-21): 24 passed, 0 failed, 0 missing. `node tools/release/analyze-evidence.mjs a585f14 --production .local/evidence/production/dpl_53JsNd2skLdqKr6swQKcrWLhxHbD`: ACCEPTED, 24 required production cases. Log `.local/runs/2026-11-28-release/evidence-a585f14.log`; evidence copied to the main checkout's ignored `.local/evidence/production/dpl_53JsNd2skLdqKr6swQKcrWLhxHbD/`.
 - Rollback target: `dpl_DiLC69wsp8xZ2QJnxa2xD7ehLouu` (v0.2.0).
 - Next: Juan's UI review and owner checks on this deployment (a real sign-in link; a site claimed, published and its badge embedded), then his final acceptance and the tag `v0.3.0` at `a585f14` with the release notes, through `rpi-release`. The `.rpi/release-profile.json` record and the playbook's readiness text are updated with the tag.
+
+### Tag of v0.3.0 (2026-11-28)
+
+Juan accepted v0.3.0 with the release of v0.3.1 and authorized its tag. The annotated tag `v0.3.0` at `a585f14` and the release https://github.com/juan294/retrofit/releases/tag/v0.3.0 (its CHANGELOG section) were published on 2026-11-28; production now serves v0.3.1 (`docs/release/2026-11-28-v0.3.1-notes.md`).
