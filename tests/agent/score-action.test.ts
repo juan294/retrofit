@@ -144,10 +144,12 @@ describe("score_site handler", () => {
   });
 
   it("returns a ready report", async () => {
-    const body = report();
-    fetchMock.mockResolvedValueOnce(json(200, body));
     const d = await register();
-    expect(await d.execute({ url: "bakery.example.com" }, ctx())).toEqual({ ok: true, status: "ready", report: body });
+    for (const scoreVersion of ["score/v1", "score/v2"]) {
+      const body = report({ scoreVersion });
+      fetchMock.mockResolvedValueOnce(json(200, body));
+      expect(await d.execute({ url: "bakery.example.com" }, ctx())).toEqual({ ok: true, status: "ready", report: body });
+    }
   });
 
   it("returns a ready report whose score is null", async () => {
@@ -159,7 +161,7 @@ describe("score_site handler", () => {
 
   it("refuses a report that fails the shape check", async () => {
     const d = await register();
-    for (const bad of [report({ scoreVersion: "score/v2" }), report({ checks: [] }), report({ score: 5.5 }), report({ score: "53" })]) {
+    for (const bad of [report({ scoreVersion: "score/v9" }), report({ checks: [] }), report({ score: 5.5 }), report({ score: "53" })]) {
       fetchMock.mockResolvedValueOnce(json(200, bad));
       expect(await d.execute({ url: "bakery.example.com" }, ctx())).toEqual({ ok: false, status: "error", error: "unexpected_response", reason: UNEXPECTED });
     }

@@ -26,7 +26,7 @@ function homeWith(jsonLd: JsonValue[]): Snapshot {
 }
 
 describe("Retrofit's own site, scored by Retrofit", () => {
-  // Fails if the home page's structured data stops satisfying score/v1's three structured-data checks.
+  // Fails if the home page's structured data stops satisfying score/v2's three structured-data checks.
   it("the home page JSON-LD passes data.jsonld, data.business and data.offers", () => {
     const s = homeWith(retrofitJsonLd(ORIGIN) as JsonValue[]);
     expect(CHECKS["data.jsonld"](s).result).toBe("pass");

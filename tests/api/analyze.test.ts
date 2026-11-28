@@ -222,7 +222,7 @@ describe("GET /api/analyze/[id]", () => {
     };
     expect(body.status).toBe("ready");
     expect(body.report.status).toBe("ready");
-    expect(body.report.scoreVersion).toBe("score/v1");
+    expect(body.report.scoreVersion).toBe("score/v2");
     const job = (await getJob(d.store, (await getAnalysis(d.store, id))!.jobId)) as CrawlJob;
     expect(body.report.cachedUntil).toBe(new Date(job.updatedAt + d.config.crawlCacheTtlS * 1000).toISOString());
   });

@@ -79,6 +79,20 @@ export function withClaimTags(site: FixtureSite, tokens: readonly string[]): Fix
   return { ...site, "/": { ...home, body: home?.body?.replace("<head>", `<head>${tokens.map(CLAIMS_TEXT.metaTag).join("")}`) } };
 }
 
+export const personal: FixtureSite = {
+  "/robots.txt": text("User-agent: *\nAllow: /\nSitemap: {{origin}}/maps/site.xml\n"),
+  "/maps/site.xml": text("<urlset><url><loc>{{origin}}/</loc></url></urlset>", "application/xml"),
+  "/": html(
+    `<main><h1>Ada Example</h1></main><div>${"I document the history of my town through photographs and drawings. ".repeat(10)}</div>
+    <a href="mailto:ada@example.test">Escríbeme</a> <a href="/contacto">Contacto</a>`,
+    `<title>Ada Example</title><meta name="description" content="A local history portfolio.">${jsonld({
+      "@context": "https://schema.org", "@type": "Person", name: "Ada Example", url: "{{origin}}/", address: "1 Example Lane",
+      worksFor: { "@type": "Organization", name: "Example Archive", url: "https://archive.example/" },
+    })}`,
+  ),
+  "/contacto": html("<main>Contacto</main>"),
+};
+
 export const spaOnly: FixtureSite = {
   "/robots.txt": text("User-agent: *\nDisallow:\n"),
   "/": html(`<div id="root"></div><script src="/app.js"></script>`, "<title>App</title>"),

@@ -93,7 +93,7 @@ const network = () => fail("network", NETWORK_REASON);
 function isReport(body) {
   return (
     plain(body) &&
-    body.scoreVersion === "score/v1" &&
+    (body.scoreVersion === "score/v1" || body.scoreVersion === "score/v2") &&
     Array.isArray(body.checks) &&
     body.checks.length === 16 &&
     (body.score === null || Number.isInteger(body.score))

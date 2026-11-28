@@ -1,35 +1,20 @@
-// The 16 checks of score/v1 (phase-3.md "Score version", docs/research/score-tool-contract.md).
+// The 16 checks of score/v2 (2026-11-28-score-v2.md).
 // Each check is a pure function of the Snapshot. Evidence is Retrofit's own wording from
 // fixed templates: URLs (clipped), HTTP statuses, counts, lengths, a well-formed lang
 // value and schema.org type names from fixed lists. It never quotes page prose.
 
+import { THIN_MAIN_CHARS } from "@/lib/fetch/extract";
+import { declaredSitemapUrl } from "@/lib/fetch/sitemap";
+import { CHECK_DEFINITIONS, type CheckId } from "./definitions";
+import { hasTaskWords } from "./task-words";
 import robotsParser from "robots-parser";
 import { PROBE_BODY_MAX_CHARS, type JsonValue, type Probe, type Snapshot, type SnapshotPage } from "@/lib/snapshot/types";
 import { declaredNetworkUrl, readManifest } from "./manifest";
 import { validateNetworkText } from "./network";
 
+export { CHECK_DEFINITIONS, type CheckId } from "./definitions";
+
 export type CheckOutcome = "pass" | "fail" | "not-checked";
-
-export const CHECK_DEFINITIONS = [
-  { id: "aw.manifest", group: "Agentic web", weight: 15, rule: "/agent-manifest.json returns JSON with a network that has name, front_man and hocon" },
-  { id: "aw.network-valid", group: "Agentic web", weight: 10, rule: "The declared network loads and passes validateNetwork" },
-  { id: "aw.cors", group: "Agentic web", weight: 5, rule: "The manifest response permits other origins" },
-  { id: "disc.robots-agents", group: "Discoverability", weight: 8, rule: "robots.txt does not disallow / for GPTBot, ClaudeBot, PerplexityBot, Google-Extended or RetrofitBot" },
-  { id: "disc.sitemap", group: "Discoverability", weight: 4, rule: "Sitemap declared in robots.txt or /sitemap.xml returns XML" },
-  { id: "disc.llms-txt", group: "Discoverability", weight: 4, rule: "/llms.txt returns text" },
-  { id: "read.server-text", group: "Readable content", weight: 12, rule: "Home page HTML has at least 200 characters of main text without JavaScript" },
-  { id: "read.title-description", group: "Readable content", weight: 4, rule: "Title and meta description on the home page" },
-  { id: "read.lang", group: "Readable content", weight: 2, rule: "<html lang> present" },
-  { id: "data.jsonld", group: "Structured data", weight: 8, rule: "At least one valid JSON-LD block" },
-  { id: "data.business", group: "Structured data", weight: 6, rule: "Organization or LocalBusiness subtype with a name and an address or URL" },
-  { id: "data.offers", group: "Structured data", weight: 6, rule: "Product, Offer, MenuItem, Event or Service present" },
-  { id: "data.hours", group: "Structured data", weight: 3, rule: "OpeningHoursSpecification present (not checked without LocalBusiness)" },
-  { id: "act.form-labels", group: "Actionability", weight: 5, rule: "Every visible input in fetched forms has a label or aria-label" },
-  { id: "act.task-links", group: "Actionability", weight: 4, rule: "Home page links to a task page (contact, book, order, reserve, buy, menu)" },
-  { id: "sec.https", group: "Security", weight: 4, rule: "Final URL uses HTTPS" },
-] as const;
-
-export type CheckId = (typeof CHECK_DEFINITIONS)[number]["id"];
 
 export interface CheckResult {
   id: CheckId;
@@ -42,7 +27,6 @@ export interface CheckResult {
 
 export const MAX_EVIDENCE_CHARS = 300;
 const MAX_URL_CHARS = 200;
-const MIN_MAIN_TEXT = 200;
 
 /** Agents whose access to `/` disc.robots-agents checks. */
 export const AI_AGENTS = ["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended", "RetrofitBot"] as const;
@@ -80,7 +64,6 @@ export const ORGANIZATION_TYPES: ReadonlySet<string> = new Set([
 
 const OFFER_TYPES = ["Product", "Offer", "MenuItem", "Event", "Service"] as const;
 const EXCLUDED_INPUT_TYPES = new Set(["hidden", "submit", "button", "reset", "image"]);
-const TASK_WORDS = new Set(["contact", "book", "booking", "bookings", "order", "orders", "ordering", "reserve", "reservation", "reservations", "buy", "menu", "menus"]);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -115,6 +98,11 @@ function schemaName(value: string): string {
 type JsonObject = { [key: string]: JsonValue };
 const isObject = (v: JsonValue | undefined): v is JsonObject => typeof v === "object" && v !== null && !Array.isArray(v);
 
+function schemaTypes(node: JsonObject): string[] {
+  const raw = node["@type"];
+  return (Array.isArray(raw) ? raw : [raw]).filter((t): t is string => typeof t === "string").map(schemaName);
+}
+
 /** Every JSON-LD object on every page, nested ones included, with its schema.org types. */
 function jsonLdNodes(s: Snapshot): { node: JsonObject; types: string[] }[] {
   const out: { node: JsonObject; types: string[] }[] = [];
@@ -124,16 +112,80 @@ function jsonLdNodes(s: Snapshot): { node: JsonObject; types: string[] }[] {
       return;
     }
     if (!isObject(v)) return;
-    const raw = v["@type"];
-    const types = (Array.isArray(raw) ? raw : [raw]).filter((t): t is string => typeof t === "string").map(schemaName);
-    out.push({ node: v, types });
+    out.push({ node: v, types: schemaTypes(v) });
     for (const [key, child] of Object.entries(v)) if (key !== "@type") visit(child);
   };
   for (const page of s.pages) for (const item of page.jsonLd) visit(item);
   return out;
 }
 
-const filled = (v: JsonValue | undefined) => (typeof v === "string" ? v.trim() !== "" : isObject(v) || (Array.isArray(v) && v.length > 0));
+const SITE_PAGE_TYPES = new Set([
+  "WebSite", "WebPage", "AboutPage", "CheckoutPage", "CollectionPage", "ContactPage", "FAQPage",
+  "ItemPage", "MedicalWebPage", "ProfilePage", "QAPage", "RealEstateListing", "SearchResultsPage",
+  "MediaGallery", "ImageGallery", "VideoGallery",
+]);
+
+function* topLevelNodes(value: JsonValue | undefined): Generator<JsonObject> {
+  if (Array.isArray(value)) {
+    for (const item of value) yield* topLevelNodes(item);
+  } else if (isObject(value)) {
+    yield value;
+    yield* topLevelNodes(value["@graph"]);
+  }
+}
+
+/** Only the page's top-level entities and the entities explicitly named by a site or page can own the site. */
+function ownerEntities(s: Snapshot) {
+  const owners: { node: JsonObject; type: string }[] = [];
+  for (const page of s.pages) {
+    const roots = [...topLevelNodes(page.jsonLd)];
+    const candidates = new Set(roots);
+    const byId = new Map<string, JsonObject>();
+    const pageId = (id: string) => URL.parse(id, page.url)?.href ?? id;
+    for (const node of roots) {
+      if (typeof node["@id"] === "string") byId.set(pageId(node["@id"]), node);
+    }
+    for (const node of roots) {
+      if (!schemaTypes(node).some((type) => SITE_PAGE_TYPES.has(type))) continue;
+      for (const field of ["publisher", "author", "mainEntity"]) {
+        const value = node[field];
+        for (const ref of Array.isArray(value) ? value : [value]) {
+          if (!isObject(ref)) continue;
+          const definition = typeof ref["@id"] === "string" ? byId.get(pageId(ref["@id"])) : undefined;
+          candidates.add(definition ? { ...definition, ...ref } : ref);
+        }
+      }
+    }
+    for (const node of candidates) {
+      const types = schemaTypes(node);
+      const type = types.find((type) => ORGANIZATION_TYPES.has(type)) ?? types.find((type) => type === "Person");
+      if (type) owners.push({ node, type });
+    }
+  }
+  return owners;
+}
+
+// JSON-LD permits a literal, a value object, or an array of values for these fields.
+function hasText(value: JsonValue | undefined): boolean {
+  if (Array.isArray(value)) return value.some(hasText);
+  const text = isObject(value) ? value["@value"] : value;
+  return typeof text === "string" && text.trim() !== "";
+}
+
+function hasUrl(value: JsonValue | undefined): boolean {
+  if (Array.isArray(value)) return value.some(hasUrl);
+  return hasText(value) || (isObject(value) && hasText(value["@id"]));
+}
+
+function hasAddress(value: JsonValue | undefined): boolean {
+  if (Array.isArray(value)) return value.some(hasAddress);
+  if (hasText(value)) return true;
+  if (!isObject(value)) return false;
+  const fields = ["streetAddress", "addressLocality", "addressRegion", "postalCode", "postOfficeBoxNumber", "extendedAddress", "name", "@id"];
+  return fields.some((field) => hasText(value[field])) || hasText(value.addressCountry) ||
+    (isObject(value.addressCountry) && hasText(value.addressCountry.name));
+}
+
 
 function robotsRules(s: Snapshot) {
   const p = s.probes.robots;
@@ -219,17 +271,15 @@ export function checkRobotsAgents(s: Snapshot): CheckResult {
 }
 
 export function checkSitemap(s: Snapshot): CheckResult {
-  const robots = s.probes.robots;
   const sitemap = s.probes.sitemap;
-  const declared = okStatus(robots.status) && robots.body ? robotsRules(s).getSitemaps().length : 0;
-  if (declared > 0) return result("disc.sitemap", "pass", `robots.txt declares ${plural(declared, "sitemap", "sitemaps")}.`);
-  const url = clipUrl(sitemap.url);
+  const source = declaredSitemapUrl(s.probes.robots) ? "Declared sitemap" : "Default sitemap";
+  const url = `${source} at ${clipUrl(sitemap.url)}`;
+  if (sitemap.status === null) return result("disc.sitemap", "not-checked", `${url} was not read.`);
+  if (!okStatus(sitemap.status)) return result("disc.sitemap", "fail", `${url} returned HTTP ${sitemap.status}.`);
   const body = (sitemap.body ?? "").trimStart();
-  const xml = /(^|[/+])xml$/.test(mime(sitemap)) || /^(<\?xml|<urlset|<sitemapindex)/i.test(body);
-  if (okStatus(sitemap.status) && body && xml) return result("disc.sitemap", "pass", `${url} returned XML.`);
-  if (robots.status === null || sitemap.status === null) return result("disc.sitemap", "not-checked", "robots.txt or /sitemap.xml was not read.");
-  const found = okStatus(sitemap.status) ? `returned ${mime(sitemap) || "no content type"}, not XML` : `returned HTTP ${sitemap.status}`;
-  return result("disc.sitemap", "fail", `robots.txt declares no sitemap and ${url} ${found}.`);
+  const xml = /(^|[/+])xml$/.test(mime(sitemap)) || /^<(?:\?xml\b|(?:urlset|sitemapindex)(?:\s|\/?>))/i.test(body);
+  if (body && xml) return result("disc.sitemap", "pass", `${url} returned XML.`);
+  return result("disc.sitemap", "fail", `${url} did not return XML.`);
 }
 
 export function checkLlmsTxt(s: Snapshot): CheckResult {
@@ -254,7 +304,7 @@ export function checkServerText(s: Snapshot): CheckResult {
   if (!home) return result("read.server-text", "not-checked", NO_HOME);
   if (home.noindex) return result("read.server-text", "not-checked", "The home page asks not to be indexed, so its text was not kept.");
   const n = home.text.length;
-  if (n >= MIN_MAIN_TEXT) return result("read.server-text", "pass", `${n} characters of main text.`);
+  if (n >= THIN_MAIN_CHARS) return result("read.server-text", "pass", `${n} characters of main text.`);
   return result("read.server-text", "fail", `Only ${plural(n, "character", "characters")} of main text without JavaScript.`);
 }
 
@@ -267,13 +317,27 @@ export function checkTitleDescription(s: Snapshot): CheckResult {
   return result("read.title-description", title && description ? "pass" : "fail", `${parts.join(", ")}.`);
 }
 
+// RFC 5646 sections 2.1 and 2.2.9 define well-formedness by syntax, independently of the registry.
+const LANGUAGE_TAG = new RegExp([
+  "^(?:[a-z]{2,3}(?:-[a-z]{3}){0,3}|[a-z]{4,8})", // language and optional extlang
+  "(?:-[a-z]{4})?(?:-[a-z]{2}|-[0-9]{3})?",       // script and region
+  "(?:-[a-z0-9]{5,8}|-[0-9][a-z0-9]{3})*",       // variants
+  "(?:-[a-wy-z0-9](?:-[a-z0-9]{2,8})+)*",         // extensions
+  "(?:-x(?:-[a-z0-9]{1,8})+)?$",                   // private use
+].join(""), "i");
+const PRIVATE_TAG = /^x(?:-[a-z0-9]{1,8})+$/i;
+// The regular grandfathered tags already match LANGUAGE_TAG.
+const IRREGULAR_TAGS = new Set(
+  "en-gb-oed i-ami i-bnn i-default i-enochian i-hak i-klingon i-lux i-mingo i-navajo i-pwn i-tao i-tay i-tsu sgn-be-fr sgn-be-nl sgn-ch-de".split(" "),
+);
+
 export function checkLang(s: Snapshot): CheckResult {
   const home = homePage(s);
   if (!home) return result("read.lang", "not-checked", NO_HOME);
   const lang = home.lang?.trim() ?? "";
   if (!lang) return result("read.lang", "fail", "The html element has no lang attribute.");
-  if (/^[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8}){0,4}$/.test(lang)) return result("read.lang", "pass", `lang="${lang}".`);
-  return result("read.lang", "pass", "lang is present but is not a well-formed language tag.");
+  if (LANGUAGE_TAG.test(lang) || PRIVATE_TAG.test(lang) || IRREGULAR_TAGS.has(lang.toLowerCase())) return result("read.lang", "pass", `lang="${lang}".`);
+  return result("read.lang", "fail", "lang is present but is not a well-formed language tag.");
 }
 
 // ---------------------------------------------------------------------------
@@ -293,17 +357,16 @@ export function checkJsonLd(s: Snapshot): CheckResult {
 
 export function checkBusiness(s: Snapshot): CheckResult {
   if (s.pages.length === 0) return result("data.business", "not-checked", NO_PAGES);
-  const orgs = jsonLdNodes(s).filter((n) => n.types.some((t) => ORGANIZATION_TYPES.has(t)));
-  for (const { node, types } of orgs) {
-    if (!filled(node.name)) continue;
-    const has = [filled(node.address) && "address", filled(node.url) && "url"].filter((x): x is string => Boolean(x));
-    if (has.length) {
-      const type = types.find((t) => ORGANIZATION_TYPES.has(t))!;
-      return result("data.business", "pass", `${type} with name and ${list(has)}.`);
-    }
+  const owners = ownerEntities(s);
+  for (const { node, type } of owners) {
+    if (!hasText(node.name)) continue;
+    const fields = ["name"];
+    if (hasAddress(node.address)) fields.push("address");
+    if (hasUrl(node.url)) fields.push("url");
+    if (fields.length > 1) return result("data.business", "pass", `${type} with ${list(fields)}.`);
   }
-  if (orgs.length) return result("data.business", "fail", "Organization or LocalBusiness found, but none has a name and an address or URL.");
-  return result("data.business", "fail", `No Organization or LocalBusiness on ${plural(s.pages.length, "page", "pages")}.`);
+  if (owners.length) return result("data.business", "fail", "No site owner has both a name and an address or URL.");
+  return result("data.business", "fail", `No Organization, LocalBusiness or Person runs the site on ${plural(s.pages.length, "page", "pages")}.`);
 }
 
 export function checkOffers(s: Snapshot): CheckResult {
@@ -317,6 +380,10 @@ export function checkOffers(s: Snapshot): CheckResult {
   }
   const names = OFFER_TYPES.filter((t) => found.has(t));
   if (names.length) return result("data.offers", "pass", `Found ${list(names)}.`);
+  const owners = ownerEntities(s);
+  if (owners.length && owners.every(({ type }) => type === "Person")) {
+    return result("data.offers", "not-checked", "A person runs the site, so offers were not checked.");
+  }
   return result("data.offers", "fail", `None of these types found on ${plural(s.pages.length, "page", "pages")}.`);
 }
 
@@ -356,28 +423,26 @@ export function checkFormLabels(s: Snapshot): CheckResult {
   return result("act.form-labels", "pass", `${all} in ${plural(forms, "form", "forms")} ${visible === 1 ? "has" : "have"} a label or aria-label.`);
 }
 
-const words = (text: string) => text.toLowerCase().split(/[^a-z]+/).filter(Boolean);
-
 export function checkTaskLinks(s: Snapshot): CheckResult {
   const home = homePage(s);
   if (!home) return result("act.task-links", "not-checked", NO_HOME);
-  const hits: string[] = [];
+  const hits = new Set<string>();
   for (const link of home.links) {
-    let path = "";
-    let shown = "a contact address";
-    if (/^https?:/i.test(link.href)) {
+    if (/^mailto:/i.test(link.href)) hits.add("a contact address");
+    else if (/^tel:/i.test(link.href)) hits.add("a phone number");
+    else if (/^https?:/i.test(link.href)) {
       const u = new URL(link.href);
-      path = decodeURIComponentSafe(u.pathname);
-      shown = link.sameHost ? clipUrl(u.pathname) : `a page on ${clipUrl(u.host)}`;
+      if (hasTaskWords(link.text) || hasTaskWords(decodeURIComponentSafe(u.pathname))) {
+        hits.add(link.sameHost ? clipUrl(u.pathname) : `a page on ${clipUrl(u.host)}`);
+      }
     }
-    if ([...words(link.text), ...words(path)].some((w) => TASK_WORDS.has(w)) && !hits.includes(shown)) hits.push(shown);
   }
-  if (hits.length) {
-    const shown = hits.slice(0, 3);
-    const more = hits.length > 3 ? ` and ${hits.length - 3} more` : "";
+  if (hits.size) {
+    const shown = [...hits].slice(0, 3);
+    const more = hits.size > 3 ? ` and ${hits.size - 3} more` : "";
     return result("act.task-links", "pass", `Links to ${list(shown)}${more}.`);
   }
-  return result("act.task-links", "fail", `None of ${plural(home.links.length, "home page link", "home page links")} leads to a contact, booking, order, reservation, purchase or menu page.`);
+  return result("act.task-links", "fail", `None of ${plural(home.links.length, "home page link", "home page links")} leads to a task page, email address or phone number.`);
 }
 
 function decodeURIComponentSafe(s: string): string {
@@ -396,7 +461,7 @@ export function checkHttps(s: Snapshot): CheckResult {
   return result("sec.https", https ? "pass" : "fail", `The final URL ${clipUrl(s.finalUrl)} uses ${https ? "HTTPS" : "HTTP"}.`);
 }
 
-/** One check function per score/v1 id. */
+/** One check function per score/v2 id. */
 export const CHECKS: Record<CheckId, (s: Snapshot) => CheckResult> = {
   "aw.manifest": checkManifest,
   "aw.network-valid": checkNetworkValid,
