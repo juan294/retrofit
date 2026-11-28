@@ -4,10 +4,14 @@ All notable changes to Retrofit are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-28
+
 ### Changed
 
 - New analyses use `score/v2`. Retrofit reads body text outside navigation when the main section is thin, checks the page language tag and reads the sitemap declared in robots.txt. It recognizes the person or organization that runs the site and skips the offers check for a personal site without offers. Task links count in English, Spanish, French, German, Portuguese and Italian. Email and phone links count in any language, and links to the same address contribute all their labels up to the text limit.
 - A site whose home page Retrofit cannot read as HTML gets a report with no score. New analyses read the site again when the cached score uses v1. Saved reports, published reports and their badges keep their original score.
+
+Clients that read the score API should accept both `score/v1` and `score/v2`. Reload an open Retrofit tab to use the updated client.
 
 ## [0.3.1] - 2026-11-28
 

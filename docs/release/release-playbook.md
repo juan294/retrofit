@@ -4,7 +4,7 @@ This is the single release procedure for Retrofit. Native `rpi-release` delegate
 
 ## Present readiness
 
-v0.1.0 (2026-11-20), v0.2.0 (2026-11-22, `7aa6eb1`), v0.3.0 (2026-11-28, `a585f14`) and v0.3.1 (2026-11-28, `9efc974`, deployment `dpl_3qyUAkdyp8jD4N9ugHSAWtLyo56q`) are released; the machine-readable record is `.rpi/release-profile.json`. No next release is planned yet. Each production step of a release needs Juan's authorization by name.
+v0.1.0 (2026-11-20), v0.2.0 (2026-11-22, `7aa6eb1`), v0.3.0 (2026-11-28, `a585f14`) and v0.3.1 (2026-11-28, `9efc974`, deployment `dpl_3qyUAkdyp8jD4N9ugHSAWtLyo56q`) are released; the machine-readable record is `.rpi/release-profile.json`. The v0.4.0 candidate introduces score/v2. Its rollback target is v0.3.1 (`dpl_3qyUAkdyp8jD4N9ugHSAWtLyo56q`). Each production step of a release needs Juan's authorization by name.
 
 Do not report a test count or coverage that the current gate run did not produce.
 
