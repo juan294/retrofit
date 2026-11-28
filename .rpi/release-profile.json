@@ -107,11 +107,22 @@
         "docs/release/2026-11-28-v0.3.1-notes.md",
         "node tools/release/analyze-evidence.mjs 9efc974 --production .local/evidence/production/dpl_3qyUAkdyp8jD4N9ugHSAWtLyo56q (ACCEPTED, 24 cases)"
       ]
+    },
+    {
+      "version": "v0.4.0",
+      "commit": "3fb6789b6db4cbc275ca0b6734205b79bf3c8fbd",
+      "date": "2026-11-28",
+      "deployment": "dpl_BSPKNwxqEj7AhKjAjHQ2xEP1gfTN",
+      "release": "https://github.com/juan294/retrofit/releases/tag/v0.4.0",
+      "evidence": [
+        "docs/release/2026-11-28-v0.4.0-notes.md",
+        "node tools/release/analyze-evidence.mjs 3fb6789 --production .local/evidence/production/dpl_BSPKNwxqEj7AhKjAjHQ2xEP1gfTN (ACCEPTED, 24 cases)"
+      ]
     }
   ],
   "next_release": {
-    "version": "v0.4.0",
-    "status": "in-preparation",
-    "plan": "docs/plans/2026-11-28-score-v2.md"
+    "version": "not set",
+    "status": "not-ready",
+    "plan": "none yet"
   }
 }
