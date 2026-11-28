@@ -37,6 +37,12 @@ In a local Chromium session the portfolio scored 60, from 52/86, as predicted. T
 
 The contract, cache and integration changes passed independent code review. Finding P3-REQUIRED-TITLE was resolved by retaining the release-required test title while verifying the current version in its assertion. The simplify pass kept a single shared version constant in the browser-safe definition module, the existing atomic alias replacement, and one declaration parser across crawl and score.
 
+A separate Chromium run signed into a disposable fixture account on `4b44430`, saved and published the hostile fixture's v1 report, then loaded `45395fa` with those records still present. Both pages retained the same 16 check results, 39/100 and the v1 summary. The badge retained 39/100. A fresh bakery analysis returned 62/100 and a v2 summary. A first harness attempt reopened the account list before client navigation had completed. The repeat used the saved link's actual destination. Before/after observations are in `legacy-browser/` in the task archive. Its fixture servers and temporary checkout were removed.
+
+The complete unit preflight passed 2,332 tests. An initial preflight stalled in the existing synchronous Python ZIP test. The preflight retry passed that test with four workers. Both logs are retained. The full gate uses the project's declared commands and worker settings.
+
+The final handoff is bound to the local integration commit by `phase-3/commit`, `phase-3/verification.json` and `phase-3/analysis.log` in the canonical task archive. Integration uses a fast-forward so the tested commit identity is preserved. This completes the authorized implementation scope when the analyzer accepts that commit.
+
 ## Deviations
 
 - Phase 1 listed the declaration selector inside the crawler. Phase 2 needs identical selection for report evidence. The selector is shared in `src/lib/fetch/sitemap.ts:6`. Credential-bearing and oversized addresses cannot be stored as public probe URLs and are skipped.
