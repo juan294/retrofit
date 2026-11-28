@@ -13,6 +13,7 @@ import {
 } from "../snapshot/types";
 import { declaredNetworkUrl } from "../score/manifest";
 import { rankLinks } from "./rank";
+import { declaredSitemapUrl } from "./sitemap";
 import { CrawlDelayTooLong, PrivatePathRefused } from "./errors";
 import { extractPage, scrubEmails } from "./extract";
 import { guardedFetch, type FetchContext, type FetchOptions, type FetchResult } from "./http";
@@ -160,11 +161,12 @@ export async function crawlSite(inputOrigin: string, o: CrawlOptions): Promise<S
     }
   };
   const probeAt = (path: string) => probe(new URL(path, origin), `probe ${path}`);
+  const robots = await probeAt("/robots.txt");
   const probes: Probes = {
-    robots: await probeAt("/robots.txt"),
+    robots,
     agentManifest: await probeAt("/agent-manifest.json"),
     llmsTxt: await probeAt("/llms.txt"),
-    sitemap: await probeAt("/sitemap.xml"),
+    sitemap: await probe(declaredSitemapUrl(robots) ?? new URL("/sitemap.xml", origin), "probe sitemap"),
   };
   // The network the manifest declares (networks[0].hocon), for the aw.network-valid check.
   const networkUrl = declaredNetworkUrl(probes.agentManifest);

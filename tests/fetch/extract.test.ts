@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { EMAIL_PLACEHOLDER, MAX_TEXT_CHARS, extractPage, scrubEmails } from "@/lib/fetch/extract";
+import { EMAIL_PLACEHOLDER, MAX_TEXT_CHARS, THIN_MAIN_CHARS, extractPage, scrubEmails } from "@/lib/fetch/extract";
+
+import { MAX_LINKS } from "@/lib/snapshot/types";
 
 const url = "https://bakery.example/menu";
 
@@ -12,18 +14,29 @@ function ld(value: unknown): string {
 }
 
 describe("extractPage main content", () => {
-  // Fails if extract stops preferring <main> over <article> and the rest of <body>.
-  it("uses <main> when present", () => {
+  it("reads the body outside navigation when main contains only a short heading", () => {
+    const heading = "x".repeat(40);
+    const content = "y".repeat(600);
     const p = page(
-      "<body><nav>Home Shop</nav><article>Article only</article><main><h1>Menu</h1><p>Sourdough loaf</p></main><footer>Footer</footer></body>",
+      `<header>Logo</header><nav>Links</nav><main><h1>${heading}</h1></main><div>${content}</div><aside>Ad</aside><footer>Copyright</footer>`,
     );
-    expect(p.text).toBe("Menu Sourdough loaf");
+    expect(p.text).toBe(`${heading} ${content}`);
+    expect(p.textTruncated).toBe(false);
   });
 
-  // Fails if <article> is not the second choice when <main> is missing.
-  it("falls back to <article>", () => {
-    const p = page("<body><div>Sidebar text</div><article><p>Rye bread</p></article></body>");
-    expect(p.text).toBe("Rye bread");
+  it("prefers a substantial main over article and the rest of the body", () => {
+    const content = "x".repeat(300);
+    expect(page(`<article>Article only</article><main>${content}</main><div>Other text</div>`).text).toBe(content);
+  });
+
+  it("uses the 200-character threshold for main and article", () => {
+    expect(THIN_MAIN_CHARS).toBe(200);
+    for (const tag of ["main", "article"]) {
+      const content = "x".repeat(200);
+      expect(page(`<${tag}>${content}</${tag}><div>More</div>`).text).toBe(content);
+      const thin = content.slice(1);
+      expect(page(`<${tag}>${thin}</${tag}><div>More</div>`).text).toBe(`${thin} More`);
+    }
   });
 
   // Fails if the body fallback keeps navigation, header, footer, aside or non-content elements.
@@ -145,6 +158,13 @@ describe("extractPage forms and links", () => {
     expect(p.forms[1]).toMatchObject({ method: "get", action: url });
   });
 
+  it("joins labels for a retained link even after reaching the link limit, up to 2048 characters", () => {
+    const others = Array.from({ length: MAX_LINKS }, (_, i) => `<a href="/item/${i}">Item</a>`).join("");
+    const p = page(`<a href="/contact">Hi</a>${others}<a href="/contact">Contact</a><a href="/contact">${"x".repeat(2048)}</a>`);
+    expect(p.links).toHaveLength(MAX_LINKS);
+    expect(p.links[0]?.text).toBe(`Hi Contact ${"x".repeat(2037)}`);
+  });
+
   // Fails if links are not absolute, lose the same-host flag, keep fragments or keep script URLs.
   it("records absolute links with a same-host flag", () => {
     const p = page(
@@ -152,7 +172,7 @@ describe("extractPage forms and links", () => {
         '<a href="javascript:alert(1)">Bad</a><a href="/about">About again</a><a href="https://BAKERY.example/cart">Cart</a></main></body>',
     );
     expect(p.links).toEqual([
-      { href: "https://bakery.example/about", text: "About us", sameHost: true },
+      { href: "https://bakery.example/about", text: "About us About again", sameHost: true },
       { href: "https://other.example/x", text: "Partner", sameHost: false },
       { href: "https://bakery.example/cart", text: "Cart", sameHost: true },
     ]);
