@@ -56,14 +56,48 @@ describe("startOrJoinCrawl", () => {
     expect(second.jobId).not.toBe(first.jobId);
 
     const j2 = (await getJob(a.store, second.jobId))!;
-    await updateJob(a, j2, { status: "ready" });
+    await updateJob(a, j2, { status: "ready", score: { scoreVersion: "score/v2" } });
     expect(await startOrJoinCrawl(a, "https://bakery.example")).toEqual({ jobId: second.jobId, created: false });
     advance(config.crawlCacheTtlS * 1000 + 1000);
     expect((await startOrJoinCrawl(a, "https://bakery.example")).created).toBe(true);
   });
+
+  it("replaces a current-version report at the cache age limit even while the alias exists", async () => {
+    const { a, config } = setup();
+    const origin = "https://bakery.example";
+    const initial = await startOrJoinCrawl(a, origin);
+    const job = (await getJob(a.store, initial.jobId))!;
+    await a.store.set(jobKey(job.id), { ...job, status: "ready", score: { scoreVersion: "score/v2" }, updatedAt: a.clock() - config.crawlCacheTtlS * 1000 }, 60);
+    expect((await startOrJoinCrawl(a, origin)).created).toBe(true);
+  });
+  it.each([undefined, null, "invalid", {}, { scoreVersion: "score/v1" }, { scoreVersion: "unknown" }])(
+    "replaces a fresh ready job with an incompatible report %j once across concurrent requests",
+    async (score) => {
+      const { a, b } = setup();
+      const origin = "https://bakery.example";
+      const first = await startOrJoinCrawl(a, origin);
+      await updateJob(a, (await getJob(a.store, first.jobId))!, { status: "ready", score });
+      const results = await Promise.all([startOrJoinCrawl(a, origin), startOrJoinCrawl(b, origin)]);
+      expect(results.filter((r) => r.created)).toHaveLength(1);
+      expect(results[0]!.jobId).toBe(results[1]!.jobId);
+      expect(results[0]!.jobId).not.toBe(first.jobId);
+    },
+  );
 });
 
 describe("claimDestination and joins", () => {
+  it("takes over a destination with a v1 report and then joins the replacement", async () => {
+    const { a, b } = setup();
+    const host = "bakery.example";
+    const first = await startOrJoinCrawl(a, `https://${host}`);
+    await claimDestination(a, first.jobId, host);
+    await updateJob(a, (await getJob(a.store, first.jobId))!, { status: "ready", destinationHost: host, score: { scoreVersion: "score/v1" } });
+    const next = await startOrJoinCrawl(b, "https://redirect.example");
+    expect(await claimDestination(b, next.jobId, host)).toBeNull();
+    const later = await startOrJoinCrawl(a, "https://alias.example");
+    expect(await claimDestination(a, later.jobId, host)).toBe(next.jobId);
+  });
+
   // Fails if two input hosts that converge on one destination both crawl it.
   it("joins the second job to the first owner of the destination", async () => {
     const { a, b } = setup();
@@ -92,7 +126,7 @@ describe("a new read for a verified owner", () => {
     const s = setup();
     const { jobId } = await startOrJoinCrawl(s.a, ORIGIN);
     expect(await claimDestination(s.a, jobId, HOST)).toBeNull();
-    await updateJob(s.a, (await getJob(s.a.store, jobId))!, { status: "ready", destinationHost: HOST });
+    await updateJob(s.a, (await getJob(s.a.store, jobId))!, { status: "ready", score: { scoreVersion: "score/v2" }, destinationHost: HOST });
     s.advance(ageS * 1000);
     return { ...s, jobId };
   }
@@ -201,7 +235,7 @@ describe("a new read for a verified owner", () => {
     const { a } = await readyRead(OWNER_REREAD_S);
     const other = await startOrJoinCrawl(a, "https://other.example");
     expect(await claimDestination(a, other.jobId, "other.example")).toBeNull();
-    await updateJob(a, (await getJob(a.store, other.jobId))!, { status: "ready", destinationHost: "other.example" });
+    await updateJob(a, (await getJob(a.store, other.jobId))!, { status: "ready", score: { scoreVersion: "score/v2" }, destinationHost: "other.example" });
     const old = (await getJob(a.store, other.jobId))!;
     await a.store.set(jobKey(old.id), { ...old, updatedAt: old.updatedAt - OWNER_REREAD_S * 1000 }, 3600);
     const next = await startOrJoinCrawl(a, ORIGIN, owner);
@@ -215,7 +249,7 @@ describe("a new read for a verified owner", () => {
     await updateJob(a, (await getJob(a.store, http.jobId))!, { status: "joined", joinedTo: (await startOrJoinCrawl(a, ORIGIN)).jobId });
     const first = await startOrJoinCrawl(a, ORIGIN, owner);
     expect(await claimDestination(a, first.jobId, HOST, [HOST])).toBeNull();
-    await updateJob(a, (await getJob(a.store, first.jobId))!, { status: "ready", destinationHost: HOST });
+    await updateJob(a, (await getJob(a.store, first.jobId))!, { status: "ready", score: { scoreVersion: "score/v2" }, destinationHost: HOST });
     const second = await startOrJoinCrawl(a, "http://bakery.example", owner);
     expect(await claimDestination(a, second.jobId, HOST, [HOST])).toBe(first.jobId);
   });

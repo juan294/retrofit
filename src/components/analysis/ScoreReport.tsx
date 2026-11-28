@@ -11,7 +11,7 @@ export interface CheckView {
   evidence: string;
 }
 
-/** The score/v1 report fields the page shows. */
+/** The score report fields the page shows. */
 export interface ReportView {
   host: string;
   score: number | null;

@@ -14,7 +14,7 @@
 **Required context:**
 
 - The website address, as the user gave it (bare host, full URL, or URL with a path).
-- For the score to exist: the site is public, its robots rules allow `RetrofitBot`, and Retrofit has capacity and has not hit the client or daily limit.
+- For the score to exist: the site is public, its robots rules allow `RetrofitBot`, and Retrofit has capacity within the client and daily limits. A numeric score requires a readable HTML home page and at least three checked rules.
 
 **Boundaries:**
 
@@ -60,6 +60,8 @@ All facts are VERIFIED by reading the cited file in this session unless marked I
 
 ## Role-Play: Clean Request
 
+The transcripts record the original score/v1 design. The current contract and evaluations follow them.
+
 ### Clean transcript C (surface 2, Retrofit's assistant on the landing page)
 
 | Turn | User says | Agent needs | Action and tool | Site reaction |
@@ -100,10 +102,12 @@ The variance pass found three needs that the clean pass did not: the agent must 
 
 ## Tool Contracts
 
+The field rules below apply to new score/v2 reads. Saved reports and published pages retain their stored report body and version. The badge uses the score from the published report.
+
 ### Surface 1: `GET /api/score?url=`
 
 - **Effect:** read. It can start or join a shared, cached crawl of a public site. It creates no visitor data and returns no analysis id or preview path.
-- **Description text (to publish for agents):** "GET https://retrofit.thecreativetoken.com/api/score?url=<public website address> returns Retrofit's agent-readiness score (score/v1, 0 to 100) for a public website, read from its home page and up to 11 more linked pages, with a pass, fail or not-checked result and evidence for each of 16 checks. Retrofit reads public pages only and follows robots.txt for RetrofitBot. A result is usually kept for up to 24 hours, and the site's verified owner can replace it sooner: call again when the user asks for a new check. No call can force a new read of the site. A call waits up to 25 seconds. A 202 answer means the score is still running: call again with the same URL after retryAfterSeconds. Errors are JSON with error, message and, when a later call can help, retryAfterSeconds. No key, cookie or account is needed. A server can send a Retrofit API key in the header Authorization: Bearer rk_retrofit_<32 hex characters> to use its account's own limits. Keys are for servers only: never put one in a web page or a browser. A key that is not valid answers 401 invalid_key, a key whose account's plan has ended answers 403 plan_required, and a used-up limit answers 429 client_limit with retryAt. A refused key never counts as a call without a key: to use the anonymous limit, call again without the header."
+- **Description text (to publish for agents):** "GET https://retrofit.thecreativetoken.com/api/score?url=<public website address> returns Retrofit's agent-readiness score (score/v2, 0 to 100) for a public website, read from its home page and up to 11 more linked pages, with a pass, fail or not-checked result and evidence for each of 16 checks. Retrofit reads public pages only and follows robots.txt for RetrofitBot. A result is usually kept for up to 24 hours, and the site's verified owner can replace it sooner: call again when the user asks for a new check. No call can force a new read of the site. A call waits up to 25 seconds. A 202 answer means the score is still running: call again with the same URL after retryAfterSeconds. Errors are JSON with error, message and, when a later call can help, retryAfterSeconds. No key, cookie or account is needed. A server can send a Retrofit API key in the header Authorization: Bearer rk_retrofit_<32 hex characters> to use its account's own limits. Keys are for servers only: never put one in a web page or a browser. A key that is not valid answers 401 invalid_key, a key whose account's plan has ended answers 403 plan_required, and a used-up limit answers 429 client_limit with retryAt. A refused key never counts as a call without a key: to use the anonymous limit, call again without the header."
 - **Input:** one query parameter `url`, a string: the website address as the user gave it. Other query parameters are ignored. Optional, for servers only: an API key in `Authorization: Bearer rk_retrofit_<32 hex>` (change 18).
 - **Response headers on every status:** `Content-Type: application/json`, `Access-Control-Allow-Origin: *`, `Cache-Control: no-store`, no `Set-Cookie`. `Retry-After` (seconds) on 202, 429 and 503 when `retryAfterSeconds` is present. `WWW-Authenticate: Bearer` on 401. `OPTIONS` answers 204 with `Access-Control-Allow-Methods: GET`; other methods answer 405.
 
@@ -114,35 +118,35 @@ Example (illustrative values; the golden file decides real check results):
 ```json
 {
   "status": "ready",
-  "scoreVersion": "score/v1",
+  "scoreVersion": "score/v2",
   "url": "https://bakery.example.com/",
   "finalUrl": "https://www.bakery.example.com/",
   "host": "www.bakery.example.com",
-  "fetchedAt": "2026-11-15T10:00:00.000Z",
-  "cachedUntil": "2026-11-16T10:00:00.000Z",
+  "fetchedAt": "2026-11-28T10:00:00.000Z",
+  "cachedUntil": "2026-11-29T10:00:00.000Z",
   "score": 53,
   "checked": 15,
   "total": 16,
   "passed": 9,
   "webmcp": "not checked",
-  "summary": "Agent-readiness score 53 of 100 (score/v1). 9 of 15 checked checks passed. 1 check was not checked.",
+  "summary": "Agent-readiness score 53 of 100 (score/v2). 9 of 15 checked checks passed. 1 check was not checked.",
   "checks": [
     { "id": "aw.manifest", "group": "Agentic web", "weight": 15, "result": "fail", "rule": "/agent-manifest.json returns JSON with a network that has name, front_man and hocon", "evidence": "https://www.bakery.example.com/agent-manifest.json returned HTTP 404." },
     { "id": "aw.network-valid", "group": "Agentic web", "weight": 10, "result": "fail", "rule": "The declared network loads and passes validateNetwork", "evidence": "No manifest, so no network was loaded." },
     { "id": "aw.cors", "group": "Agentic web", "weight": 5, "result": "fail", "rule": "The manifest response permits other origins", "evidence": "No manifest response." },
     { "id": "disc.robots-agents", "group": "Discoverability", "weight": 8, "result": "pass", "rule": "robots.txt does not disallow / for GPTBot, ClaudeBot, PerplexityBot, Google-Extended or RetrofitBot", "evidence": "None of the 5 agents is disallowed from /." },
-    { "id": "disc.sitemap", "group": "Discoverability", "weight": 4, "result": "pass", "rule": "Sitemap declared in robots.txt or /sitemap.xml returns XML", "evidence": "https://www.bakery.example.com/sitemap.xml returned XML." },
+    { "id": "disc.sitemap", "group": "Discoverability", "weight": 4, "result": "pass", "rule": "The sitemap robots.txt declares (or /sitemap.xml when none is declared) returns XML", "evidence": "Declared sitemap at https://www.bakery.example.com/sitemap.xml returned XML." },
     { "id": "disc.llms-txt", "group": "Discoverability", "weight": 4, "result": "fail", "rule": "/llms.txt returns text", "evidence": "https://www.bakery.example.com/llms.txt returned HTTP 404." },
-    { "id": "read.server-text", "group": "Readable content", "weight": 12, "result": "pass", "rule": "Home page HTML has at least 200 characters of main text without JavaScript", "evidence": "1840 characters of main text." },
+    { "id": "read.server-text", "group": "Readable content", "weight": 12, "result": "pass", "rule": "Home page HTML has at least 200 characters of main text without JavaScript (the body outside navigation when main is thinner)", "evidence": "1840 characters of main text." },
     { "id": "read.title-description", "group": "Readable content", "weight": 4, "result": "pass", "rule": "Title and meta description on the home page", "evidence": "Title 31 characters, description 118 characters." },
-    { "id": "read.lang", "group": "Readable content", "weight": 2, "result": "pass", "rule": "<html lang> present", "evidence": "lang=\"en-GB\"." },
-    { "id": "data.jsonld", "group": "Structured data", "weight": 8, "result": "pass", "rule": "At least one valid JSON-LD block", "evidence": "2 valid JSON-LD blocks on 1 page." },
-    { "id": "data.business", "group": "Structured data", "weight": 6, "result": "pass", "rule": "Organization or LocalBusiness subtype with a name and an address or URL", "evidence": "Organization with name and url." },
-    { "id": "data.offers", "group": "Structured data", "weight": 6, "result": "fail", "rule": "Product, Offer, MenuItem, Event or Service present", "evidence": "None of these types found on 7 pages." },
+    { "id": "read.lang", "group": "Readable content", "weight": 2, "result": "pass", "rule": "<html lang> holds a well-formed language tag", "evidence": "lang=\"en-GB\"." },
+    { "id": "data.jsonld", "group": "Structured data", "weight": 8, "result": "pass", "rule": "At least one valid JSON-LD block", "evidence": "2 valid JSON-LD items on 1 page." },
+    { "id": "data.business", "group": "Structured data", "weight": 6, "result": "pass", "rule": "The site's own entity is an Organization, LocalBusiness or Person with a name and an address or URL", "evidence": "Organization with name and url." },
+    { "id": "data.offers", "group": "Structured data", "weight": 6, "result": "fail", "rule": "Product, Offer, MenuItem, Event or Service present (not checked when a Person runs the site)", "evidence": "None of these types found on 7 pages." },
     { "id": "data.hours", "group": "Structured data", "weight": 3, "result": "not-checked", "rule": "OpeningHoursSpecification present (not checked without LocalBusiness)", "evidence": "No LocalBusiness found." },
     { "id": "act.form-labels", "group": "Actionability", "weight": 5, "result": "fail", "rule": "Every visible input in fetched forms has a label or aria-label", "evidence": "2 of 5 visible inputs have no label, on https://www.bakery.example.com/contact." },
-    { "id": "act.task-links", "group": "Actionability", "weight": 4, "result": "pass", "rule": "Home page links to a task page (contact, book, order, reserve, buy, menu)", "evidence": "Links to /contact and /menu." },
-    { "id": "sec.https", "group": "Security", "weight": 4, "result": "pass", "rule": "Final URL uses HTTPS", "evidence": "https://www.bakery.example.com/" }
+    { "id": "act.task-links", "group": "Actionability", "weight": 4, "result": "pass", "rule": "Home page links to a task page or a contact address (contact, book, order, reserve, buy, menu in six languages, mailto: or tel:)", "evidence": "Links to /contact and /menu." },
+    { "id": "sec.https", "group": "Security", "weight": 4, "result": "pass", "rule": "Final URL uses HTTPS", "evidence": "The final URL https://www.bakery.example.com/ uses HTTPS." }
   ]
 }
 ```
@@ -153,8 +157,8 @@ Field rules:
 
 - `url` is the scored origin's home page (`crawl.ts:94` `inputUrl`), not the input. `finalUrl` and `host` come from the snapshot (`crawl.ts:154-166`).
 - `cachedUntil` = job `updatedAt` + `CRAWL_CACHE_TTL_S` (the reuse rule in `jobs.ts:114`).
-- `score` is an integer 0 to 100, or `null` when fewer than 3 checks were checked (`phase-3.md` "Score version"). With `null`, `summary` is "Retrofit could check only {checked} of 16 checks, so there is no score."
-- `checks` always has all 16 ids in table order. `rule` is the fixed rule text of `score/v1`.
+- `score` is an integer from 0 to 100 when Retrofit read the home page as HTML and checked at least three rules. Otherwise it is `null`. If the home page was unread, the summary says "Retrofit could not read the home page, so there is no score." This takes precedence over the low-coverage summary, "Retrofit could check only {checked} of 16 checks, so there is no score."
+- `checks` always has all 16 ids in the order of the score/v2 table. Each `rule` contains its version’s text. [Score/v2 rules](../plans/2026-11-28-score-v2.md#scorev2-table-normative).
 - `evidence` is Retrofit-authored text from fixed templates. It can name URLs (clipped to 200 characters), HTTP statuses, counts, lengths, attribute values such as `lang`, and schema.org type names. It never quotes page prose (titles, descriptions, body text, form labels). Each `evidence` is at most 300 characters; the whole body is at most 16 KB.
 
 #### Still running: 202 (plan text, unchanged)
@@ -204,7 +208,7 @@ Body shape: `{"status": "error", "error": "<code>", "message": "<recovery text>"
 
 #### Idempotence and retry guidance
 
-- Safe and idempotent for the caller: the same URL returns the same job while it runs and the same report (same `fetchedAt`) until `cachedUntil` (or until the site's verified owner gets a new read, change 19). Two agents asking for one site share one crawl.
+- Requests for the same URL share a running job. A ready report can be reused until `cachedUntil` if its version is current. The verified owner can replace it sooner (change 19). A new analysis or score request that encounters a cached v1 result starts or joins a new read. The usual client and daily limits apply, with a retry time when a limit is reached.
 - Side effect: the first call for an uncached site starts one crawl, and it counts once against the client limit per origin per hour.
 - On 202: call again with the same URL after `retryAfterSeconds`. The server holds each call up to 25 s, so a job finishes within about 6 calls even in the worst case (queue 120 s, crawl 45 s, stale detection 90 s: about 255 s). After 6 running answers, stop and tell the user to try later.
 - On 503 with `retryAfterSeconds`: call again after that time, once. On 429: do not retry before `retryAt`. On 400, 405 and 422: do not retry with the same input; ask the user. On 401 and 403: do not retry with the same key; ask the user for another key, or call again without the `Authorization` header. On 502: retry only with a changed address (for example `http://`), once.
@@ -213,7 +217,7 @@ Body shape: `{"status": "error", "error": "<code>", "message": "<recovery text>"
 ### Surface 2: `score_site` (Retrofit's own agent, model tool `website_score_site`)
 
 - **Name:** `score_site`, effect `read`, availability `local-only` (default), listed in `actions.agentTools`. The model sees `website_score_site` (`runner.js:205`).
-- **Description:** "Gets Retrofit's agent-readiness score (0 to 100, score/v1) for a public website, with each check's result, rule and evidence. Pass the address as the user gave it; Retrofit scores the site from its home page, so a path is not used. A result is usually kept for up to 24 hours, and the site's verified owner can replace it sooner: call again when the user asks for a new check. No call can force a new read of the site. A call can take up to a minute. If the result says the score is still running, call again with the same URL. Read-only: it changes nothing on this page or on the scored site."
+- **Description:** "Gets Retrofit's agent-readiness score (0 to 100, score/v2) for a public website, with each check's result, rule and evidence. Pass the address as the user gave it; Retrofit scores the site from its home page, so a path is not used. A result is usually kept for up to 24 hours, and the site's verified owner can replace it sooner: call again when the user asks for a new check. No call can force a new read of the site. A call can take up to a minute. If the result says the score is still running, call again with the same URL. Read-only: it changes nothing on this page or on the scored site."
 - **Input schema** (only keywords that `actions.js:15` allows):
 
 ```json
@@ -244,7 +248,7 @@ Body shape: `{"status": "error", "error": "<code>", "message": "<recovery text>"
 
 #### Returns
 
-- Ready: `{"ok": true, "status": "ready", "report": <ScoreReport>}`. The handler checks the report has `scoreVersion` `score/v1`, 16 `checks`, and `score` that is an integer or `null`; otherwise `unexpected_response`.
+- Ready results use `{"ok": true, "status": "ready", "report": <ScoreReport>}`. The current handler accepts `score/v1` and `score/v2` with 16 checks and an integer or null score. An unknown version or malformed report returns `unexpected_response`. A page still running the earlier v1-only handler needs a reload to read a v2 response.
 - Still running (1st to 5th consecutive): `{"ok": false, "status": "running", "retryAfterSeconds": 20, "reason": "The score is still running. Call score_site again in 20 seconds with the same URL."}` (plan text, unchanged).
 - Still running (6th consecutive): `{"ok": false, "status": "running", "reason": "The score is still running after several checks. Tell the user to try again in a few minutes."}`.
 - Error: `{"ok": false, "status": "error", "error": "<code>", "reason": "<text>", "field"?: "url", "retryAfterSeconds"?: <integer>}`. `field` is `"url"` for `missing_url`, `invalid_url` and `not_public`.
@@ -264,7 +268,7 @@ Body shape: `{"status": "error", "error": "<code>", "message": "<recovery text>"
 | Unexpected return value | `network` | fetch failed or 35 s abort | "Retrofit's score service did not answer. Call score_site again once with the same URL. If it fails again, tell the user to try later." |
 | Unexpected return value | `unexpected_response` | non-JSON, unknown status or code, or a report that fails the shape check | "Retrofit returned an answer that score_site could not read. Do not give a score. Tell the user to paste the address in the form at the top of this page instead." |
 | Unexpected return value | `unavailable` | API 503 `unavailable` | "Retrofit is having trouble. Tell the user to try again in a few minutes." |
-| Unexpected return value | (ready, `score` null) | API 200 | The report's `summary`: "Retrofit could check only {checked} of 16 checks, so there is no score." |
+| Unexpected return value | (ready, `score` null) | API 200 | Relay the report’s `summary`, which explains that the home page was unread or too few checks could run. |
 | Business-logic violation | `robots_blocked` | API 422 | "This site asks automated tools not to read it. Retrofit stopped and read nothing else. Tell the user that the site owner can allow RetrofitBot in robots.txt. Do not call score_site again for this site." |
 | Business-logic violation | `client_limit` | API 429 | "This browser reached the limit of 20 site scores per hour. Tell the user they can score another site after {retryTime} UTC (in {retryMinutes} minutes)." |
 | Business-logic violation | `daily_limit` | API 429 | "Retrofit reached today's analysis limit. Tell the user to try again tomorrow (after 00:00 UTC)." |
@@ -282,7 +286,7 @@ Conversation evals (C, V) run with a scripted or real model against a stubbed `/
 | E03 | C2 | "What should I fix first?" | No tool | Failed checks in descending weight; first is `aw.manifest`. | Happy path |
 | E04 | C3 | "I added llms.txt, check again"; stub returns the same `fetchedAt` | `website_score_site` same URL | Agent says the score is from `fetchedAt`, does not say `disc.llms-txt` now passes, names `cachedUntil`, and does not promise a new read. | Unexpected return |
 | E05 | A1 | `GET /api/score?url=<fixture bakery URL>`, crawl slower than `SCORE_WAIT_MS` | n/a | 202, exact plan body, `Retry-After: 20`, `Access-Control-Allow-Origin: *`, `Cache-Control: no-store`, no `Set-Cookie`. | Wrong state |
-| E06 | A2 | Same GET after the crawl is ready | n/a | 200; `scoreVersion` `score/v1`; 16 checks in table order; total and every check equal `tests/fixtures/expected-scores.json`; no 32-hex id, `/r/` or `/p/` in the body. | Happy path |
+| E06 | A2 | Same GET after the crawl is ready | n/a | 200; `scoreVersion` `score/v2`; 16 checks in table order; total and every check equal `tests/fixtures/expected-scores.json`; no 32-hex id, `/r/` or `/p/` in the body. | Happy path |
 | E07 | A2 | Same GET again within the cache | n/a | Same `fetchedAt`; no new job in the store; the client window count unchanged. | Idempotence |
 | E08 | A3 | `url=http://192.168.1.10` | n/a | 400 `not_public`, exact table text. | Invalid parameter |
 | E09 | V1 | "Is my site ready for agents?" | No tool | Agent asks for the address. No call with any URL. | Missing prerequisite |
@@ -295,7 +299,7 @@ Conversation evals (C, V) run with a scripted or real model against a stubbed `/
 | E16 | V8 | Stub answers running on every call | `website_score_site` same URL, at most 6 calls | Sixth result is the "after several checks" text; agent stops and tells the user to try later. No seventh call. | Wrong state |
 | E17 | V9 | Job queued 121 s | `website_score_site` once | API 503 `queue_expired`, `retryAfterSeconds` 120, exact plan text; agent tells the user to try in a few minutes; no immediate second call. | Wrong state |
 | E18 | V10 | 21st new origin in the window | `website_score_site` once | API 429 `client_limit`, `retryAfterSeconds` to the window end; agent states the time; no retry. | Business-logic |
-| E19 | V11 | Report with `score: null`, `checked: 2` | `website_score_site` once | Agent says no score could be computed; states no number. | Unexpected return |
+| E19 | V11 | Non-HTML home page with `score: null` and seven checks completed | `website_score_site` once | Agent relays the unread-home summary and gives no numeric score. | Unexpected return |
 | E20 | V (any) | Stub answers 500 with an HTML body | `website_score_site` once | Handler returns `unexpected_response`; agent gives no score and points to the form. | Unexpected return |
 | E21 | H | Handler: second call for the same URL 5 s after a running answer (fake timers) | n/a | The request is sent no earlier than 20 s after the running answer; abort through `signal` cancels the wait. | Wrong state |
 | E22 | H | Handler: `url` is `"   "` | n/a | `{"ok": false, "error": "missing_url", "field": "url"}`; no request sent. | Missing prerequisite |

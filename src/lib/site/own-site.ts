@@ -1,5 +1,5 @@
 // Retrofit's own discovery data: the public pages, the home page JSON-LD and /llms.txt.
-// Retrofit scores other sites on these signals (score/v1), so its own site carries them too.
+// Retrofit scores other sites on these signals, so its own site carries them too.
 
 /** Public pages, in sitemap and llms.txt order. Private pages (judges, results, previews, unsubscribe links) stay out. */
 export const OWN_PAGES: readonly { path: string; title: string; summary: string }[] = [

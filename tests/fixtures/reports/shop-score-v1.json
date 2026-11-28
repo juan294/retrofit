@@ -1,0 +1,143 @@
+{
+  "scoreVersion": "score/v1",
+  "url": "https://shop.example.com/",
+  "finalUrl": "https://shop.example.com/",
+  "host": "shop.example.com",
+  "fetchedAt": "2026-11-20T08:00:00.000Z",
+  "score": 15,
+  "checked": 14,
+  "total": 16,
+  "passed": 3,
+  "webmcp": "not checked",
+  "summary": "Agent-readiness score 15 of 100 (score/v1). 3 of 14 checked checks passed. 2 checks were not checked.",
+  "checks": [
+    {
+      "id": "aw.manifest",
+      "group": "Agentic web",
+      "weight": 15,
+      "result": "fail",
+      "rule": "/agent-manifest.json returns JSON with a network that has name, front_man and hocon",
+      "evidence": "https://shop.example.com/x returned HTTP 404."
+    },
+    {
+      "id": "aw.network-valid",
+      "group": "Agentic web",
+      "weight": 10,
+      "result": "fail",
+      "rule": "The declared network loads and passes validateNetwork",
+      "evidence": "No manifest, so no network was loaded."
+    },
+    {
+      "id": "aw.cors",
+      "group": "Agentic web",
+      "weight": 5,
+      "result": "fail",
+      "rule": "The manifest response permits other origins",
+      "evidence": "No manifest response."
+    },
+    {
+      "id": "disc.robots-agents",
+      "group": "Discoverability",
+      "weight": 8,
+      "result": "pass",
+      "rule": "robots.txt does not disallow / for GPTBot, ClaudeBot, PerplexityBot, Google-Extended or RetrofitBot",
+      "evidence": "robots.txt returned HTTP 404, so nothing is disallowed."
+    },
+    {
+      "id": "disc.sitemap",
+      "group": "Discoverability",
+      "weight": 4,
+      "result": "fail",
+      "rule": "Sitemap declared in robots.txt or /sitemap.xml returns XML",
+      "evidence": "robots.txt declares no sitemap and https://shop.example.com/x returned HTTP 404."
+    },
+    {
+      "id": "disc.llms-txt",
+      "group": "Discoverability",
+      "weight": 4,
+      "result": "fail",
+      "rule": "/llms.txt returns text",
+      "evidence": "https://shop.example.com/x returned HTTP 404."
+    },
+    {
+      "id": "read.server-text",
+      "group": "Readable content",
+      "weight": 12,
+      "result": "fail",
+      "rule": "Home page HTML has at least 200 characters of main text without JavaScript",
+      "evidence": "Only 22 characters of main text without JavaScript."
+    },
+    {
+      "id": "read.title-description",
+      "group": "Readable content",
+      "weight": 4,
+      "result": "fail",
+      "rule": "Title and meta description on the home page",
+      "evidence": "Title 4 characters, no meta description."
+    },
+    {
+      "id": "read.lang",
+      "group": "Readable content",
+      "weight": 2,
+      "result": "pass",
+      "rule": "<html lang> present",
+      "evidence": "lang=\"en\"."
+    },
+    {
+      "id": "data.jsonld",
+      "group": "Structured data",
+      "weight": 8,
+      "result": "fail",
+      "rule": "At least one valid JSON-LD block",
+      "evidence": "No valid JSON-LD on 1 page."
+    },
+    {
+      "id": "data.business",
+      "group": "Structured data",
+      "weight": 6,
+      "result": "fail",
+      "rule": "Organization or LocalBusiness subtype with a name and an address or URL",
+      "evidence": "No Organization or LocalBusiness on 1 page."
+    },
+    {
+      "id": "data.offers",
+      "group": "Structured data",
+      "weight": 6,
+      "result": "fail",
+      "rule": "Product, Offer, MenuItem, Event or Service present",
+      "evidence": "None of these types found on 1 page."
+    },
+    {
+      "id": "data.hours",
+      "group": "Structured data",
+      "weight": 3,
+      "result": "not-checked",
+      "rule": "OpeningHoursSpecification present (not checked without LocalBusiness)",
+      "evidence": "No LocalBusiness found."
+    },
+    {
+      "id": "act.form-labels",
+      "group": "Actionability",
+      "weight": 5,
+      "result": "not-checked",
+      "rule": "Every visible input in fetched forms has a label or aria-label",
+      "evidence": "No forms on 1 fetched page."
+    },
+    {
+      "id": "act.task-links",
+      "group": "Actionability",
+      "weight": 4,
+      "result": "fail",
+      "rule": "Home page links to a task page (contact, book, order, reserve, buy, menu)",
+      "evidence": "None of 0 home page links leads to a contact, booking, order, reservation, purchase or menu page."
+    },
+    {
+      "id": "sec.https",
+      "group": "Security",
+      "weight": 4,
+      "result": "pass",
+      "rule": "Final URL uses HTTPS",
+      "evidence": "The final URL https://shop.example.com/ uses HTTPS."
+    }
+  ]
+}

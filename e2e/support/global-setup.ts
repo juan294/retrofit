@@ -55,6 +55,7 @@ export default async function globalSetup() {
     () => ({
       "bakery.fixture.test": bakery,
       "blocked.fixture.test": blocked,
+      "document.fixture.test": { "/": { headers: { "content-type": "text/plain" }, body: "Plain text home page" } },
       "hostile.fixture.test": hostile,
       "agentified.fixture.test": agentified,
       "claim.fixture.test": bakery,

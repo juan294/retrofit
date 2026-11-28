@@ -20,3 +20,20 @@ test("an unknown /api/ path answers with the page CSP", async ({ request }) => {
   expect(res.status()).toBe(404);
   expect(res.headers()["content-security-policy"]).toMatch(/script-src 'self' 'nonce-/);
 });
+
+test("an unread HTML home page has a v2 report with all checks and no score in the API and result page", async ({ page, request }) => {
+  const site = fixtureOrigin("document.fixture.test");
+  const summary = "Retrofit could not read the home page, so there is no score.";
+  await page.goto("/");
+  await page.getByLabel("Your website address").fill(site);
+  await page.getByRole("button", { name: "Score my site" }).click();
+  await expect(page.getByText("No score", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(summary, { exact: false })).toBeVisible();
+  await expect(page.locator('[data-testid^="check-"]')).toHaveCount(16);
+
+  const response = await request.get(`/api/score?url=${encodeURIComponent(site)}`);
+  expect(response.status()).toBe(200);
+  const report = await response.json();
+  expect(report).toMatchObject({ status: "ready", scoreVersion: "score/v2", score: null, summary });
+  expect(report.checks).toHaveLength(16);
+});

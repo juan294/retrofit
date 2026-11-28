@@ -27,6 +27,16 @@ The five old fixtures were reviewed against the rules and markup independently o
 
 The independent reviewer verified the version decoder, the six hand-derived fixture expectations, and the browser dependency boundary. Review finding P2-GRAPH identified a single-object JSON-LD graph that the first implementation missed. Both the owner and offers assertions failed before the repair. The walker now accepts object and array graphs while excluding unrelated nested entities. All 46 focused scorer and fixture tests passed. All 44 consumer tests passed. Simplify retained the shared definition table, page-local owner lookup and precomputed multilingual word index.
 
+The repaired `d34f72c` gate passed all 15 checks and the evidence analyzer accepted it. Its unit count was 2,322, with 125 database, three performance and 190 Chromium tests. Coverage was 93.34% statements and 87.18% branches.
+
+## Phase 3
+
+Both crawl alias paths now require the current version for a ready report. Focused tests cover concurrent replacement, v2 reuse, expiry, destination aliases, and both quota responses with retry times. The tool and HTTP descriptions publish v2, and the tool still accepts v1. The agent and peer artifacts passed byte checks without regeneration. An archived synthetic report from `4b44430` exercises the save and publish paths, both report views and the badge. The browser suite checks a numeric v2 report and a non-HTML home page with all 16 results and no score.
+
+In a local Chromium session the portfolio scored 60, from 52/86, as predicted. The report identified the Person by name, address and URL, skipped offers, fetched the declared XML sitemap, and found no task link among 27 home links. Its 218 main-text characters exceed the 200-character threshold, so this particular page used the main text. The thin-main fixture exercises the body fallback. This check used port 3012 because the primary development checkout was serving 3009. The task-owned server stopped after the check.
+
+The contract, cache and integration changes passed independent code review. Finding P3-REQUIRED-TITLE was resolved by retaining the release-required test title while verifying the current version in its assertion. The simplify pass kept a single shared version constant in the browser-safe definition module, the existing atomic alias replacement, and one declaration parser across crawl and score.
+
 ## Deviations
 
 - Phase 1 listed the declaration selector inside the crawler. Phase 2 needs identical selection for report evidence. The selector is shared in `src/lib/fetch/sitemap.ts:6`. Credential-bearing and oversized addresses cannot be stored as public probe URLs and are skipped.
@@ -37,3 +47,5 @@ The independent reviewer verified the version decoder, the six hand-derived fixt
 - The owner failure message says no owner has both required fields. This covers a record with a name but no address or URL. The existing snapshot stores at most 64 characters of the language attribute, so the scorer tests the retained value.
 - The implementation overlay `.rpi/project/rpi-implement.md` is absent. No workflow override applies.
 - The plan classified two publication assertions as historic data. Their helpers at `tests/publish/setup.ts:28` and `tests/publish/setup.ts:66` score the supplied snapshots live. At `b3b9e84` both failed with expected v1 and received v2 in unit and coverage runs. The network suite also recorded the new personal site's stable preview digest, changing a tracked input during the gate. The repaired candidate pins that digest and expects v2 in the two live-score tests. The initial failed receipt is preserved under `phase-2/`, with the repaired run under `phase-2-repaired/`.
+
+- The existing account and report views label a null result “No score”. The established badge contract displays “Agent-ready check” without a number, as pinned in `tests/badge/badge.test.ts:42`. The consumer sweep called for preserving badge behavior.

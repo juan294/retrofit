@@ -54,7 +54,7 @@ export interface SavedReportSummary {
   readonly savedAt: string;
 }
 
-/** A saved report with its whole score/v1 body, for the read-only report view. */
+/** The saved summary and complete score report for the read-only view. */
 export interface SavedReport extends SavedReportSummary {
   readonly report: Record<string, unknown>;
 }
@@ -62,7 +62,7 @@ export interface SavedReport extends SavedReportSummary {
 export interface SaveReportInput {
   /** The scored host, at most 253 characters. */
   readonly host: string;
-  /** The score/v1 report body (an object, at most MAX_REPORT_BYTES as JSON). */
+  /** The score report body (an object, at most MAX_REPORT_BYTES as JSON). */
   readonly report: Record<string, unknown>;
   /** ISO 8601. */
   readonly fetchedAt: string;
@@ -185,7 +185,7 @@ export interface PublishSiteInput {
   readonly host: string;
   /** The stored form (agentSnapshot), at most MAX_PUBLISHED_SNAPSHOT_BYTES as JSON. Untrusted site data. */
   readonly snapshot: AgentSnapshot;
-  /** The score/v1 report body, at most MAX_REPORT_BYTES as JSON. */
+  /** The score report body, at most MAX_REPORT_BYTES as JSON. */
   readonly report: Record<string, unknown>;
   /** ISO 8601: when Retrofit read the site. A refresh must be newer. */
   readonly fetchedAt: string;
@@ -429,7 +429,7 @@ export interface AccountData {
 }
 
 export { MAX_API_KEYS, CLAIM_LAPSE_AFTER, CLAIM_RECHECK_AFTER_S, CLAIM_SLOW_AFTER_S, CLAIM_SLOW_RECHECK_AFTER_S, MAX_PENDING_CLAIMS, MAX_SAVED_REPORTS } from "./limits";
-/** A score/v1 report is a few kilobytes; this bound only refuses something that is not one. */
+/** Maximum size of a stored score report in UTF-8 JSON bytes. */
 export const MAX_REPORT_BYTES = 256 * 1024;
 /** The stored form of a 12-page snapshot is at most about 240 KB of text and its records; a larger one than this cannot be published. */
 export const MAX_PUBLISHED_SNAPSHOT_BYTES = 2 * 1024 * 1024;

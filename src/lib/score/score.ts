@@ -3,13 +3,13 @@
 // "Ready: 200 ScoreReport") without `status` and `cachedUntil`, which the route adds.
 // Any rule or weight change needs a new score version.
 
+import { SCORE_VERSION } from "./definitions";
 import type { Snapshot } from "@/lib/snapshot/types";
 import { CHECK_DEFINITIONS, CHECKS, MAX_EVIDENCE_CHARS, type CheckId, type CheckResult } from "./checks";
 
-export { MAX_EVIDENCE_CHARS };
+export { MAX_EVIDENCE_CHARS, SCORE_VERSION };
 export type { CheckId, CheckResult };
 
-export const SCORE_VERSION = "score/v2";
 export const MAX_REPORT_BYTES = 16_384;
 /** Fewer checked checks than this gives no score. */
 export const MIN_CHECKED = 3;

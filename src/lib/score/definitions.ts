@@ -1,4 +1,6 @@
 // The score/v2 table shared by the scorer and the report UI.
+export const SCORE_VERSION = "score/v2";
+
 export const CHECK_DEFINITIONS = [
   { id: "aw.manifest", group: "Agentic web", weight: 15, rule: "/agent-manifest.json returns JSON with a network that has name, front_man and hocon" },
   { id: "aw.network-valid", group: "Agentic web", weight: 10, rule: "The declared network loads and passes validateNetwork" },

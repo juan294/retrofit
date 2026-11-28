@@ -40,7 +40,7 @@ test("a partner page runs score_site through Retrofit's bridge and gets the same
   test.setTimeout(120_000);
   const site = fixtureOrigin("bakery.fixture.test");
   // Score the site first, so the bridge call reads the cached ready answer instead of "running".
-  let expected: { status?: string; score?: number } = {};
+  let expected: { status?: string; scoreVersion?: string; score?: number } = {};
   await expect
     .poll(
       async () => {
@@ -51,7 +51,7 @@ test("a partner page runs score_site through Retrofit's bridge and gets the same
       { timeout: 60_000, intervals: [1_000] },
     )
     .toBe(200);
-  expect(expected.status).toBe("ready");
+  expect(expected).toMatchObject({ status: "ready", scoreVersion: "score/v2", score: 62 });
 
   await page.goto(`${HOST_PAGE}?score=${encodeURIComponent(site)}`);
   const result = page.locator("#result");
