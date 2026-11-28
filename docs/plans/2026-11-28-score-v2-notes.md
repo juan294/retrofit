@@ -41,7 +41,7 @@ A separate Chromium run signed into a disposable fixture account on `4b44430`, s
 
 The complete unit preflight passed 2,332 tests. An initial preflight stalled in the existing synchronous Python ZIP test. The preflight retry passed that test with four workers. Both logs are retained. The full gate uses the project's declared commands and worker settings.
 
-The final handoff is bound to the local integration commit by `phase-3/commit`, `phase-3/verification.json` and `phase-3/analysis.log` in the canonical task archive. Integration uses a fast-forward so the tested commit identity is preserved. This completes the authorized implementation scope when the analyzer accepts that commit.
+The final handoff is bound to the local integration commit by `phase-3-runtime/commit`, `phase-3-runtime/verification.json` and `phase-3-runtime/analysis.log` in the canonical task archive. Integration uses a fast-forward so the tested commit identity is preserved. This completes the authorized implementation scope when the analyzer accepts that commit.
 
 ## Deviations
 
@@ -55,3 +55,5 @@ The final handoff is bound to the local integration commit by `phase-3/commit`, 
 - The plan classified two publication assertions as historic data. Their helpers at `tests/publish/setup.ts:28` and `tests/publish/setup.ts:66` score the supplied snapshots live. At `b3b9e84` both failed with expected v1 and received v2 in unit and coverage runs. The network suite also recorded the new personal site's stable preview digest, changing a tracked input during the gate. The repaired candidate pins that digest and expects v2 in the two live-score tests. The initial failed receipt is preserved under `phase-2/`, with the repaired run under `phase-2-repaired/`.
 
 - The existing account and report views label a null result “No score”. The established badge contract displays “Agent-ready check” without a number, as pinned in `tests/badge/badge.test.ts:42`. The consumer sweep called for preserving badge behavior.
+
+- At `f1745c7`, all 15 checks passed, including 2,332 unit, 125 database, three performance and 191 Chromium tests. After the fast-forward, the long-running development server on port 3009 still returned v1 and 50. The first migration harness refreshed its cached scorer wiring while preserving its records. An ordinary Next development reload keeps the previous scorer function in the process-wide dependency object at `src/lib/server/runtime.ts:189`. A regression reloads the actual modules in-process and checks scorer identity, configuration and both store adapters. It failed before the fix. Development requests now rebuild that dependency object when the scorer function changes, using the existing configuration and stores. Independent review approved the fix. The frozen-candidate verification follows this repair.
