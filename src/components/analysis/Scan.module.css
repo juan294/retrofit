@@ -204,3 +204,8 @@
   .leaf svg { width: 11px; height: 14px; }
   .leaves { margin-left: 6%; }
 }
+
+@media (max-height: 640px) {
+  .field { padding-block: 10px; }
+  .leaves { min-height: 5em; }
+}

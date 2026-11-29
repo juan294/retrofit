@@ -52,7 +52,7 @@ test("the inspection map adds only observed crawler steps and keeps the active n
     route.fulfill({ json: { status: step === "queued" ? "queued" : "crawling", step, scoreReady: false } }),
   );
   await page.getByRole("button", { name: "Score my site" }).click();
-  const status = page.getByRole("status");
+  const status = page.getByRole("status").filter({ has: page.getByTestId("analysis-progress") });
   const map = status.locator('[aria-hidden="true"]').first();
   await expect(status).toContainText("Waiting for a free crawler");
   await expect(map.locator("li")).toHaveCount(0);
