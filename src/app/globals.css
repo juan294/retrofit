@@ -1240,6 +1240,9 @@
   .fi-auth-verify {
     display: grid;
   }
+  .fi-analysis-failure > .fi-auth-form {
+    margin-top: 20px;
+  }
   .fi-auth-privacy {
     font-size: 15px;
   }
@@ -1259,6 +1262,469 @@
     .fi-auth-copy {
       border-right: 0;
       border-bottom: var(--fi-line) solid var(--fi-ink);
+    }
+  }
+}
+
+@layer components {
+  .fi-account {
+    flex: 1 0 auto;
+    counter-reset: account-section;
+  }
+
+  .fi-account-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 20px 40px;
+    padding: clamp(28px, 4vw, 64px) var(--fi-page-pad);
+    border-bottom: var(--fi-line) solid var(--fi-ink);
+  }
+
+  .fi-account-heading > h1 {
+    max-width: 100%;
+    font-size: clamp(60px, 13vw, 200px);
+    line-height: 0.82;
+  }
+
+  .fi-account-identity,
+  .fi-account-keys-part {
+    display: grid;
+    min-width: 0;
+    align-content: start;
+    justify-items: start;
+    gap: 10px;
+  }
+
+  .fi-account-identity p {
+    font-weight: 600;
+  }
+
+  .fi-account-alert {
+    margin: clamp(20px, 3vw, 40px) var(--fi-page-pad) 0;
+  }
+
+  .fi-account-section {
+    display: grid;
+    min-width: 0;
+    align-content: start;
+    gap: clamp(14px, 2vw, 24px);
+    padding: clamp(28px, 4vw, 56px) var(--fi-page-pad);
+    border-bottom: var(--fi-line) solid var(--fi-ink);
+    counter-increment: account-section;
+  }
+
+  .fi-account-label::before {
+    content: counter(account-section, decimal-leading-zero) " · ";
+  }
+
+  .fi-account-section-title {
+    margin: 0;
+    font-size: clamp(40px, 6vw, 96px);
+  }
+
+  .fi-account-split,
+  .fi-account-keys {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fi-account-plan-view {
+    display: grid;
+    gap: 10px;
+  }
+
+  .fi-account-plan-view > strong {
+    font-size: clamp(48px, 7vw, 104px);
+  }
+
+  .fi-account-link-row > a,
+  .fi-account-report-link {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+  }
+
+  .fi-account-rows {
+    width: 100%;
+    border-top: var(--fi-line) solid var(--fi-ink);
+  }
+
+  .fi-account-rows > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--fi-ink);
+  }
+
+  .fi-account-report-link,
+  .fi-account-key > span {
+    min-width: 0;
+    flex: 1 1 12rem;
+  }
+
+  .fi-account-report-link,
+  .fi-claim-status {
+    font-weight: 700;
+  }
+
+  .fi-account-report-score {
+    flex: none;
+    padding: 8px 10px;
+    border: 2px solid var(--fi-ink);
+    background: var(--fi-accent);
+    color: var(--fi-ink);
+    font-size: clamp(24px, 3.3vw, 50px);
+  }
+
+  .fi-account-date {
+    font-family: var(--fi-font-mono);
+    font-size: 13px;
+  }
+
+  .fi-account-claims-intro {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 12px 40px;
+  }
+
+  .fi-account-claims-intro > p {
+    flex: 1 1 20rem;
+    max-width: 52ch;
+  }
+
+  .fi-account .fi-btn {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .fi-claim-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 16px 24px;
+  }
+
+  .fi-claim-form > label,
+  .fi-claim-form > fieldset {
+    flex: 1 1 15rem;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .fi-claim-source {
+    display: grid;
+    gap: 6px;
+  }
+
+  .fi-claim-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+    gap: 22px;
+    align-items: start;
+  }
+
+  .fi-claim-sheet {
+    min-width: 0;
+    border: var(--fi-line) solid var(--fi-ink);
+    background: var(--fi-white);
+  }
+
+  .fi-claim-stage {
+    display: block;
+    padding: 10px 16px;
+    border-bottom: var(--fi-line) solid var(--fi-ink);
+    background: var(--fi-paper);
+    color: var(--fi-ink);
+  }
+
+  .fi-claim-stage[data-tone="accent"] {
+    background: var(--fi-accent);
+  }
+
+  .fi-claim-stage[data-tone="action"] {
+    border-bottom-style: dashed;
+    background: var(--fi-accent);
+  }
+
+  .fi-claim-sheet[data-claim-state="verified"] > .fi-claim-stage[data-tone="info"] {
+    background: var(--fi-ink);
+    color: var(--fi-paper);
+  }
+
+  .fi-claim-body,
+  .fi-claim-token,
+  .fi-claim-publish,
+  .fi-claim-badge {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .fi-claim-body {
+    padding: clamp(14px, 2vw, 24px);
+  }
+
+  .fi-claim-host {
+    font-size: clamp(30px, 3vw, 44px);
+    overflow-wrap: anywhere;
+  }
+
+  .fi-claim-publish {
+    padding-top: 14px;
+    border-top: var(--fi-line) dashed var(--fi-ink);
+  }
+
+  .fi-claim-badge img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+
+  .fi-account-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .fi-account-actions > form {
+    max-width: 100%;
+  }
+
+  .fi-account-confirm {
+    width: 100%;
+  }
+
+  .fi-account-keys-part > :is(.fi-notice, .fi-account-rows) {
+    justify-self: stretch;
+  }
+
+  .fi-account-delete {
+    border-bottom: 0;
+  }
+
+  .fi-account-delete-panel {
+    padding: 0;
+  }
+
+  .fi-account-delete-content,
+  .fi-account-delete-form {
+    display: grid;
+    justify-items: start;
+    gap: 12px;
+  }
+
+  .fi-account-delete-content {
+    padding: clamp(16px, 3vw, 36px);
+  }
+
+  .fi-account-delete-content > p {
+    max-width: 65ch;
+  }
+
+  @media (min-width: 761px) {
+    .fi-account-split:has(.fi-account-plan) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+    }
+
+    .fi-account-plan {
+      border-right: var(--fi-line) solid var(--fi-ink);
+    }
+
+    .fi-account-keys {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+      gap: clamp(24px, 5vw, 72px);
+    }
+  }
+}
+
+@layer components {
+  .fi-published .fi-report-section,
+  .fi-published-agent,
+  .fi-published-cta {
+    padding-inline: var(--fi-page-pad);
+  }
+
+  .fi-published #report-score {
+    background: var(--fi-ink);
+    color: var(--fi-paper);
+  }
+
+  .fi-published #report-score:focus-visible {
+    outline-color: var(--fi-paper);
+  }
+
+  .fi-published .fi-report-overview {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .fi-published-intro,
+  .fi-published-agent-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-inline-size: 0;
+    container-type: inline-size;
+  }
+
+  .fi-published-title {
+    font-size: clamp(2.75rem, 11vw, 10rem);
+    line-height: 0.9;
+  }
+
+  /* The host has explicit breaks between DNS labels. An extreme label can scroll
+     inside the heading once shrinking it further would make it hard to read. */
+  .fi-published-title,
+  .fi-published-agent-intro h2 {
+    overflow-x: auto;
+    overflow-wrap: normal;
+  }
+
+  .fi-published-host {
+    font-size: min(100%, max(1.625rem, calc(110cqi / var(--fi-host-label-width))));
+    overflow-wrap: normal;
+  }
+
+  .fi-published-host > span {
+    white-space: nowrap;
+  }
+
+  .fi-published-by {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    font-weight: 600;
+  }
+
+  .fi-published-tick {
+    flex: none;
+    width: 0.875rem;
+    height: 0.5rem;
+    border: solid var(--fi-accent);
+    border-width: 0 0 var(--fi-line) var(--fi-line);
+    transform: translateY(-0.25rem) rotate(-45deg);
+  }
+
+  .fi-published .fi-report-score {
+    min-width: 0;
+    box-shadow: none;
+  }
+
+  .fi-published .fi-report-number {
+    font-size: clamp(5.25rem, 16vw, 11rem);
+  }
+
+  .fi-published .fi-report-breakdown {
+    padding: clamp(1rem, 2.4vw, 1.75rem);
+    background: var(--fi-paper);
+    color: var(--fi-ink);
+  }
+
+  .fi-published .fi-report-checked {
+    font-size: clamp(1.75rem, 3.2vw, 3.25rem);
+  }
+
+  .fi-published-agent {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: clamp(1.5rem, 4vw, 4rem);
+    padding-block: clamp(2.25rem, 5vw, 5rem);
+  }
+
+  .fi-published-agent-intro h2 {
+    font-size: clamp(2.5rem, 6.4vw, 6rem);
+  }
+
+  .fi-published-agent-intro p {
+    max-inline-size: 46ch;
+  }
+
+  .fi-published-agent-frame .fi-key-panel {
+    padding: 0;
+    border: 0;
+    background: var(--fi-white);
+  }
+
+  .fi-published-agent-frame .fi-key-panel > details > summary {
+    padding-inline: 1rem;
+    border-bottom: var(--fi-line) solid var(--fi-ink);
+    background: var(--fi-accent);
+    font-family: var(--fi-font-mono);
+    font-size: 0.875rem;
+    text-transform: uppercase;
+  }
+
+  .fi-published-agent-frame .fi-key-panel > details > div {
+    margin-top: 0;
+    padding: 1rem;
+  }
+
+  .fi-published-agent-frame .fi-agent-runtime,
+  .fi-published-agent-empty {
+    border-top: var(--fi-line) solid var(--fi-ink);
+  }
+
+  .fi-published-agent-empty {
+    display: grid;
+    justify-items: center;
+    gap: 0.5rem;
+    padding: 1.75rem 1rem;
+    background: repeating-linear-gradient(-45deg, var(--fi-paper) 0 14px, var(--fi-white) 14px 28px);
+    text-align: center;
+  }
+
+  .fi-published-agent-empty .fi-display {
+    font-size: 1.875rem;
+  }
+
+  .fi-published-cta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem 2.5rem;
+    padding-block: clamp(1.75rem, 4vw, 3.5rem);
+    border-top: var(--fi-line) solid var(--fi-ink);
+  }
+
+  .fi-published-cta h2 {
+    font-size: clamp(2.5rem, 6vw, 5.5rem);
+  }
+
+  .fi-published-cta .fi-btn {
+    min-height: 68px;
+  }
+
+  .fi-published-recovery {
+    margin-top: 1.5rem;
+  }
+
+  .fi-published-recovery .fi-btn {
+    margin-top: 1rem;
+    white-space: normal;
+  }
+
+  @media (min-width: 761px) {
+    .fi-published .fi-report-overview {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    }
+
+    .fi-published .fi-report-breakdown {
+      grid-column: 1 / -1;
+    }
+
+    .fi-published .fi-report-check-group {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+    }
+
+    .fi-published-agent {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
     }
   }
 }

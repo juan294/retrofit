@@ -88,3 +88,13 @@ The first browser run caught narrow report controls with fallback fonts and a 17
 The first full gate at `633d839` found that the decorative footer wordmark intercepted clicks on the Pricing link. The pointer trace names the wordmark as the hit target while the pointer is inside the link. The wordmark no longer receives pointer events (`src/app/globals.css:657`). The investigation also measured a 639 to 834 px jump in the footer when the homepage agent started. The homepage reserves space for the agent when scripting is enabled. The regression test holds startup and compares the footer position at five viewport widths (`src/app/globals.css:601`, `e2e/field-inspection.spec.ts:256`). The first gate also found that the RPI record still named cc-rpi revision `59b9ddc`. The direct reconciliation plan updated the source revision to `d0b36a1` in `.rpi/manifest.json`. Installed components remain at v2.2.1.
 
 The exact commit gate and analyzer output are kept under `.local/runs/2026-11-29-field-inspection-p2/`. Full-page screenshots are in `.local/design/field-inspection/app-shots/phase-2/`. The screenshot script is in `.local/design/field-inspection/tools/phase-2-shots.spec.ts`. Review Phase 2 before starting Phase 3.
+
+## Phase 3
+
+The phase started from `develop` `b866950`. Juan approved continuing through both remaining phases without an intermediate pause. The sign-in screens show the three steps and the existing recovery states. The account uses numbered sections and a sheet for each claim, with a live preview of the published badge. The public report puts the site heading beside the score and keeps the existing key and recovery flows.
+
+- Sign-in headings and messages stay in the existing copy. The sent state keeps the editable address and resend control (`src/components/SignInForm.tsx:45`).
+- The public page uses an optional overview header in the shared score report. That places the heading beside the stored score while preserving the layout of the live and saved reports (`src/components/analysis/ScoreReport.tsx:76`).
+- The review found a spacing regression below the analysis failure notice. The inline sign-in form gets space below that notice. The integrated review approved the changes, including the POST actions, focus targets and browser key handling.
+
+The new sign-in step test failed on the base and passed with the implementation. The integrated browser run passed the four Phase 3 scenarios, including the response and dimensions of the badge image. The exact gate and screenshots are recorded in `.local/runs/2026-11-29-field-inspection-p3-p4/` and `.local/design/field-inspection/app-shots/phase-3/`.

@@ -1,3 +1,8 @@
+import { HOME_TEXT } from "@/lib/site/home-texts";
+import { PUBLISHED_PAGE_TEXT } from "@/lib/site/publish-texts";
+import { askForLink, CONFIRM_PATH, newEmail } from "./support/account";
+import { claimHostOf, claimPanel, claimStates, CLAIM_HOST, FLAKY_HOST, FRESH_HOST } from "./support/claims";
+import { badgeUrl, pageUrl, publishedOwner, publishOn } from "./support/publish";
 import { test, expect } from "./fixtures/csp";
 import { analyzeFixture, connectKey, mockOtari } from "./support/agent";
 import { callerScript } from "./support/caller";
@@ -276,5 +281,104 @@ test("the homepage footer stays in place while the agent starts", async ({ page 
     await page.evaluate(() => document.fonts.ready);
     const after = await pageTop();
     expect.soft(Math.abs(after - before), `Shift at ${width}px`).toBeLessThan(1);
+  }
+});
+
+const steps = {
+  address: "Step 1 of 3 · Your address",
+  link: "Step 2 of 3 · The link",
+  confirm: "Step 3 of 3 · Confirm",
+};
+
+test("the sign-in screens show the address, email link and confirmation steps", async ({ page }) => {
+  await page.goto("/sign-in");
+  await expect(page.getByText(steps.address, { exact: true })).toBeVisible();
+  const link = await askForLink(page, newEmail("field-inspection"));
+  await expect(page.getByText(steps.link, { exact: true })).toBeVisible();
+  await page.goto(link);
+  await expect(page.getByText(steps.confirm, { exact: true })).toBeVisible();
+});
+
+test("the sign-in and confirm controls fit phone, tablet and desktop layouts", async ({ page }) => {
+  for (const path of ["/sign-in", CONFIRM_PATH]) {
+    await page.goto(path);
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 840 });
+      await fits(page);
+    }
+    await page.setViewportSize({ width: 390, height: 840 });
+    for (const control of await page.locator("main input:visible, main button:visible").all()) {
+      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+  }
+});
+
+test("the account shows each claim stage and loads the published badge preview", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const { other, close } = await claimStates(page, browser, "inspection");
+  try {
+    await expect(claimPanel(page, FRESH_HOST).getByTestId("claim-stage")).toHaveText("Step 1 · Prove it");
+    await expect(claimPanel(page, FLAKY_HOST).getByTestId("claim-stage")).toHaveText("Needs attention");
+    await expect(claimPanel(page, CLAIM_HOST).getByTestId("claim-stage")).toHaveText("Needs attention");
+
+    const claim = claimPanel(other, CLAIM_HOST);
+    await expect(claim.getByTestId("claim-stage")).toHaveText("Step 2 · Publish it");
+    const [previewResponse] = await Promise.all([
+      other.waitForResponse((response) => response.url() === badgeUrl(CLAIM_HOST) && response.request().resourceType() === "image"),
+      publishOn(other, CLAIM_HOST),
+    ]);
+    await expect(claim.getByTestId("claim-stage")).toHaveText("Step 3 · Live");
+    const image = claim.getByRole("img", { name: "Agent-ready score by Retrofit" });
+    await expect(image).toBeVisible();
+    expect(previewResponse.status()).toBe(200);
+    await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+
+    for (const width of [390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 840 });
+      await other.setViewportSize({ width, height: 840 });
+      await fits(page);
+      await fits(other);
+    }
+    await page.setViewportSize({ width: 390, height: 840 });
+    const controls = page.getByTestId("claims").locator("button, select, label.fi-choice");
+    expect(await controls.count()).toBeGreaterThan(0);
+    for (const control of await controls.all()) {
+      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+  } finally {
+    await close();
+  }
+});
+
+test("the published report and connect controls fit phone, tablet and desktop widths", async ({ page }) => {
+  test.setTimeout(120_000);
+  await publishedOwner(page, CLAIM_HOST, "field-inspection-public");
+  await page.goto(pageUrl(CLAIM_HOST));
+
+  const host = claimHostOf(CLAIM_HOST);
+  const heading = page.getByRole("heading", { level: 1, name: PUBLISHED_PAGE_TEXT.title(host) });
+  await expect(heading).toHaveText(host);
+  await expect(heading.locator("wbr")).toHaveCount(host.split(".").length - 1);
+  await expect(page.getByTestId("published-by")).toBeVisible();
+  await expect(page.getByTestId("score-total")).toBeVisible();
+  await expect(page.getByText("The agent starts here", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("preview-mount")).toHaveCount(0);
+
+  const cta = page.getByRole("link", { name: HOME_TEXT.publicReportAction, exact: true });
+  await expect(cta).toHaveAttribute("href", "/");
+  const controls = [
+    page.getByLabel("Paste your key", { exact: true }),
+    page.getByRole("button", { name: "Connect", exact: true }),
+    cta,
+  ];
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await fits(page);
+    for (const control of controls) {
+      await expect(control).toBeVisible();
+      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
   }
 });
