@@ -28,7 +28,7 @@ export const metadata: Metadata = { title: "Your account · Retrofit", robots: {
 
 const DELETE_NOTICES = { confirm: T.deleteNeedsConfirm, failed: T.deleteFailed, subscription: T.deleteSubscriptionKept, partial: T.deletePartial, cancelled: T.deleteFailedCancelled, "partial-cancelled": T.deletePartialCancelled } as const;
 
-const ACCOUNT_FORM = "Form R-03 · Owner account";
+const ACCOUNT_FORM = "Form R-02 · Account";
 
 /**
  * /account[?delete=confirm|failed|subscription|partial|cancelled|partial-cancelled][&checkout=success]: the signed-in account.
