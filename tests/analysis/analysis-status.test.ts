@@ -13,7 +13,7 @@ describe("the analysis status (UX-M2)", () => {
     expect(html.match(/role="status"/g)).toHaveLength(1);
     expect(html).toContain('data-testid="analysis-progress"');
     expect(html).toContain("Getting the analysis status");
-    expect(html).toMatch(/<svg[^>]+aria-hidden="true"/);
+    expect(html).toMatch(/<canvas[^>]*aria-hidden="true"/);
   });
 
   // Fails if the region goes away between the progress and the report, so that the end of the analysis is silent.

@@ -1,6 +1,10 @@
 import type { StatusBody } from "@/lib/api/status";
 
+export const PAGE_WINDOW = 4;
+
 export interface ScanMap {
+  /** Slot of the oldest visible page, so retained pages keep their place as the window rolls. */
+  readonly pageOffset?: number;
   readonly files?: readonly string[];
   readonly pages?: readonly string[];
 }
@@ -8,7 +12,7 @@ export interface ScanMap {
 export const EMPTY_SCAN_MAP: ScanMap = {};
 
 export interface ScanTarget {
-  branch: keyof ScanMap;
+  branch: "files" | "pages";
   label?: string;
 }
 
@@ -37,5 +41,8 @@ export function recordScanTarget(map: ScanMap, target: ScanTarget | null): ScanM
   if (!target.label) return seen ? map : { ...map, [target.branch]: [] };
   if (seen?.includes(target.label)) return map;
   const labels = [...(seen ?? []), target.label];
-  return { ...map, [target.branch]: target.branch === "pages" ? labels.slice(-4) : labels };
+  if (target.branch === "pages" && labels.length > PAGE_WINDOW) {
+    return { ...map, pages: labels.slice(-PAGE_WINDOW), pageOffset: ((map.pageOffset ?? 0) + 1) % PAGE_WINDOW };
+  }
+  return { ...map, [target.branch]: labels };
 }

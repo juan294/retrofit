@@ -32,124 +32,28 @@
 }
 
 .field {
-  display: grid;
-  place-items: center;
+  position: relative;
   flex: 1;
-  padding: clamp(16px, 3vh, 36px) clamp(8px, 2vw, 32px);
+  min-height: 170px;
+  overflow: hidden;
   border: var(--fi-line) solid var(--fi-ink);
-  background-color: var(--fi-white);
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--fi-ink) 18%, transparent) 1px, transparent 1px);
-  background-size: 18px 18px;
-  font-family: var(--fi-font-mono);
+  background: var(--fi-link-hover);
 }
-
-.graph {
-  width: min(100%, 54rem);
-}
-
-.root,
-.branchName {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: fit-content;
-  margin-inline: auto;
-  border: 2px solid var(--fi-ink);
-}
-
-.root {
-  gap: 12px;
-  position: relative;
-  z-index: 1;
-  padding: 12px 20px;
-  background: var(--fi-accent);
-  box-shadow: 4px 4px 0 var(--fi-ink);
-  font: 800 clamp(21px, 2.2vw, 32px)/1 var(--fi-font-body);
-}
-
-.branches {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.fork {
-  display: block;
-  width: 100%;
-  height: clamp(28px, 5vh, 60px);
-  fill: none;
-  stroke: var(--fi-ink);
-}
-
-.branch:last-child .fork { scale: -1 1; }
-.track { vector-effect: non-scaling-stroke; stroke-width: 2; }
-
-.branch[data-reached="false"] .track {
-  stroke-dasharray: 4 5;
-  opacity: 0.5;
-}
-.trace, .reader { display: none; }
-
-.branchContent {
-  width: min(calc(100% - 6px), 18rem);
-  margin-inline: auto;
-}
-.branchName {
-  gap: 8px;
-  width: 100%;
-  padding: 7px 6px;
-  background: var(--fi-paper);
-  border-style: dashed;
-  font-size: clamp(12px, 1.5vw, 19px);
-  font-weight: 600;
-}
-.branch[data-reached="true"] .branchName { background: var(--fi-ink); color: var(--fi-paper); border-style: solid; }
-
-.socket {
-  width: 9px;
-  height: 9px;
-  flex: none;
-  border: 1.5px solid currentColor;
-}
-.branchName[data-active="true"] .socket { background: var(--fi-accent); }
-
-.leaves {
-  margin-left: 12%;
-  min-height: 10.8em;
-  font-size: clamp(11px, 1.15vw, 16px);
-  line-height: 1.2;
-  list-style: none;
-}
-
-.leaves li {
-  position: relative;
-  display: flex;
-  padding: 6px 0 0 clamp(8px, 1.5vw, 24px);
-}
-.leaves li::before,
-.leaves li::after {
-  content: "";
+.field canvas, .annotations { position: absolute; inset: 0; width: 100%; height: 100%; }
+.annotations { pointer-events: none; }
+.annotations ul { list-style: none; }
+.annotations [data-hub] {
   position: absolute;
+  top: 0;
   left: 0;
+  max-width: calc(100% - 4px);
+  visibility: hidden;
+  padding: 2px 5px;
   background: var(--fi-ink);
+  color: var(--fi-paper);
+  font: 500 clamp(11px, 1.05vw, 15px)/1.3 var(--fi-font-mono);
 }
-.leaves li::before { top: 0; width: 1.5px; height: 100%; }
-.leaves li:last-child::before { height: calc(50% + 3px); }
-.leaves li::after { top: calc(50% + 3px); width: clamp(8px, 1.5vw, 24px); height: 1.5px; }
-
-.leaf {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 7px;
-  background: var(--fi-white);
-  border: 1px solid var(--fi-ink);
-  min-width: 0;
-}
-.leaf svg { flex: none; }
-.leaves li[data-active="true"] .leaf {
-  background: var(--fi-accent);
-  box-shadow: 2px 2px 0 var(--fi-ink);
-}
+.annotations [data-active="true"] { background: var(--fi-accent); color: var(--fi-ink); }
 
 .readout {
   display: flex;
@@ -172,40 +76,9 @@
 .readout p + p { font-size: 0.85em; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .root[data-active="true"] .reader { display: block; animation: read 2.2s ease-in-out infinite; }
-  .fork { animation: unfold 800ms ease-out both; }
-  .branch:last-child .fork { animation-delay: 180ms; }
-  .branchName { animation: stamp 350ms 320ms ease-out backwards; }
-  .branch[data-reached="true"] .track { animation: unfold 650ms ease-out both; }
-  .trace {
-    display: block;
-    stroke: var(--fi-accent);
-    stroke-width: 3;
-    stroke-dasharray: 0.09 1.1;
-    animation: follow 2.4s ease-in-out infinite;
-  }
-  .leaves li { animation: reveal 450ms ease-out backwards; }
   .readout p:first-child::before { animation: signal 2s ease-in-out infinite; }
 }
-
-@keyframes read { from { opacity: 0; } 20%, 75% { opacity: 0.65; } to { opacity: 0; transform: translateY(17px); } }
-@keyframes unfold { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
-@keyframes stamp { from { opacity: 0; transform: translateY(-4px); } }
-@keyframes follow { from { stroke-dashoffset: 0.09; } 80%, to { stroke-dashoffset: -1; } }
-@keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes signal { 50% { background: var(--fi-ink); } }
-
 @media (max-width: 600px) {
   .page:has(.scan) nav { column-gap: 10px; }
-  .root { padding: 8px 14px; gap: 8px; }
-  .root svg { width: 32px; height: 28px; }
-  .branchName { padding: 5px 2px; gap: 5px; }
-  .leaf { padding: 3px 4px; gap: 3px; }
-  .leaf svg { width: 11px; height: 14px; }
-  .leaves { margin-left: 6%; }
-}
-
-@media (max-height: 640px) {
-  .field { padding-block: 10px; }
-  .leaves { min-height: 5em; }
 }

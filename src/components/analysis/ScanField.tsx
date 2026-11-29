@@ -1,58 +1,36 @@
+import { useEffect, useRef } from "react";
 import type { ScanMap, ScanTarget } from "./scan-map";
+import { animateScanGraph } from "./scan-graph";
 import styles from "./Scan.module.css";
 
-const forkPath = "M100 0 V12 H50 V40";
-
-function MapBranch({ name, labels, active, current }: {
-  name: string;
-  labels?: readonly string[];
-  active: boolean;
-  current?: string;
-}) {
-  return (
-    <div className={styles.branch} data-reached={labels !== undefined}>
-      <svg aria-hidden="true" className={styles.fork} viewBox="0 0 100 40" preserveAspectRatio="none">
-        <path className={styles.track} d={forkPath} />
-        {active ? <path className={styles.trace} pathLength="1" d={forkPath} /> : null}
-      </svg>
-      <div className={styles.branchContent}>
-        <div className={styles.branchName} data-active={active && !current}>
-          <span className={styles.socket} />
-          {name}
-        </div>
-        <ul className={styles.leaves}>
-          {labels?.map((label) => (
-            <li key={label} data-active={active && current === label}>
-              <span className={styles.leaf}>
-                <svg aria-hidden="true" width="15" height="18" viewBox="0 0 15 18" fill="none" stroke="currentColor" strokeWidth="1.5">
-                  <path d="M1 1h8l5 5v11H1z M9 1v5h5 M4 10h7m-7 3h5" />
-                </svg>
-                {label}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
-  );
-}
+const labelHubs = { files: [2, 1, 5, 7, 9], pages: [3, 4, 6, 10] } as const;
 
 export function ScanField({ map, target }: { map: ScanMap; target: ScanTarget | null }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const labels = useRef<HTMLDivElement>(null);
+  const started = useRef<number | null>(null);
+  const active = target?.label ?? (target?.branch === "files" ? "Site files" : "Submitted site");
+
+  useEffect(() => {
+    if (!canvas.current || !labels.current) return;
+    started.current ??= performance.now();
+    return animateScanGraph(canvas.current, labels.current, started.current);
+  }, [map, active]);
+
   return (
     <div className={styles.field} aria-hidden="true">
-      <div className={styles.graph}>
-        <div className={styles.root} data-active={target === null}>
-          <svg aria-hidden="true" width="42" height="36" viewBox="0 0 42 36" fill="none">
-            <path d="M2 2h38v32H2zM2 10h38" stroke="currentColor" strokeWidth="2.5" />
-            <path d="M6 6h3m2 0h3 M12 18l-4 4 4 4m17-8 4 4-4 4m-6-11-5 14" stroke="currentColor" strokeWidth="2" />
-            <path className={styles.reader} d="M3 14h36" stroke="currentColor" strokeWidth="2" />
-          </svg>
-          Site root
-        </div>
-        <div className={styles.branches}>
-          <MapBranch name="Site files" labels={map.files} active={target?.branch === "files"} current={target?.label} />
-          <MapBranch name="Linked pages" labels={map.pages} active={target?.branch === "pages"} current={target?.label} />
-        </div>
+      <canvas ref={canvas} aria-hidden="true" />
+      <div ref={labels} className={styles.annotations}>
+        <span data-hub="0" data-active={active === "Submitted site"}>Submitted site</span>
+        {map.files && <span data-hub="8" data-active={active === "Site files"}>Site files</span>}
+        <ul>
+          {map.files?.map((label, i) => (
+            <li key={label} data-hub={labelHubs.files[i]} data-active={label === active}>{label}</li>
+          ))}
+          {map.pages?.map((label, i) => (
+            <li key={label} data-hub={labelHubs.pages[((map.pageOffset ?? 0) + i) % labelHubs.pages.length]} data-active={label === active}>{label}</li>
+          ))}
+        </ul>
       </div>
     </div>
   );

@@ -645,7 +645,7 @@
 }
 
 @layer components {
-  /* The scan uses its own scoped site map styles and keeps navigation inside its viewport. */
+  /* The scan uses its own scoped graph styles and keeps navigation inside its viewport. */
   .fi-inspection-page {
     flex: 1 0 auto;
   }

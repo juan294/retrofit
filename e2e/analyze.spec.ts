@@ -34,15 +34,26 @@ test("the scan fills a phone screen, respects reduced motion and gives way to th
   await page.evaluate(() => document.fonts.ready);
   expect(await page.locator("main").boundingBox()).toEqual({ x: 0, y: 0, width: 320, height: 568 });
   const motionCount = () => scan.evaluate((el) => el.getAnimations({ subtree: true }).length);
+  const graphMoves = () => scan.locator("canvas").evaluate(async (canvas) => {
+    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Missing inspection canvas");
+    const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await nextFrame();
+    const first = canvas.toDataURL();
+    await nextFrame();
+    await nextFrame();
+    return first !== canvas.toDataURL();
+  });
   expect(await motionCount()).toBeGreaterThan(0);
+  await expect.poll(graphMoves).toBe(true);
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await motionCount()).toBe(0);
+  expect(await graphMoves()).toBe(false);
   resume.resolve();
   await expect(page.getByTestId("score-total")).toBeVisible({ timeout: 30_000 });
   await expect(scan).toHaveCount(0);
 });
 
-test("the inspection map adds only observed crawler steps and keeps the active node when motion is reduced", async ({ page }) => {
+test("the knowledge graph labels observed crawler steps and keeps the active node when motion is reduced", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
@@ -56,6 +67,8 @@ test("the inspection map adds only observed crawler steps and keeps the active n
   const map = status.locator('[aria-hidden="true"]').first();
   await expect(status).toContainText("Waiting for a free crawler");
   await expect(map.locator("li")).toHaveCount(0);
+  step = "probes";
+  await expect(map.locator('[data-active="true"]')).toHaveText("Site files");
   step = "probe /agent-manifest.json";
   await expect(status.getByText("Checking agent-manifest.json", { exact: true })).toBeVisible();
   await expect(map.locator('li[data-active="true"]')).toHaveText("agent-manifest.json");

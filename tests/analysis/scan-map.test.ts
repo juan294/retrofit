@@ -32,5 +32,6 @@ it("keeps a bounded window of page labels on long crawls", () => {
   for (let page = 2; page <= 10; page++) {
     map = recordScanTarget(map, scanTarget({ status: "crawling", step: `page ${page}` }));
   }
+  expect(map.pageOffset).toEqual(1);
   expect(map.pages).toEqual(["Page 7", "Page 8", "Page 9", "Page 10"]);
 });
