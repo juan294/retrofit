@@ -183,6 +183,44 @@ test("failed checks show guidance and passed checks reveal evidence from the key
   await expect(evidence).toBeVisible();
 });
 
+for (const useFallbackFont of [false, true]) {
+  test(`the report stamp label clears the inner ring${useFallbackFont ? " with fallback fonts" : ""}`, async ({ page }) => {
+    if (useFallbackFont) await page.route("**/*.woff2", (route) => route.abort());
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await analyzeFixture(page, "bakery.fixture.test");
+    await page.evaluate(() => document.fonts.ready);
+
+    const stamp = page.locator(".fi-report-stamp");
+    const label = stamp.getByText("Inspected", { exact: true });
+    await expect(label).toBeVisible();
+    for (const width of [320, 390, 1040, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      const { clearance, lines } = await label.evaluate((element) => {
+        const circle = element.parentElement!;
+        const { outlineOffset, outlineWidth } = getComputedStyle(circle);
+
+        // Measure in the stamp's coordinate space. Its rotation preserves distances to the ring.
+        circle.style.transform = "none";
+        const stampRect = circle.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const labelRect = range.getBoundingClientRect();
+        const lines = range.getClientRects().length;
+        circle.style.removeProperty("transform");
+
+        const centerX = (stampRect.left + stampRect.right) / 2;
+        const centerY = (stampRect.top + stampRect.bottom) / 2;
+        const farthestX = Math.max(Math.abs(labelRect.left - centerX), Math.abs(labelRect.right - centerX));
+        const farthestY = Math.max(Math.abs(labelRect.top - centerY), Math.abs(labelRect.bottom - centerY));
+        const radius = stampRect.width / 2 + parseFloat(outlineOffset) - parseFloat(outlineWidth);
+        return { clearance: radius - Math.hypot(farthestX, farthestY), lines };
+      });
+      expect(lines, `${width}px viewport`).toBe(1);
+      expect(clearance, `${width}px viewport`).toBeGreaterThanOrEqual(5);
+    }
+  });
+}
+
 test("the desktop report links focus their sections", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await analyzeFixture(page, "bakery.fixture.test");

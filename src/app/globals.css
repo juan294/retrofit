@@ -785,11 +785,13 @@
   .fi-report-stamp {
     grid-column: 2;
     grid-row: 1;
-    width: clamp(80px, 9.2vw, 132px);
+    width: clamp(104px, 10vw, 132px);
     background: var(--fi-paper);
   }
   .fi-report-stamp .fi-display {
-    font-size: clamp(18px, 2.15vw, 31px);
+    font-size: clamp(13px, 1.3vw, 19px);
+    scale: 0.8 1;
+    white-space: nowrap;
   }
   .fi-report-stamp .fi-mono {
     font-size: clamp(9px, 0.8vw, 11px);
