@@ -69,3 +69,20 @@ The gate ran on `develop` `0ae5843`. The result is the same as on the Phase 1 br
 - The runtime's own corners (chat box, agent list, buttons) are still round: its styles are injected unlayered, so a wrapper rule needs two classes, for example `.runtime-surface .ns-chat`. Phase 2 Unit C owns that.
 - No page passes a `form` label to `SitePage` or `SiteNav` yet.
 - `Button`, `Field`, `Select`, `Panel`, `MonoLabel`, `Stripe`, `Stamp` and `CodeBlock` have no user yet.
+
+## Phase 2
+
+Phase 2 resumed on 2026-11-29 from `develop` `8ebb1a7`. The homepage now uses the teal inspection layout and the working Retrofit agent. The live report uses a score panel, points by group, evidence rows that open with the keyboard, and a phone bar for the preview and bundle. Saved and published reports use the same rendering for their stored scores and checks. The temporary unit styles were folded into `src/app/globals.css`.
+
+### Deviations
+
+- The design called for a position bar and stage list during a crawl. The released full-screen waveform stays as the visual focus, with a Field Inspection heading, the current worker status and the RetrofitBot link. A joined or cached crawl can skip stages. The screen shows the current status and keeps its reduced-motion support (`src/components/analysis/AnalysisView.tsx`, `src/components/analysis/scan-steps.ts`, `e2e/analyze.spec.ts`).
+- The mockup showed personal-key controls before chat. The later decision to put chat first takes precedence. Advanced stays below chat and retains the existing key handling (`src/components/preview/AgentPanel.tsx`, `e2e/free-path.spec.ts`).
+- Score v2 changed several rules after the canvas was drawn. Example rows use current definitions. Real reports use the checks and weights stored with each report. Version-specific fix guidance preserves the wording for archived score/v1 rows (`src/components/home/ExampleSheet.tsx`, `src/lib/score/group-points.ts`, `src/components/analysis/ScoreReport.tsx`).
+- The three output numbers use ink text with a teal underline fill. This keeps the visual sequence and meets the design's ink contrast rule on paper (`src/app/globals.css`).
+
+### Review and verification
+
+The first browser run caught narrow report controls with fallback fonts and a 17 px runtime action disclosure. The independent review also found missing width coverage for the new homepage. The repair allows narrow controls to wrap, constrains the agent grid, makes the runtime action disclosure at least 44 px tall and checks the homepage at 390, 768, 1024 and 1440 px. The independent reviewer approved the repair from source. The follow-up run passed 14 browser tests and captured the requested desktop and phone states. The last visual pass adjusted the form proportions and the line break in the homepage's second heading. It also kept two-line phone actions inside the reserved bar height.
+
+The exact commit gate and analyzer output are kept under `.local/runs/2026-11-29-field-inspection-p2/`. Full-page screenshots are in `.local/design/field-inspection/app-shots/phase-2/`. The screenshot script is in `.local/design/field-inspection/tools/phase-2-shots.spec.ts`. Review Phase 2 before starting Phase 3.

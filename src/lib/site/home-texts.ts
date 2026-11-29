@@ -10,7 +10,7 @@ export const HOME_TEXT = {
   lead: "An agent on your own website that can take the order, and it is yours to keep.",
   crawler: "Retrofit reads your public pages, your robots.txt, sitemap, llms.txt and agent manifest. It skips sign-in, account and checkout pages and follows your robots rules.",
   crawlerLink: "How RetrofitBot reads your site",
-  outputTitle: "One address in. Three things out.",
+  outputTitleLines: ["One address in.", "Three things out."],
   outputs: [
     { title: "A score out of 100", text: "Sixteen checks with evidence, and the three fixes that are worth the most points." },
     { title: "A working agent", text: "Built from your public pages. It runs in the browser, so you can try it before you install anything." },

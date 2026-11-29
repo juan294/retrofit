@@ -1,8 +1,10 @@
 import { test, expect } from "./fixtures/csp";
-import { analyzeFixture } from "./support/agent";
+import { analyzeFixture, connectKey, mockOtari } from "./support/agent";
+import { callerScript } from "./support/caller";
+import { contrastOf } from "./support/contrast";
 import { fits } from "./support/layout";
 
-// The Field Inspection design (docs/plans/2026-11-26-field-inspection-ui.md). Phase 1: fonts, the fixed theme and the states that could leave a visitor stuck.
+// The Field Inspection design (docs/plans/2026-11-26-field-inspection-ui.md).
 
 type Page = import("@playwright/test").Page;
 
@@ -138,4 +140,115 @@ test("the homepage puts the address form in the teal Field Inspection hero", asy
   await expect(hero.getByRole("textbox", { name: "Your website address" })).toBeVisible();
   await expect(hero.getByRole("button", { name: "Score my site" })).toBeEnabled();
   await expect(page.getByRole("heading", { name: /one address in.*three things out/i })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 840 });
+    await fits(page);
+  }
+  await page.setViewportSize({ width: 390, height: 840 });
+  for (const control of await hero.locator("input, button").all()) {
+    expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+});
+
+test("failed checks show guidance and passed checks reveal evidence from the keyboard", async ({ page }) => {
+  await analyzeFixture(page, "bakery.fixture.test");
+
+  const failed = page.getByTestId("check-aw.manifest");
+  await expect(failed).toHaveAttribute("open", "");
+  await expect(failed.getByText("Fix:", { exact: false })).toBeVisible();
+  await expect(failed.locator("summary + div > p").first()).toBeVisible();
+
+  const passed = page.getByTestId("check-read.server-text");
+  const evidence = passed.locator("summary + div > p");
+  await expect(evidence).toBeHidden();
+  await passed.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(evidence).toBeVisible();
+});
+
+test("the desktop report links focus their sections", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await analyzeFixture(page, "bakery.fixture.test");
+  const nav = page.getByRole("navigation", { name: "Report sections" });
+  for (const [link, section] of [
+    ["01 Score", "Score"],
+    ["02 Fix first", "Fix these first"],
+    ["03 The agent", "The agent"],
+    ["04 Install", "Put this agent on your site"],
+    ["05 All checks", "All checks"],
+  ] as const) {
+    await nav.getByRole("link", { name: link }).click();
+    await expect(page.getByRole("region", { name: section, exact: true })).toBeFocused();
+  }
+  await expect(page.getByRole("navigation", { name: "Report actions" })).toBeHidden();
+});
+
+test("the report phone actions leave the footer and focused controls reachable", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  await analyzeFixture(page, "bakery.fixture.test");
+  const bar = page.getByRole("navigation", { name: "Report actions" });
+  await expect(bar).toBeVisible();
+  await bar.getByRole("link", { name: "Get the files" }).click();
+  await expect(page.getByRole("region", { name: "Put this agent on your site" })).toBeFocused();
+
+  const contact = page.getByRole("navigation", { name: "Footer" }).getByRole("link", { name: "Contact" });
+  await contact.scrollIntoViewIfNeeded();
+  await contact.focus();
+  const contactBox = await contact.boundingBox();
+  const barBox = await bar.boundingBox();
+  expect(contactBox!.y + contactBox!.height).toBeLessThanOrEqual(barBox!.y);
+  await contact.click({ trial: true });
+});
+
+test("the report fits phone, tablet and desktop widths", async ({ page }) => {
+  await analyzeFixture(page, "bakery.fixture.test");
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 840 });
+    await fits(page);
+  }
+  await page.setViewportSize({ width: 390, height: 840 });
+  const controls = page.locator(".fi-report summary:visible, .fi-phone-actions a, #report-install [download]");
+  expect(await controls.count()).toBeGreaterThan(0);
+  for (const control of await controls.all()) {
+    expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+});
+
+type Locator = import("@playwright/test").Locator;
+
+test("the agent boot failure is a readable Field Inspection notice", async ({ page }) => {
+  const message = "The agent manifest is temporarily unavailable.";
+  await page.route("**/agent-manifest.json", (route) => route.fulfill({ status: 503, json: { message } }));
+  await page.goto("/");
+  const agent = page.getByRole("region", { name: "Agent", exact: true });
+  const alert = agent.getByRole("alert");
+  await expect(alert).toHaveText(message);
+  await expect(agent.getByText("Action needed", { exact: true })).toBeVisible();
+  const { ratio, color, background } = await contrastOf(alert);
+  expect(ratio, `${color} on ${background}`).toBeGreaterThanOrEqual(4.5);
+});
+
+async function expectPhoneControl(control: Locator) {
+  await expect(control).toBeVisible();
+  expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const { ratio, color, background } = await contrastOf(control);
+  expect(ratio, `${color} on ${background}`).toBeGreaterThanOrEqual(4.5);
+}
+
+test("chat and consent controls stay readable and reachable at phone width", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockOtari(page, callerScript);
+  await page.goto("/conformance");
+  await connectKey(page);
+  const mount = page.getByTestId("preview-mount");
+  await expectPhoneControl(mount.getByRole("button", { name: "Send", exact: true }));
+  const input = mount.getByRole("textbox").last();
+  await input.fill("call harbor_tours");
+  await input.press("Enter");
+  const consent = mount.locator(".ns-consent").last();
+  for (const name of ["Allow", "Always allow", "Decline"]) {
+    await expectPhoneControl(consent.getByRole("button", { name, exact: true }));
+  }
+  await consent.getByRole("button", { name: "Decline", exact: true }).click();
 });

@@ -39,7 +39,9 @@ export default async function Home() {
         <Stripe className="fi-home-stripe" />
 
         <section className="fi-home-section fi-home-outputs">
-          <h2 className="fi-display fi-home-section-title">{HOME_TEXT.outputTitle}</h2>
+          <h2 className="fi-display fi-home-section-title">
+            {HOME_TEXT.outputTitleLines[0]}<br /> {HOME_TEXT.outputTitleLines[1]}
+          </h2>
           <ol className="fi-home-output-list" role="list">
             {HOME_TEXT.outputs.map(({ title, text }, index) => (
               <li key={title}>
