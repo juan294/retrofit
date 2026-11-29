@@ -6,8 +6,12 @@ import type { ClaimOption } from "@/lib/claims/sources";
 import type { AccountClaimView, ClaimView } from "@/lib/claims/view";
 import type { PublishedView } from "@/lib/publish/view";
 import { PublishControls } from "../publish/PublishControls";
+import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Field";
+import { CodeBlock, MonoLabel, Panel } from "@/components/ui/Surface";
 import { ACCOUNT_TEXT } from "@/lib/site/account-texts";
 import { CLAIMS_TEXT as T } from "@/lib/site/claims-texts";
+import { claimStage } from "./claim-stage";
 import { ConfirmButton } from "../ConfirmButton";
 import { postJson, statusOf, type Status } from "../post";
 import { StatusMessage } from "../StatusMessage";
@@ -19,11 +23,6 @@ type Answer = { token?: unknown; claim?: Partial<ClaimView>; site?: PublishedVie
 
 /** The claim view of an answer, when it carries a whole one. */
 const viewOf = (answer: Answer | null): ClaimView | null => (typeof answer?.claim?.id === "string" && typeof answer.claim.statusText === "string" ? (answer.claim as ClaimView) : null);
-
-const accent = { background: "var(--color-accent)", color: "var(--color-accent-text)" };
-const border = { borderColor: "var(--color-border)" };
-const muted = { color: "var(--color-muted)" };
-const danger = { color: "var(--color-danger)" };
 
 /**
  * "Your sites" on /account: claim a site from a recent analysis or a saved report, and one panel per
@@ -88,11 +87,12 @@ export function ClaimsSection({ claims, options }: { claims: readonly AccountCla
   }
 
   return (
-    <section data-testid="claims" {...section}>
-      <h2 ref={heading} tabIndex={-1} className="mt-10 text-xl font-semibold">
-        {T.heading}
-      </h2>
-      <p className="mt-2">{T.intro}</p>
+    <section className="fi-account-section fi-account-claims" data-testid="claims" {...section}>
+      <MonoLabel aria-hidden="true" className="fi-account-label">{T.heading}</MonoLabel>
+      <div className="fi-account-claims-intro">
+        <h2 ref={heading} tabIndex={-1} className="fi-display fi-account-section-title">{T.heading}</h2>
+        <p>{T.intro}</p>
+      </div>
       {options.length === 0 ? (
         <p className="mt-2">
           {views.length === 0 ? T.noSources : T.noMoreSources}{" "}
@@ -101,37 +101,37 @@ export function ClaimsSection({ claims, options }: { claims: readonly AccountCla
           </a>
         </p>
       ) : (
-        <form method="post" action="/api/claims" onSubmit={onCreate} className="mt-4 flex flex-col items-start gap-3">
-          <label className="flex w-full flex-col gap-1">
-            <span className="font-medium">{T.sourceLabel}</span>
-            <select name="source" className="w-full max-w-full rounded border px-3 py-2" style={{ ...border, background: "var(--color-surface)" }}>
-              {options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <fieldset className="flex flex-col gap-1">
-            <legend className="font-medium">{T.methodLegend}</legend>
-            <label className="flex items-center gap-2">
-              <input type="radio" name="method" value="meta" defaultChecked /> {T.methodMeta}
+        <Panel>
+          <form method="post" action="/api/claims" onSubmit={onCreate} className="fi-claim-form">
+            <label className="fi-claim-source">
+              <MonoLabel>{T.sourceLabel}</MonoLabel>
+              <Select name="source">
+                {options.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </Select>
             </label>
-            <label className="flex items-center gap-2">
-              <input type="radio" name="method" value="dns" /> {T.methodDns}
-            </label>
-          </fieldset>
-          <button type="submit" {...buttonState(hydrated, busy !== null)} className="rounded px-4 py-2 font-medium" style={accent}>
-            {busy === "new" ? T.busy : T.claimButton}
-          </button>
-        </form>
+            <fieldset>
+              <legend className="fi-mono">{T.methodLegend}</legend>
+              <label className="fi-choice">
+                <input type="radio" name="method" value="meta" defaultChecked /> {T.methodMeta}
+              </label>
+              <label className="fi-choice">
+                <input type="radio" name="method" value="dns" /> {T.methodDns}
+              </label>
+            </fieldset>
+            <Button type="submit" display {...buttonState(hydrated, busy !== null)}>
+              {busy === "new" ? T.busy : T.claimButton}
+            </Button>
+          </form>
+        </Panel>
       )}
       <StatusMessage status={statuses.new ?? null} testId="claims-message" className="mt-2" />
 
       {views.length === 0 ? (
         <p className="mt-4">{T.noClaims}</p>
       ) : (
-        <ul className="mt-4 flex flex-col gap-3">
+        <ul className="fi-claim-cards">
           {views.map((c) => (
             <ClaimPanel key={c.id} claim={c} token={tokens[c.id] ?? null} status={statuses[c.id] ?? null} working={busy === c.id} hydrated={hydrated} busy={busy !== null} send={(path, body) => send(path, { claimId: c.id, ...body }, c.id)} />
           ))}
@@ -150,55 +150,46 @@ function ClaimPanel(p: { claim: AccountClaimView; token: string | null; status: 
   const name = (label: string) => T.buttonName(label, c.host);
   const button = (label: string, path: string, body?: Record<string, string>, primary = false) => (
     <form method="post" action={path} onSubmit={action(path, body)}>
-      <button type="submit" aria-label={name(label)} {...buttonState(p.hydrated, p.busy)} className={primary ? "rounded px-4 py-2 font-medium" : "rounded border px-4 py-2"} style={primary ? accent : border}>
+      <Button type="submit" aria-label={name(label)} tone={primary ? "primary" : "quiet"} {...buttonState(p.hydrated, p.busy)}>
         {label}
-      </button>
+      </Button>
     </form>
   );
-  const warn = c.status === "lapsed" || c.status === "superseded";
+  const stage = claimStage(c);
 
   return (
-    <li className="rounded border p-3" style={border} data-testid="claim" data-host={c.host}>
-      <p tabIndex={-1} className="font-medium break-words">
-        {c.host}
-      </p>
-      <p data-testid="claim-status" style={warn ? danger : undefined}>
-        {c.statusText}
-        {c.status === "lapsed" && c.site ? ` ${T.lapsedPaused}` : null}
-      </p>
-      {token ? (
-        <div className="mt-2" data-testid="claim-token">
-          <p>{c.method === "meta" ? T.addTag(c.url) : T.addRecord(c.recordName)}</p>
-          <code className="mt-1 block rounded border p-2 text-sm break-all" style={{ ...border, background: "var(--color-surface)" }}>
-            {c.method === "meta" ? T.metaTag(token) : T.txtValue(token)}
-          </code>
-          <p className="mt-1 text-sm" style={muted}>
-            {T.tokenOnce}
-          </p>
-        </div>
-      ) : c.canStartOver ? (
-        <p className="mt-2 break-words">{c.where}</p>
-      ) : null}
-      {c.reason ? (
-        <p className="mt-2 break-words" data-testid="claim-reason">
-          {c.reason}
+    <li className="fi-claim-sheet" data-testid="claim" data-host={c.host} data-claim-state={c.status}>
+      <MonoLabel className="fi-claim-stage" data-testid="claim-stage" data-tone={stage.tone} aria-hidden="true">{stage.label}</MonoLabel>
+      <div className="fi-claim-body">
+        <p tabIndex={-1} className="fi-display fi-claim-host">{c.host}</p>
+        <p className="fi-claim-status" data-testid="claim-status">
+          {c.statusText}
+          {c.status === "lapsed" && c.site ? ` ${T.lapsedPaused}` : null}
         </p>
-      ) : null}
-      <p className="mt-1 text-sm" style={muted}>
-        {c.lastChecked}
-      </p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {c.canCheck ? button(p.working ? T.busy : T.checkAgain, "/api/claims/check", {}, true) : null}
-        {c.canStartOver ? button(T.startOver, "/api/claims/start-over") : null}
-        {c.canStartOver ? button(c.method === "meta" ? T.useDns : T.useMeta, "/api/claims/start-over", { method: c.method === "meta" ? "dns" : "meta" }) : null}
-        {c.status === "verified" || c.site ? (
-          <ConfirmButton label={T.remove} question={T.removeQuestion(c.host, c.site !== null)} confirm={T.removeConfirm} cancel={T.removeCancel} name={name} hydrated={p.hydrated} busy={p.busy} onConfirm={() => void p.send("/api/claims/remove")} />
-        ) : (
-          button(T.remove, "/api/claims/remove")
-        )}
+        {token ? (
+          <div className="fi-claim-token" data-testid="claim-token">
+            <p>{c.method === "meta" ? T.addTag(c.url) : T.addRecord(c.recordName)}</p>
+            <CodeBlock>{c.method === "meta" ? T.metaTag(token) : T.txtValue(token)}</CodeBlock>
+            <p>{T.tokenOnce}</p>
+          </div>
+        ) : c.canStartOver ? (
+          <p>{c.where}</p>
+        ) : null}
+        {c.reason ? <p data-testid="claim-reason">{c.reason}</p> : null}
+        <p className="fi-account-date">{c.lastChecked}</p>
+        <div className="fi-account-actions">
+          {c.canCheck ? button(p.working ? T.busy : T.checkAgain, "/api/claims/check", {}, true) : null}
+          {c.canStartOver ? button(T.startOver, "/api/claims/start-over") : null}
+          {c.canStartOver ? button(c.method === "meta" ? T.useDns : T.useMeta, "/api/claims/start-over", { method: c.method === "meta" ? "dns" : "meta" }) : null}
+          {c.status === "verified" || c.site ? (
+            <ConfirmButton label={T.remove} question={T.removeQuestion(c.host, c.site !== null)} confirm={T.removeConfirm} cancel={T.removeCancel} name={name} hydrated={p.hydrated} busy={p.busy} onConfirm={() => void p.send("/api/claims/remove")} />
+          ) : (
+            button(T.remove, "/api/claims/remove")
+          )}
+        </div>
+        <PublishControls verified={c.status === "verified"} site={c.site} button={(label, path, primary) => button(label, path, { host: c.host }, primary)} />
+        <StatusMessage status={p.status} testId="claim-message" />
       </div>
-      <PublishControls verified={c.status === "verified"} site={c.site} button={(label, path, primary) => button(label, path, { host: c.host }, primary)} />
-      <StatusMessage status={p.status} testId="claim-message" className="mt-2" />
     </li>
   );
 }
