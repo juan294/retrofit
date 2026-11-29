@@ -42,6 +42,30 @@ test("the scan fills a phone screen, respects reduced motion and gives way to th
   await expect(scan).toHaveCount(0);
 });
 
+test("the inspection map adds only observed crawler steps and keeps the active node when motion is reduced", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByLabel("Your website address").fill(fixtureOrigin("bakery.fixture.test"));
+  let step = "queued";
+  await page.route(/\/api\/analyze\/[0-9a-f]{32}$/, (route) =>
+    route.fulfill({ json: { status: step === "queued" ? "queued" : "crawling", step, scoreReady: false } }),
+  );
+  await page.getByRole("button", { name: "Score my site" }).click();
+  const status = page.getByRole("status");
+  const map = status.locator('[aria-hidden="true"]').first();
+  await expect(status).toContainText("Waiting for a free crawler");
+  await expect(map.locator("li")).toHaveCount(0);
+  step = "probe /agent-manifest.json";
+  await expect(status.getByText("Checking agent-manifest.json", { exact: true })).toBeVisible();
+  await expect(map.locator('li[data-active="true"]')).toHaveText("agent-manifest.json");
+  step = "page 8";
+  await expect(map.locator('li[data-active="true"]')).toHaveText("Page 8");
+  await expect(map.locator("li")).toHaveText(["agent-manifest.json", "Page 8"]);
+  expect(await map.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
 // Fails if the result page stops leading with what to fix, or orders it by anything but points lost.
 test("the result page lists the heaviest failed checks first, each with a fix", async ({ page }) => {
   await page.goto("/");

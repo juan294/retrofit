@@ -6,6 +6,8 @@ it.each([
   ["crawling", "home", "Reading the home page"],
   ["crawling", "claim", "Reading the home page"],
   ["crawling", "probes", "Checking robots.txt, sitemap, llms.txt and agent manifest"],
+  ["crawling", "probe /agent-manifest.json", "Checking agent-manifest.json"],
+  ["crawling", "probe sitemap", "Checking the sitemap"],
   ["crawling", "page 4", "Reading linked pages (page 4)"],
   ["crawling", "joined", "Joining a crawl of the same site"],
   ["crawling", "unknown", "Reading the site"],

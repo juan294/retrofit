@@ -31,11 +31,11 @@ export default async function AnalysisPage({ params }: { params: Promise<{ id: s
         <div className="fi-inspection-context">
           <h1 className="fi-display">
             <span className="fi-inspection-result-title">Agent readiness</span>
-            <span className="fi-inspection-scan-title">Reading the site…</span>
+            <span className="fi-inspection-scan-title">Site inspection</span>
           </h1>
           <p>{analysis.inputOrigin}</p>
         </div>
-        <AnalysisView id={id} inputOrigin={analysis.inputOrigin} canSave={signedIn} />
+        <AnalysisView key={id} id={id} inputOrigin={analysis.inputOrigin} canSave={signedIn} />
       </main>
       <SiteFooter />
     </>

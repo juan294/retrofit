@@ -7,6 +7,7 @@ import { Notice } from "@/components/ui/Notice";
 import { COUNTING_RETRY_S, visitorTexts } from "@/lib/analysis/texts";
 import { AgentPanel } from "@/components/preview/AgentPanel";
 import { ScanField } from "./ScanField";
+import { EMPTY_SCAN_MAP, recordScanTarget, scanTarget, type ScanMap } from "./scan-map";
 import styles from "./Scan.module.css";
 import { InstallPanel } from "./InstallPanel";
 import { signInHref } from "@/lib/accounts/return-to";
@@ -40,13 +41,13 @@ interface Report extends ReportView {
  * The one status region of the results page. It stays mounted from the first render to the report, so a
  * screen reader announces each step and then that the report is ready. A failure is an alert of its own (Notice).
  */
-export function AnalysisStatus({ state, status }: { state: "working" | "ready" | "failed"; status: Status | null }) {
+export function AnalysisStatus({ state, status, map = EMPTY_SCAN_MAP }: { state: "working" | "ready" | "failed"; status: Status | null; map?: ScanMap }) {
   return (
     <div role="status">
       {state === "ready" ? <p className="sr-only">The report is ready.</p> : null}
       {state === "working" ? (
         <div className={`${styles.scan} fi-analysis-scan`} data-testid="analysis-progress">
-          <ScanField />
+          <ScanField map={map} target={scanTarget(status)} />
           <div className={styles.readout}>
             <p>{scanStepText(status)}</p>
             {status?.status === "queued" ? <p>{visitorTexts.queued}</p> : null}
@@ -59,7 +60,7 @@ export function AnalysisStatus({ state, status }: { state: "working" | "ready" |
 
 /** `canSave`: the visitor is signed in, so the ready report offers "Save this report". */
 export function AnalysisView({ id, inputOrigin, canSave = false }: { id: string; inputOrigin: string; canSave?: boolean }) {
-  const [status, setStatus] = useState<Status | null>(null);
+  const [{ status, map }, setProgress] = useState<{ status: Status | null; map: ScanMap }>({ status: null, map: EMPTY_SCAN_MAP });
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState<Failure | null>(null);
   const started = useRef(Date.now());
@@ -84,12 +85,13 @@ export function AnalysisView({ id, inputOrigin, canSave = false }: { id: string;
       try {
         const res = await fetch(`/api/analyze/${id}`, { credentials: "same-origin", cache: "no-store" });
         const body = await res.json();
+        if (done) return;
         if (!res.ok) {
           setError({ code: body.error ?? "unavailable", message: body.message ?? visitorTexts.unavailable, retryAt: body.retryAt });
           finish();
           return;
         }
-        setStatus(body);
+        setProgress((previous) => ({ status: body, map: recordScanTarget(previous.map, scanTarget(body)) }));
         const action = pollAction(body);
         if (action === "read-result") {
           const full = await fetch(`/api/analyze/${id}?include=result`, { credentials: "same-origin", cache: "no-store" });
@@ -130,7 +132,7 @@ export function AnalysisView({ id, inputOrigin, canSave = false }: { id: string;
   const working = !failure && !ready;
   return (
     <>
-      <AnalysisStatus state={failure ? "failed" : ready ? "ready" : "working"} status={status} />
+      <AnalysisStatus state={failure ? "failed" : ready ? "ready" : "working"} status={status} map={map} />
       {working ? <a href="/bot" className="fi-analysis-bot">How RetrofitBot reads your site</a> : null}
       {failure ? <AnalysisFailure failure={failure} inputOrigin={inputOrigin} /> : ready ? <ReadyReport id={id} report={ready} canSave={canSave} /> : null}
     </>
