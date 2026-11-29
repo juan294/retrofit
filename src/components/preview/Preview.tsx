@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Notice } from "@/components/ui/Notice";
 import { serveTopManifest, withTopNetwork } from "@/lib/peer/conformance";
 import { friendlyRuntimeError } from "@/lib/preview/error-text";
 import { iconElement, watchEmoji } from "../../../public/brand/runtime-icons.js";
-import { noticeForTrace, type Notice } from "@/lib/preview/notices";
+import { noticeForTrace, type Notice as RuntimeNotice } from "@/lib/preview/notices";
 import type { ConsentInfo } from "@/lib/preview/fetch-guard";
 import { closePreviewAccess, installPageGuard } from "@/lib/preview/page-guard";
 
@@ -27,10 +28,8 @@ export interface PreviewProps {
   /** Absolute base of the network: `<origin>/p/<id>` for a preview, `location.origin` for Retrofit's own agent. */
   readonly originUrl: string;
   readonly inference: Inference;
-  /** Shown above the chat; cannot be hidden by the runtime. */
-  readonly label?: ReactNode;
   /** Called for each new notice (the agent panel shows free-path notices as a banner). */
-  readonly onNotice?: (notice: Notice) => void;
+  readonly onNotice?: (notice: RuntimeNotice) => void;
   /**
    * A network of the manifest to run instead of networks[0] (the /conformance page). The
    * runtime always runs networks[0], so during boot it gets the manifest with this network first.
@@ -54,11 +53,11 @@ let liveHandle: RuntimeWindow["__nsweb"];
  * the engine's consent hook so approvals reach the guard, and shows trace
  * outcomes that the runtime reports only as tool results.
  */
-export function Preview({ originUrl, inference, label, onNotice, network }: PreviewProps) {
+export function Preview({ originUrl, inference, onNotice, network }: PreviewProps) {
   const onNoticeRef = useRef(onNotice);
   onNoticeRef.current = onNotice;
   const mountRef = useRef<HTMLDivElement>(null);
-  const [notices, setNotices] = useState<Notice[]>([]);
+  const [notices, setNotices] = useState<RuntimeNotice[]>([]);
   const [bootError, setBootError] = useState<string | null>(null);
 
   // The runtime prints a router error as "<warning emoji> LLM HTTP 429: {json}". Show the JSON error's message
@@ -178,25 +177,12 @@ export function Preview({ originUrl, inference, label, onNotice, network }: Prev
   }, [originUrl, inference.router, inference.key, inference.model, network]);
 
   return (
-    <section className="mt-6" aria-label="Agent">
-      {label ? (
-        <p data-testid="preview-label" className="rounded border px-3 py-2 text-sm" style={{ borderColor: "var(--color-border)", color: "var(--color-muted)" }}>
-          {label}
-        </p>
-      ) : null}
-      {bootError ? (
-        <p role="alert" className="mt-3" style={{ color: "var(--color-danger)" }}>
-          {bootError}
-        </p>
-      ) : null}
-      <div ref={mountRef} className="runtime-surface mt-3" data-testid="preview-mount" />
+    <section className="fi-agent-runtime" aria-label="Agent">
+      {bootError ? <Notice tone="action" role="alert">{bootError}</Notice> : null}
+      <div ref={mountRef} className="runtime-surface" data-testid="preview-mount" hidden={bootError !== null} />
       {notices.length ? (
-        <ul data-testid="preview-notices" aria-live="polite" className="mt-3 flex flex-col gap-1 text-sm">
-          {notices.map((n) => (
-            <li key={n.text} data-kind={n.kind} style={{ color: n.kind === "loop" || n.kind === "limit" ? "var(--color-muted)" : "var(--color-danger)" }}>
-              {n.text}
-            </li>
-          ))}
+        <ul data-testid="preview-notices" aria-live="polite" className="fi-runtime-notices">
+          {notices.map((n) => <li key={n.text} data-kind={n.kind}>{n.text}</li>)}
         </ul>
       ) : null}
     </section>
