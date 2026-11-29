@@ -1595,6 +1595,14 @@
     font-size: clamp(1.75rem, 3.2vw, 3.25rem);
   }
 
+  .fi-published .fi-report-groups li {
+    grid-template-columns: minmax(min-content, 5fr) minmax(24px, 6fr) minmax(5ch, auto);
+  }
+
+  .fi-published .fi-report-groups li > span:first-child {
+    overflow-wrap: break-word;
+  }
+
   .fi-published-agent {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

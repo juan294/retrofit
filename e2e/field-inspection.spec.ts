@@ -376,6 +376,12 @@ test("the published report and connect controls fit phone, tablet and desktop wi
   for (const width of [390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await fits(page);
+    const group = page.locator(".fi-report-groups").getByText("Discoverability", { exact: true });
+    expect(await group.evaluate((label) => {
+      const text = document.createRange();
+      text.selectNodeContents(label);
+      return text.getClientRects().length;
+    }), `Discoverability label at ${width}px`).toBe(1);
     for (const control of controls) {
       await expect(control).toBeVisible();
       expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
