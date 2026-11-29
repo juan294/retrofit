@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { SignInForm } from "@/components/SignInForm";
-import { SitePage } from "@/components/SitePage";
+import { PageShell } from "@/components/PageShell";
+import { Notice } from "@/components/ui/Notice";
 import { safeReturnTo } from "@/lib/accounts/return-to";
 import { SIGN_IN_TEXT as T } from "@/lib/site/sign-in-texts";
 
@@ -17,25 +18,15 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const params = await searchParams;
   const link = one(params.link);
   const expired = link === "expired";
+  const page = { title: expired ? T.expiredTitle : T.title, intro: expired ? undefined : T.intro };
   return (
-    <SitePage title={expired ? T.expiredTitle : T.title}>
-      {one(params.account) === "deleted" ? (
-        <p className="mt-4" role="status">
-          {T.deleted}
-        </p>
-      ) : null}
-      {link === "unavailable" ? (
-        <p className="mt-4" role="alert" style={{ color: "var(--color-danger)" }}>
-          {T.linkUnavailable}
-        </p>
-      ) : null}
-      {link === "busy" ? (
-        <p className="mt-4" role="alert" style={{ color: "var(--color-danger)" }}>
-          {T.linkBusy}
-        </p>
-      ) : null}
-      <p className="mt-4">{expired ? T.expired : T.intro}</p>
-      <SignInForm returnTo={safeReturnTo(one(params.returnTo))} privacyHref="/privacy" />
-    </SitePage>
+    <PageShell form="Form R-02 · Account">
+      <SignInForm returnTo={safeReturnTo(one(params.returnTo))} privacyHref="/privacy" page={page}>
+        {expired ? <Notice tone="action">{T.expired}</Notice> : null}
+        {one(params.account) === "deleted" ? <Notice tone="info" role="status">{T.deleted}</Notice> : null}
+        {link === "unavailable" ? <Notice tone="action" role="alert">{T.linkUnavailable}</Notice> : null}
+        {link === "busy" ? <Notice tone="action" role="alert">{T.linkBusy}</Notice> : null}
+      </SignInForm>
+    </PageShell>
   );
 }

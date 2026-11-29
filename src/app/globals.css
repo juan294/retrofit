@@ -1189,3 +1189,76 @@
   align-content: center;
   cursor: pointer;
 }
+
+@layer components {
+  .fi-auth-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    flex: 1 0 auto;
+  }
+  .fi-auth-copy,
+  .fi-auth-content {
+    padding: clamp(28px, 5vw, 72px) var(--fi-page-pad);
+  }
+  .fi-auth-copy {
+    display: grid;
+    align-content: start;
+    gap: 20px;
+    border-right: var(--fi-line) solid var(--fi-ink);
+  }
+  .fi-auth-copy h1 {
+    font-size: clamp(56px, 11vw, 168px);
+    line-height: 0.84;
+  }
+  .fi-auth-copy p {
+    max-width: 34ch;
+    font-size: clamp(19px, 2vw, 26px);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .fi-auth-content {
+    display: grid;
+    align-content: center;
+    gap: 18px;
+  }
+  .fi-auth-content > * {
+    width: min(100%, 560px);
+  }
+  .fi-auth-form,
+  .fi-auth-address {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .fi-auth-content :is(.fi-field, .fi-btn-display) {
+    min-height: 64px;
+  }
+  .fi-auth-content .fi-btn,
+  .fi-auth-form .fi-btn {
+    white-space: normal;
+  }
+  .fi-auth-verify {
+    display: grid;
+  }
+  .fi-auth-privacy {
+    font-size: 15px;
+  }
+  .fi-auth-form > [role="status"]:not(:empty) {
+    padding: 12px;
+    border: var(--fi-line) solid var(--fi-ink);
+    background: var(--fi-paper);
+  }
+  .fi-auth-recovery {
+    margin-top: 12px;
+  }
+  @media (max-width: 760px) {
+    .fi-auth-page {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+    }
+    .fi-auth-copy {
+      border-right: 0;
+      border-bottom: var(--fi-line) solid var(--fi-ink);
+    }
+  }
+}

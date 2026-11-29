@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import Link from "next/link";
 import { ConfirmAddressForm, ConfirmSignInForm } from "@/components/ConfirmSignInForm";
-import { SitePage } from "@/components/SitePage";
+import { PageShell } from "@/components/PageShell";
+import { SignInLayout } from "@/components/SignInLayout";
+import { ButtonLink } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
+import { Panel } from "@/components/ui/Surface";
 import { confirmPageState } from "@/lib/api/confirm";
 import { pendingCookieName, pendingSignIn } from "@/lib/api/sign-in";
 import { getServerDeps } from "@/lib/server/runtime";
@@ -32,26 +35,19 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Prom
   const state = confirmPageState(await searchParams);
   const waiting = state.kind === "address" ? await waitingSignIn() : null;
   return (
-    <SitePage title={T.confirmTitle}>
-      {state.kind === "confirm" ? (
-        <>
-          <p className="mt-4">{T.confirmIntro}</p>
-          <ConfirmSignInForm tokenHash={state.tokenHash} />
-        </>
-      ) : waiting ? (
-        <ConfirmAddressForm email={waiting.email} pending={waiting.ref} />
-      ) : (
-        <>
-          <p className="mt-4" role="alert">
-            {T.confirmInvalid}
-          </p>
-          <p className="mt-4">
-            <Link href="/sign-in" className="underline">
-              {T.newLink}
-            </Link>
-          </p>
-        </>
-      )}
-    </SitePage>
+    <PageShell form="Form R-02 · Account">
+      <SignInLayout step="confirm" title={T.confirmTitle} intro={state.kind === "confirm" ? T.confirmIntro : undefined}>
+        {state.kind === "confirm" ? (
+          <Panel raised><ConfirmSignInForm tokenHash={state.tokenHash} /></Panel>
+        ) : waiting ? (
+          <Panel raised><ConfirmAddressForm email={waiting.email} pending={waiting.ref} /></Panel>
+        ) : (
+          <Notice tone="action" role="alert">
+            <p>{T.confirmInvalid}</p>
+            <ButtonLink tone="quiet" href="/sign-in" className="fi-auth-recovery">{T.newLink}</ButtonLink>
+          </Notice>
+        )}
+      </SignInLayout>
+    </PageShell>
   );
 }

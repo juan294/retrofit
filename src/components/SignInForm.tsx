@@ -1,8 +1,12 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { SIGN_IN_TEXT as T } from "@/lib/site/sign-in-texts";
 import { postJson, statusOf, type Status } from "./post";
+import { SignInLayout } from "./SignInLayout";
+import { Button } from "./ui/Button";
+import { Field } from "./ui/Field";
+import { Panel } from "./ui/Surface";
 import { StatusMessage } from "./StatusMessage";
 import { useHydrated } from "./useHydrated";
 import { buttonState, useOneAtATime } from "./useOneAtATime";
@@ -12,7 +16,12 @@ import { buttonState, useOneAtATime } from "./useOneAtATime";
  * "Send the link again". Before hydration the button is disabled (so is implicit submission
  * with Enter), and the form is a POST to the API, so the address can never reach a page URL.
  */
-export function SignInForm({ returnTo, privacyHref }: { returnTo: string; privacyHref: string }) {
+export function SignInForm({ returnTo, privacyHref, page, children }: {
+  returnTo: string;
+  privacyHref: string;
+  page?: { title: string; intro?: string };
+  children?: ReactNode;
+}) {
   const [status, setStatus] = useState<Status | null>(null);
   const { busy, run } = useOneAtATime();
   const [sent, setSent] = useState(false);
@@ -33,39 +42,33 @@ export function SignInForm({ returnTo, privacyHref }: { returnTo: string; privac
     });
   }
 
-  return (
-    <form method="post" action="/api/auth/sign-in" onSubmit={submit} className="mt-6 flex flex-col gap-3" noValidate>
-      <label htmlFor="sign-in-email" className="font-medium">
-        {T.emailLabel}
-      </label>
-      <div className="flex flex-wrap gap-2">
-        <input
-          id="sign-in-email"
-          name="email"
-          type="email"
-          autoComplete="email"
-          className="min-w-0 flex-1 rounded border px-3 py-2"
-          style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}
-          aria-describedby={status ? "sign-in-status" : undefined}
-        />
-        <button
-          type="submit"
-          {...buttonState(hydrated, busy !== null)}
-          className="rounded px-4 py-2 font-medium"
-          style={{ background: "var(--color-accent)", color: "var(--color-accent-text)" }}
-        >
-          {busy ? T.busy : sent ? T.sendAgain : T.submit}
-        </button>
-      </div>
+  const form = (
+    <form method="post" action="/api/auth/sign-in" onSubmit={submit} className="fi-auth-form" noValidate>
+      <label htmlFor="sign-in-email" className="fi-mono">{T.emailLabel}</label>
+      <Field
+        id="sign-in-email"
+        name="email"
+        type="email"
+        autoComplete="email"
+        aria-describedby={status ? "sign-in-status" : undefined}
+      />
+      <Button type="submit" tone={sent ? "quiet" : "primary"} display lift {...buttonState(hydrated, busy !== null)}>
+        {busy ? T.busy : sent ? T.sendAgain : T.submit}
+      </Button>
       <p>{T.sameBrowser}</p>
-      <p className="text-sm" style={{ color: "var(--color-muted)" }}>
+      <p className="fi-auth-privacy">
         {T.privacyBefore}
-        <a href={privacyHref} className="underline">
-          {T.privacyLink}
-        </a>
+        <a href={privacyHref} className="underline">{T.privacyLink}</a>
         {T.privacyAfter}
       </p>
       <StatusMessage status={status} id="sign-in-status" />
     </form>
   );
+
+  return page ? (
+    <SignInLayout step={sent ? "link" : "address"} {...page}>
+      {children}
+      <Panel raised>{form}</Panel>
+    </SignInLayout>
+  ) : form;
 }
