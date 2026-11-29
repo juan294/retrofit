@@ -4,10 +4,20 @@ All notable changes to Retrofit are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-29
+
 ### Changed
 
-- Applied the Field Inspection design across Retrofit, including analysis, reports, account and publishing, pricing, judges, and reference pages.
-- Published-site badges use the Field Inspection colors and a 44 px design. The badge URL, accessible label, and stored score stay the same.
+- Completed the Field Inspection design across Retrofit, including the homepage, analysis and reports, sign-in and accounts, published pages, pricing, and judges.
+- Reports show points by category and let visitors open check evidence with the keyboard. On phones, the preview and download remain within reach.
+- Published-site badges use the Field Inspection colors and a 44 px design. Existing badge URLs, accessible labels and scores are compatible.
+- Preview chat starts with Retrofit's free AI. Visitors who want to use their own model or provider account can open Advanced for key handling, provider billing and short-lived test-key guidance.
+
+### Fixed
+
+- The homepage describes what the assistant can do today. It answers questions from the site and helps visitors find the right page.
+- The Developer control meets the 44 px touch target, and the homepage footer stays in place while chat starts.
+- A failed free-chat startup releases the empty chat space and keeps Advanced available.
 
 ## [0.4.0] - 2026-11-28
 

@@ -6,7 +6,7 @@
 - The score comes from deterministic checks. See the [crawler and score API](https://retrofit.thecreativetoken.com/bot) for limits and the JSON endpoint.
 - The preview uses a validated agent network. The vendored [Open Agentic Web runtime](../public/runtime/README.md) runs in the browser. A preview of an unclaimed site stays private and is marked unofficial. Cross-site access requires consent.
 - With an account, you can save reports, claim a site by meta tag or DNS record, and publish its report and assistant on Retrofit. The downloadable bundle can also be installed on a site you own.
-- A user-supplied AI key stays in the browser. See the [judges page](https://retrofit.thecreativetoken.com/judges) for challenge access and [pricing](https://retrofit.thecreativetoken.com/pricing) for current terms.
+- Free AI is the default in the preview. Under Advanced, visitors can connect their own provider account. Their browser sends the key and chat requests directly to that provider. See the [judges page](https://retrofit.thecreativetoken.com/judges) for challenge access and [pricing](https://retrofit.thecreativetoken.com/pricing) for current terms.
 
 The [agent manifest](https://retrofit.thecreativetoken.com/agent-manifest.json) describes the read-only `website_score_site` tool. `GET /api/score?url=<public website address>` returns the score as JSON.
 
