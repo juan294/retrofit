@@ -1,8 +1,9 @@
-import type { Locator } from "@playwright/test";
 import { test, expect } from "./fixtures/csp";
 import { contrastOf } from "./support/contrast";
 import { connectKey, mockOtari } from "./support/agent";
 import { callerScript } from "./support/caller";
+
+type Locator = import("@playwright/test").Locator;
 
 test("the agent boot failure is a readable Field Inspection notice", async ({ page }) => {
   const message = "The agent manifest is temporarily unavailable.";
