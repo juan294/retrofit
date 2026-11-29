@@ -307,6 +307,33 @@ test("chat and consent controls stay readable and reachable at phone width", asy
   await consent.getByRole("button", { name: "Decline", exact: true }).click();
 });
 
+for (const path of ["/", "/pricing"]) {
+  test(`the footer on ${path} keeps the copyright at the right edge`, async ({ page }) => {
+    await page.goto(path);
+    await page.evaluate(() => document.fonts.ready);
+    const footer = page.getByRole("contentinfo");
+    const links = footer.getByRole("navigation", { name: "Footer" });
+    const copyright = footer.getByText("© 2026. All rights reserved.", { exact: true });
+    await expect(copyright).toBeVisible();
+    await expect(footer.getByText(/^Retrofit$/i)).toHaveCount(0);
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 840 });
+      const footerBox = (await footer.boundingBox())!;
+      const linksBox = (await links.boundingBox())!;
+      const copyrightBox = (await copyright.boundingBox())!;
+      const rightPadding = await footer.evaluate((node) => parseFloat(getComputedStyle(node).paddingRight));
+      expect(copyrightBox.x + copyrightBox.width).toBeCloseTo(footerBox.x + footerBox.width - rightPadding, 0);
+      if (width === 1440) {
+        expect(copyrightBox.x).toBeGreaterThan(linksBox.x + linksBox.width);
+        expect(copyrightBox.y).toBeLessThan(linksBox.y + linksBox.height);
+      } else {
+        expect(copyrightBox.y).toBeGreaterThanOrEqual(linksBox.y + linksBox.height);
+      }
+      await fits(page);
+    }
+  });
+}
+
 test("the homepage footer stays in place while the agent starts", async ({ page }) => {
   for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 840 });
