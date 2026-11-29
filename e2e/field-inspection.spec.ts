@@ -129,3 +129,13 @@ test.describe("before hydration", () => {
     expect(style).toEqual({ border: "dashed", cursor: "not-allowed", color: INK, background: PAPER, opacity: "1" });
   });
 });
+
+test("the homepage puts the address form in the teal Field Inspection hero", async ({ page }) => {
+  await page.goto("/");
+  const hero = page.locator("section").filter({ has: page.getByRole("heading", { level: 1 }) });
+  await expect(hero).toHaveCSS("background-color", "rgb(38, 239, 233)");
+  await expect(hero.getByRole("heading", { level: 1, name: /can an agent place an order on your site/i })).toBeVisible();
+  await expect(hero.getByRole("textbox", { name: "Your website address" })).toBeVisible();
+  await expect(hero.getByRole("button", { name: "Score my site" })).toBeEnabled();
+  await expect(page.getByRole("heading", { name: /one address in.*three things out/i })).toBeVisible();
+});

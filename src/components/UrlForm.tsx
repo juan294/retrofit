@@ -8,6 +8,9 @@ import { SignInForm } from "./SignInForm";
 import { createStartController, type StartController, type StartState } from "./analysis/start-controller";
 import { useHydrated } from "./useHydrated";
 import { buttonState } from "./useOneAtATime";
+import { Button } from "./ui/Button";
+import { Field } from "./ui/Field";
+import { Notice } from "./ui/Notice";
 
 /**
  * The home page's address form. Before hydration the button is disabled (so is implicit submission with
@@ -45,37 +48,31 @@ export function UrlForm() {
 
   return (
     <>
-      <form method="post" action="/api/analyze" onSubmit={submit} className="mt-8 flex flex-col gap-2" noValidate>
-        <label htmlFor="site-url" className="font-medium">
+      <form method="post" action="/api/analyze" onSubmit={submit} className="fi-address-form" noValidate>
+        <label htmlFor="site-url" className="fi-mono">
           Your website address
         </label>
-        <div className="flex gap-2">
-          <input
+        <div className="fi-address-controls">
+          <Field
             id="site-url"
             name="url"
             type="text"
             inputMode="url"
             autoComplete="url"
             placeholder="https://example.com"
-            className="min-w-0 flex-1 rounded border px-3 py-2"
-            style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}
             aria-describedby={error ? "site-url-error" : undefined}
           />
-          <button
-            type="submit"
-            {...buttonState(hydrated, busy)}
-            className="rounded px-4 py-2 font-medium"
-            style={{ background: "var(--color-accent)", color: "var(--color-accent-text)" }}
-          >
+          <Button type="submit" display lift {...buttonState(hydrated, busy)}>
             {busy ? "Starting…" : "Score my site"}
-          </button>
+            <span aria-hidden="true">→</span>
+          </Button>
         </div>
         {/* Always mounted, so a screen reader announces the text when it appears. */}
         <p role="status">{waiting ?? ""}</p>
         {error ? (
-          <p id="site-url-error" role="alert" style={{ color: "var(--color-danger)" }}>
+          <Notice tone="action" id="site-url-error" role="alert">
             {error.message}
-          </p>
+          </Notice>
         ) : null}
       </form>
       {/* The free analyses are used up: signing in is the way on. */}
