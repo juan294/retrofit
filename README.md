@@ -20,9 +20,9 @@ For the [Open Agentic Web Challenge](https://cognizant-agenticweb.devpost.com/),
 ## Documentation
 
 - [Project briefing](docs/briefing.md) and [technical overview](docs/technical-overview.md)
-- [Agent manifest](https://retrofit.thecreativetoken.com/agent-manifest.json) and [crawler and score API](https://retrofit.thecreativetoken.com/bot)
-- [Development rules](AGENTS.md) and [release procedure](docs/release/release-playbook.md)
+- [Agent manifest](https://retrofit.thecreativetoken.com/agent-manifest.json) and [crawler documentation and `GET /api/score`](https://retrofit.thecreativetoken.com/bot)
+- Run `pnpm dev` to work locally. See the [development rules](AGENTS.md), [local verifier](.rpi/scripts/rpi-verify.py), and [release procedure](docs/release/release-playbook.md).
 
 ## License
 
-[Apache 2.0](LICENSE). The [NOTICE](NOTICE) credits the vendored runtime from the [Open Agentic Web project](https://github.com/cognizant-ai-labs/agentic-web).
+[Apache-2.0](LICENSE). The [NOTICE](NOTICE) credits the vendored runtime from the [Open Agentic Web project](https://github.com/cognizant-ai-labs/agentic-web).
