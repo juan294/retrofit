@@ -1,13 +1,13 @@
 import type { CheckId } from "@/lib/score/definitions";
 
-const headlineLines = ["Can an agent", "place an order", "on your site?"] as const;
+const headlineLines = ["Can AI agents", "read your", "website?"] as const;
 
 export const HOME_TEXT = {
   form: "Form R-01 · Agent readiness inspection",
   eyebrow: "Inspection for the open agentic web",
   headline: headlineLines.join(" "),
   headlineLines,
-  lead: "An agent on your own website that can take the order, and it is yours to keep.",
+  lead: "Add an assistant that answers questions from your site and helps visitors find the right page.",
   crawler: "Retrofit reads your public pages, your robots.txt, sitemap, llms.txt and agent manifest. It skips sign-in, account and checkout pages and follows your robots rules.",
   crawlerLink: "How RetrofitBot reads your site",
   outputTitleLines: ["One address in.", "Three things out."],

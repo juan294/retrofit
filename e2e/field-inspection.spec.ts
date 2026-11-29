@@ -141,7 +141,8 @@ test("the homepage puts the address form in the teal Field Inspection hero", asy
   await page.goto("/");
   const hero = page.locator("section").filter({ has: page.getByRole("heading", { level: 1 }) });
   await expect(hero).toHaveCSS("background-color", "rgb(38, 239, 233)");
-  await expect(hero.getByRole("heading", { level: 1, name: /can an agent place an order on your site/i })).toBeVisible();
+  await expect(hero.getByRole("heading", { level: 1, name: "Can AI agents read your website?" })).toBeVisible();
+  await expect(hero.getByText("Add an assistant that answers questions from your site and helps visitors find the right page.", { exact: true })).toBeVisible();
   await expect(hero.getByRole("textbox", { name: "Your website address" })).toBeVisible();
   await expect(hero.getByRole("button", { name: "Score my site" })).toBeEnabled();
   await expect(page.getByRole("heading", { name: /one address in.*three things out/i })).toBeVisible();
@@ -154,6 +155,16 @@ test("the homepage puts the address form in the teal Field Inspection hero", asy
   for (const control of await hero.locator("input, button").all()) {
     expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
+});
+
+test("the homepage developer button has the full phone touch target", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const chat = page.getByTestId("preview-mount");
+  const developer = chat.getByRole("button", { name: "Developer", exact: true });
+  await expect(developer).toBeVisible();
+  expect((await developer.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expectPhoneControl(chat.getByRole("button", { name: "Send", exact: true }));
 });
 
 test("failed checks show guidance and passed checks reveal evidence from the keyboard", async ({ page }) => {

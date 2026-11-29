@@ -567,16 +567,16 @@
   /* Reserve the chat and its agent list before client startup can move the footer. */
   @media (scripting: enabled) {
     .fi-home-agent {
-      min-block-size: 57rem;
+      min-block-size: 58rem;
     }
     @media (max-width: 1100px) {
       .fi-home-agent {
-        min-block-size: 60rem;
+        min-block-size: 61rem;
       }
     }
     @media (max-width: 760px) {
       .fi-home-agent {
-        min-block-size: 63rem;
+        min-block-size: 64rem;
       }
     }
   }
@@ -1134,7 +1134,8 @@
   border-radius: 0;
 }
 .runtime-surface .ns-inputbar :is(input, button),
-.runtime-surface .ns-consent-actions button {
+.runtime-surface .ns-consent-actions button,
+.runtime-surface .ns-devtoggle {
   min-height: 44px;
 }
 .runtime-surface .ns-consent-actions {
@@ -2059,9 +2060,4 @@
       grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     }
   }
-}
-
-/* The conformance sheet exposes the runtime trace control on touch screens. */
-.fi-reference .runtime-surface .ns-devtoggle {
-  min-height: 44px;
 }
