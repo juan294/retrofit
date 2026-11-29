@@ -7,7 +7,7 @@ Add an AI assistant to an existing website without rebuilding it.
 
 Give Retrofit a public URL. It shows how well AI agents can read the site, previews a browser-based assistant that answers from its pages, and produces files you can install on a site you own.
 
-<a href="https://chapa.thecreativetoken.com/u/juan294"><img src="https://chapa.thecreativetoken.com/u/juan294/badge.svg" alt="Juan González’s Chapa impact badge" width="360" /></a>
+<a href="https://chapa.thecreativetoken.com/u/juan294"><img src="https://chapa.thecreativetoken.com/u/juan294/badge.svg" alt="Juan González’s Chapa impact badge" width="100%" /></a>
 
 ## Get started
 
