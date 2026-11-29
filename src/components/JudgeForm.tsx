@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/Button";
+import { Field } from "@/components/ui/Field";
 import { JUDGE_UNAVAILABLE, turnOnJudge, type JudgeAnswer } from "./judge";
 import { StatusMessage } from "./StatusMessage";
 import { useHydrated } from "./useHydrated";
@@ -43,29 +45,18 @@ export function JudgeForm() {
   }
 
   return (
-    <form method="post" onSubmit={submit} className="mt-8 flex flex-col gap-2" noValidate>
-      <label htmlFor="judge-code" className="font-medium">
-        Judge code
-      </label>
-      <div className="flex gap-2">
-        <input
-          id="judge-code"
-          name="code"
-          type="password"
-          autoComplete="off"
-          className="min-w-0 flex-1 rounded border px-3 py-2"
-          style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}
-          aria-describedby="judge-code-status"
-        />
-        <button
-          type="submit"
-          {...buttonState(hydrated, busy !== null)}
-          className="rounded px-4 py-2 font-medium"
-          style={{ background: "var(--color-accent)", color: "var(--color-accent-text)" }}
-        >
-          {busy ? "Checking…" : "Turn on judge access"}
-        </button>
-      </div>
+    <form method="post" onSubmit={submit} className="fi-judge-form fi-auth-form" noValidate>
+      <label htmlFor="judge-code" className="fi-mono">Judge code</label>
+      <Field
+        id="judge-code"
+        name="code"
+        type="password"
+        autoComplete="off"
+        aria-describedby="judge-code-status"
+      />
+      <Button type="submit" display lift {...buttonState(hydrated, busy !== null)}>
+        {busy ? "Checking…" : "Turn on judge access"}
+      </Button>
       <StatusMessage status={status} id="judge-code-status" />
     </form>
   );

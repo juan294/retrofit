@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { NotifyForm } from "@/components/NotifyForm";
-import { SitePage } from "@/components/SitePage";
+import { PageShell } from "@/components/PageShell";
+import { Notice } from "@/components/ui/Notice";
+import { MonoLabel, Panel, Stripe } from "@/components/ui/Surface";
 import { BillingButton } from "@/components/billing/BillingButton";
 import { fixtureOriginOf } from "@/lib/billing/checkout";
 import { billingStarted } from "@/lib/billing/entitlements";
@@ -26,56 +28,60 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
   const amounts = await planAmounts(deps);
   const fixtureOrigin = fixtureOriginOf(deps.config);
   return (
-    <SitePage title={PRICING_TEXT.title}>
-      {checkout === "cancelled" ? (
-        <p className="mt-4" role="status">
-          {BILLING_TEXT.cancelled}
-        </p>
-      ) : null}
-      <p className="mt-4">{PRICING_TEXT.intro}</p>
-      {free ? (
-        <p className="mt-4 rounded border p-3" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
-          {unpriced ? `${PRICING_TEXT.freeNotice} ${PRICING_TEXT.pricesNotSet}` : PRICING_TEXT.freeNotice}
-        </p>
-      ) : null}
-      <p className="mt-4">
-        {PRICING_TEXT.accountBefore}
-        <a href="/account" className="underline">
-          {PRICING_TEXT.accountLink}
-        </a>
-      </p>
-      <ul className="mt-8 flex flex-col gap-4">
-        {PLANS.map((plan) => {
-          const offer = isPaidPlan(plan.id) ? planOffer({ started: !free, priced: prices[plan.id] !== undefined, amount: amounts[plan.id] }) : null;
-          return (
-            <li key={plan.id} className="rounded border p-4" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
-              <h2 className="text-xl font-semibold">{plan.name}</h2>
-              <p className="mt-1" style={{ color: "var(--color-muted)" }}>
-                {plan.summary}
-              </p>
-              {offer?.amount ? (
-                <p className="mt-2 font-medium" data-testid={`price-${plan.id}`}>
-                  {offer.amount}
-                </p>
-              ) : null}
-              {offer?.unavailable ? <p className="mt-2">{PRICING_TEXT.priceUnavailable}</p> : null}
-              <ul className="mt-2 list-disc pl-6">
-                {plan.features.map((f) => (
-                  <li key={f}>{FEATURE_LABELS[f]}</li>
-                ))}
-              </ul>
-              {offer?.upgrade ? <BillingButton path="/api/billing/checkout" body={{ plan: plan.id }} label={BILLING_TEXT.upgrade(plan.name)} returnTo="/pricing" fixtureOrigin={fixtureOrigin} /> : null}
-            </li>
-          );
-        })}
-      </ul>
-      <p className="mt-6">{PRICING_TEXT.aiNote}</p>
-      {free || unpriced ? (
-        <>
-          <h2 className="mt-10 text-xl font-semibold">{PRICING_TEXT.notifyHeading}</h2>
-          <NotifyForm privacyHref="/privacy" />
-        </>
-      ) : null}
-    </SitePage>
+    <PageShell form="Form R-04 · Rates">
+      <main className="fi-rates">
+        <header className="fi-rates-title">
+          <h1 className="fi-display">{PRICING_TEXT.title}</h1>
+          <p>{PRICING_TEXT.intro}</p>
+        </header>
+        {checkout === "cancelled" ? (
+          <Notice tone="info" role="status" className="fi-rate-checkout">{BILLING_TEXT.cancelled}</Notice>
+        ) : null}
+        {free ? (
+          <Notice tone="info" title={<Stripe />} className="fi-rate-free">
+            {unpriced ? `${PRICING_TEXT.freeNotice} ${PRICING_TEXT.pricesNotSet}` : PRICING_TEXT.freeNotice}
+          </Notice>
+        ) : null}
+        <section aria-label="Plans" className="fi-rate-plans">
+          <ul className="fi-rate-sheets" role="list">
+            {PLANS.map((plan, index) => {
+              const offer = isPaidPlan(plan.id) ? planOffer({ started: !free, priced: prices[plan.id] !== undefined, amount: amounts[plan.id] }) : null;
+              return (
+                <li key={plan.id} className={plan.id === "pro" ? "fi-rate-plan fi-on-ink" : "fi-rate-plan"}>
+                  <MonoLabel>Plan ${String(index + 1).padStart(2, "0")}</MonoLabel>
+                  <h2 className="fi-display">{plan.name}</h2>
+                  <p className="fi-rate-summary">{plan.summary}</p>
+                  {offer?.amount ? (
+                    <p className="fi-rate-amount fi-display" data-testid={`price-${plan.id}`}>{offer.amount}</p>
+                  ) : null}
+                  {offer?.unavailable ? <p>{PRICING_TEXT.priceUnavailable}</p> : null}
+                  <ul className="fi-rate-features" role="list">
+                    {plan.features.map((f) => <li key={f}>{FEATURE_LABELS[f]}</li>)}
+                  </ul>
+                  {offer?.upgrade ? <BillingButton path="/api/billing/checkout" body={{ plan: plan.id }} label={BILLING_TEXT.upgrade(plan.name)} returnTo="/pricing" fixtureOrigin={fixtureOrigin} /> : null}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="fi-rate-notes">
+            <p>{PRICING_TEXT.aiNote}</p>
+            <p>
+              {PRICING_TEXT.accountBefore}
+              <a href="/account" className="underline">{PRICING_TEXT.accountLink}</a>
+            </p>
+          </div>
+        </section>
+        {free || unpriced ? (
+          <section className="fi-rates-notify fi-on-accent">
+            <Panel raised className="fi-rates-notify-panel">
+              <div className="fi-rates-notify-title fi-on-ink">
+                <h2 className="fi-display">{PRICING_TEXT.notifyHeading}</h2>
+              </div>
+              <NotifyForm privacyHref="/privacy" />
+            </Panel>
+          </section>
+        ) : null}
+      </main>
+    </PageShell>
   );
 }
