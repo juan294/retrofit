@@ -73,10 +73,11 @@ function CheckRow({ check, scoreVersion }: { check: CheckView; scoreVersion: Rep
 }
 
 /** The live, saved and published report use the same stored score and checks. Only the live report has install and save actions. */
-export function ScoreReport({ report, readOn, actions, children }: {
+export function ScoreReport({ report, readOn, actions, overviewHeader, children }: {
   report: ReportView;
   readOn: string;
   actions?: ReportActions;
+  overviewHeader?: ReactNode;
   children?: ReactNode;
 }) {
   const groups = groupPoints(report.checks);
@@ -95,8 +96,9 @@ export function ScoreReport({ report, readOn, actions, children }: {
         </nav>
       ) : null}
       <section id="report-score" tabIndex={-1} aria-labelledby="score-heading" className="fi-report-section">
-        <p className="fi-mono fi-report-date">Read on {readOn}.</p>
+        {overviewHeader ? null : <p className="fi-mono fi-report-date">Read on {readOn}.</p>}
         <div className="fi-report-overview">
+          {overviewHeader}
           <Panel raised className="fi-report-score fi-on-accent">
             <h2 id="score-heading" className="fi-mono">Score</h2>
             {report.score === null ? (

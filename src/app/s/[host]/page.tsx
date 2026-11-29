@@ -2,12 +2,16 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ScoreReport, storedReportView } from "@/components/analysis/ScoreReport";
-import { SiteNav } from "@/components/SiteNav";
+import { PageShell } from "@/components/PageShell";
 import { PublishedAgent } from "@/components/publish/PublishedAgent";
+import { PublishedHost } from "@/components/publish/PublishedHost";
+import { ButtonLink } from "@/components/ui/Button";
+import { MonoLabel } from "@/components/ui/Surface";
 import { readPublishedPage } from "@/lib/publish/page";
 import { publishedUrl } from "@/lib/publish/url";
 import { getServerDeps } from "@/lib/server/runtime";
 import { dateText } from "@/lib/site/account-texts";
+import { HOME_TEXT } from "@/lib/site/home-texts";
 import { PUBLISHED_PAGE_TEXT as T } from "@/lib/site/publish-texts";
 
 export const dynamic = "force-dynamic";
@@ -30,16 +34,29 @@ export default async function PublishedPage({ params }: Props) {
   const site = await load((await params).host);
   if (!site) notFound();
   const saved = dateText(site.fetchedAt);
-  return (
-    <main className="mx-auto max-w-3xl px-4 py-12 [overflow-wrap:anywhere]">
-      <SiteNav />
-      <h1 className="mt-4 text-3xl font-semibold">{T.title(site.host)}</h1>
-      <p className="mt-2" data-testid="published-by">
+  const overviewHeader = (
+    <header className="fi-published-intro">
+      <MonoLabel aria-hidden="true">Agent readiness of</MonoLabel>
+      <h1 className="fi-display fi-published-title" aria-label={T.title(site.host)}>
+        <PublishedHost host={site.host} />
+      </h1>
+      <p className="fi-published-by" data-testid="published-by">
+        <span className="fi-published-tick" aria-hidden="true" />
         {T.publishedBy(site.host, saved)}
       </p>
-      <ScoreReport report={storedReportView(site.report)} readOn={saved}>
-        <PublishedAgent key={site.host} host={site.host} />
-      </ScoreReport>
-    </main>
+    </header>
+  );
+  return (
+    <PageShell form="Form R-03 · Public record">
+      <main className="fi-published">
+        <ScoreReport report={storedReportView(site.report)} readOn={saved} overviewHeader={overviewHeader}>
+          <PublishedAgent key={site.host} host={site.host} />
+        </ScoreReport>
+        <section className="fi-published-cta fi-on-accent" aria-labelledby="published-cta">
+          <h2 className="fi-display" id="published-cta">{HOME_TEXT.publicReportTitle}</h2>
+          <ButtonLink href="/" display lift>{HOME_TEXT.publicReportAction}</ButtonLink>
+        </section>
+      </main>
+    </PageShell>
   );
 }

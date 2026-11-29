@@ -4,6 +4,8 @@ import { useId } from "react";
 import { KeyPanel } from "@/components/key-panel/KeyPanel";
 import { Preview } from "@/components/preview/Preview";
 import { useOwnKey } from "@/components/preview/useOwnKey";
+import { Panel } from "@/components/ui/Surface";
+import { PublishedHost } from "./PublishedHost";
 import { pageGuard } from "@/lib/preview/page-guard";
 import { publishedPath } from "@/lib/publish/url";
 import { PUBLISHED_PAGE_TEXT as T } from "@/lib/site/publish-texts";
@@ -19,19 +21,28 @@ export function PublishedAgent({ host }: { host: string }) {
   const guard = originUrl ? pageGuard() : null;
   const headingId = useId();
   return (
-    <section className="mt-10" aria-labelledby={headingId} data-testid="published-agent">
-      <h2 id={headingId} className="text-xl font-semibold">
-        {T.agentTitle(host)}
-      </h2>
-      <p className="mt-2 text-sm" style={{ color: "var(--color-muted)" }}>
-        {T.ownKey}
-      </p>
-      {guard ? (
-        <div id="key-panel" className="mt-3">
-          <KeyPanel guard={guard} onConnect={onConnect} onForget={onForget} askForSavedKey />
-        </div>
-      ) : null}
-      {ownKey && originUrl ? <Preview originUrl={originUrl} inference={ownKey} /> : null}
+    <section className="fi-published-agent" aria-labelledby={headingId} data-testid="published-agent">
+      <div className="fi-published-agent-intro">
+        <h2 id={headingId} className="fi-display" aria-label={T.agentTitle(host)}>
+          Ask <PublishedHost host={host} />
+        </h2>
+        <p>{T.ownKey}</p>
+      </div>
+      <Panel raised className="fi-agent-frame fi-published-agent-frame">
+        {guard ? (
+          <div id="key-panel">
+            <KeyPanel guard={guard} onConnect={onConnect} onForget={onForget} askForSavedKey />
+          </div>
+        ) : null}
+        {ownKey && originUrl ? (
+          <Preview originUrl={originUrl} inference={ownKey} />
+        ) : (
+          <div className="fi-published-agent-empty">
+            <p className="fi-display">The agent starts here</p>
+            <p>Connect a key to open the chat.</p>
+          </div>
+        )}
+      </Panel>
     </section>
   );
 }
