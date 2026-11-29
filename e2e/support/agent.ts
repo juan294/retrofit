@@ -39,7 +39,7 @@ export async function analyzeFixture(page: Page, host: string, settled: (page: P
 }
 
 /**
- * Opens the key form. While the free AI works, the form sits in a closed "Use your own AI key" disclosure;
+ * Opens the key form under Advanced on pages that offer free AI;
  * wait until the free path has settled (free AI on, a key connected, or the free AI refused) before opening it.
  */
 export async function openKeyForm(page: Page) {

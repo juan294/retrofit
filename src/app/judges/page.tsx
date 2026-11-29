@@ -17,8 +17,8 @@ export default async function JudgesPage() {
       <SiteNav />
       <h1 className="mt-4 text-4xl font-semibold">Judges</h1>
       <p className="mt-4" style={{ color: "var(--color-muted)" }}>
-        Enter the judge code to use the judges&apos; share of Retrofit&apos;s free AI in this browser. You can also use your own key instead:
-        open &ldquo;Use your own AI key (optional)&rdquo; next to an agent.
+        Enter the judge code to use the judges&apos; share of Retrofit&apos;s free AI in this browser.
+        To use your own AI key, open <strong>Advanced</strong> below the chat.
       </p>
       <p className="mt-4" style={{ color: "var(--color-muted)" }}>
         You enter the code once. Judge access then stays on in this browser until judging ends, and the panel next to an agent shows that it is on.

@@ -42,26 +42,25 @@ export function AgentPanel({ basePath, label, title, network }: AgentPanelProps)
       </h2>
       {banner ? (
         <p data-testid="free-banner" role="status" className="mt-3 rounded border px-3 py-2 text-sm" style={{ borderColor: "var(--color-border)" }}>
-          {banner} <a href="#key-panel" className="underline">Use your own key</a>
+          {banner} <a href="#key-panel" className="underline">Go to Advanced</a>
         </p>
-      ) : null}
-      {guard ? (
-        <div id="key-panel">
-          <KeyPanel
-            guard={guard}
-            onConnect={onConnect}
-            onForget={onForget}
-            freePathActive={!ownKey && free.status === "ready"}
-            judgeAccess={free.status === "ready" && free.pool === "judge"}
-            freePathStarting={!ownKey && !hasStoredKey && free.status === "starting"}
-          />
-        </div>
       ) : null}
       {inference && originUrl ? <Preview originUrl={originUrl} inference={inference} label={label} onNotice={onNotice} network={network} /> : null}
       {!inference && label ? (
         <p data-testid="preview-label" className="mt-3 rounded border px-3 py-2 text-sm" style={{ borderColor: "var(--color-border)", color: "var(--color-muted)" }}>
           {label}
         </p>
+      ) : null}
+      {guard ? (
+        <div className="mt-3">
+          <KeyPanel
+            guard={guard}
+            onConnect={onConnect}
+            onForget={onForget}
+            freeStatus={free.status}
+            judgeAccess={free.status === "ready" && free.pool === "judge"}
+          />
+        </div>
       ) : null}
     </section>
   );

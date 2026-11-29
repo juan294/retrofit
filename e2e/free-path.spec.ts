@@ -34,8 +34,14 @@ test.afterEach(async ({ request }) => {
 test("a visitor without a key previews bakery on the free path, through a delegation and a tool result", async ({ page }) => {
   await analyzeFixture(page, "bakery.fixture.test");
   await expect(page.getByText("Using Retrofit's free AI")).toBeVisible();
-  // The key panel stays out of the way while the free AI works: closed, and no "Forget my key" without a key.
-  await expect(page.getByTestId("own-key")).not.toHaveAttribute("open");
+  const advanced = page.getByTestId("own-key");
+  await expect(advanced.locator(":scope > summary")).toHaveText("Advanced");
+  await expect(advanced).not.toHaveAttribute("open");
+  const chat = page.getByTestId("preview-mount");
+  await expect(chat).toBeVisible();
+  expect(await advanced.evaluate((panel) => Boolean(
+    document.querySelector('[data-testid="preview-mount"]')!.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ))).toBe(true);
   await expect(page.getByLabel("Paste your key")).toBeHidden();
   await expect(page.getByRole("button", { name: "Forget my key" })).toHaveCount(0);
   await ask(page, "What are your opening hours?");
@@ -123,7 +129,18 @@ test("at the session cap the chat shows the cap text and the banner offers a key
   await expect(chatText(page, /Retrofit's free AI is used up for/)).toBeVisible();
   // The bubble shows the message, not the runtime's "LLM HTTP 429: {json}".
   await expect(page.getByTestId("preview-mount").locator(".ns-msg.bot").filter({ hasText: /LLM HTTP|"error"/ })).toHaveCount(0);
-  await expect(page.getByTestId("free-banner").getByRole("link", { name: "Use your own key" })).toBeVisible();
+  await expect(page.getByTestId("free-banner").getByRole("link", { name: "Go to Advanced" })).toHaveAttribute("href", "#key-panel");
+});
+
+test("the key field stays under Advanced when the free session is unavailable", async ({ page }) => {
+  await page.route("**/api/inference/session", (route) => route.abort());
+  await page.goto("/");
+  await expect(page.getByTestId("free-banner")).toContainText("Retrofit's free AI is not available right now");
+  const advanced = page.getByTestId("own-key");
+  await expect(advanced).not.toHaveAttribute("open");
+  await expect(page.getByLabel("Paste your key")).toBeHidden();
+  await page.getByTestId("free-banner").getByRole("link", { name: "Go to Advanced" }).click();
+  await expect(page.getByLabel("Paste your key")).toBeVisible();
 });
 
 test("a partial upstream answer then a failure shows the provider text and no partial answer, with no retry", async ({ page }) => {

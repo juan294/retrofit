@@ -44,7 +44,7 @@ describe("the judge form", () => {
 // UX-H3. Fails if the panel does not say that judge access is on, or says so in the public pool.
 it("the key panel says when judge access is on", () => {
   const guard = { authorizeProvider() {}, revokeProvider() {} };
-  const html = (judgeAccess: boolean) => renderToStaticMarkup(createElement(KeyPanel, { guard, onConnect() {}, onForget() {}, freePathActive: true, judgeAccess }));
+  const html = (judgeAccess: boolean) => renderToStaticMarkup(createElement(KeyPanel, { guard, onConnect() {}, onForget() {}, freeStatus: "ready", judgeAccess }));
   expect(html(true)).toContain("Judge access is on. Using Retrofit&#x27;s free AI");
   expect(html(false)).toContain("Using Retrofit&#x27;s free AI");
   expect(html(false)).not.toContain("Judge access");

@@ -15,6 +15,22 @@ async function askHours(page: Page) {
   await expect(mount.getByText(/Our opening hours are Monday to Friday/).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
 }
 
+test("Advanced explains the key, provider billing and a limited test before entry", async ({ page }) => {
+  await analyzeFixture(page, "bakery.fixture.test");
+  await openKeyForm(page);
+  const advanced = page.getByTestId("own-key");
+  await expect(advanced.getByRole("heading", { name: "Use your own AI key" })).toBeVisible();
+  await expect(advanced.getByText(/test a specific model/)).toBeVisible();
+  await expect(advanced.getByText(/Retrofit’s servers never receive your key/)).toBeVisible();
+  await expect(advanced.getByText(/Your provider may charge you/)).toBeVisible();
+  await expect(advanced.getByText(/short expiry and a small spending limit/)).toBeVisible();
+  await expect(advanced.getByRole("link", { name: "create an OpenRouter test key" })).toHaveAttribute("href", "https://openrouter.ai/settings/keys");
+  await expect(advanced.getByRole("link", { name: "Retrofit privacy notice" })).toHaveAttribute("href", "/privacy");
+  const remember = advanced.getByRole("checkbox", { name: "Remember on this device" });
+  await expect(remember).not.toBeChecked();
+  await expect(remember).toHaveAccessibleDescription(/only in this tab.*reuse it on later visits/);
+});
+
 test("the key goes only to the provider, never to Retrofit's origin", async ({ page, context }) => {
   const log = recordRequests(context);
   const router = await mockOtari(page);
@@ -92,7 +108,7 @@ test("the runtime writes no nsweb-byok item during a chat, and Forget my key cle
 
   await page.getByRole("button", { name: "Forget my key" }).click();
   // Back to the free path (Phase 6), with the key prompt offered again in the closed "own key" disclosure.
-  await expect(page.getByTestId("own-key").locator(":scope > summary")).toHaveText("Use your own AI key (optional)");
+  await expect(page.getByTestId("own-key")).not.toHaveAttribute("open");
   await expect(page.getByText(/Connected to Otari/)).toHaveCount(0);
   await expect(page.getByText(/Using Retrofit's free AI/)).toBeVisible();
 

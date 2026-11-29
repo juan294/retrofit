@@ -17,12 +17,10 @@ export type KeyPanelProps = {
   onConnect: (connection: Connection) => void;
   /** Called after "Forget my key" cleared storage and revoked the provider. */
   onForget: () => void;
-  /** Phase 6: Retrofit's free AI is in use while no key is connected. */
-  freePathActive?: boolean;
+  /** When this page offers free chat, the key form starts under Advanced. */
+  freeStatus?: "starting" | "ready" | "unavailable";
   /** The free AI in use is the judges' share (the session's pool is "judge"). */
   judgeAccess?: boolean;
-  /** Retrofit's free AI is starting: the key form stays closed, so it does not flash open first. */
-  freePathStarting?: boolean;
   /**
    * A saved key waits for a click on "Use your saved key", on every page load, instead of connecting by itself.
    * For pages whose agent another site's owner published: a key saved elsewhere on Retrofit must not run there unasked.
@@ -35,7 +33,7 @@ type Connected = { provider: string; price: string; note: string | null };
 const field = { borderColor: "var(--color-border)", background: "var(--color-surface)", color: "var(--color-text)" };
 const muted = { color: "var(--color-muted)" };
 
-export function KeyPanel({ guard, onConnect, onForget, freePathActive = false, judgeAccess = false, freePathStarting = false, askForSavedKey = false }: KeyPanelProps) {
+export function KeyPanel({ guard, onConnect, onForget, freeStatus, judgeAccess = false, askForSavedKey = false }: KeyPanelProps) {
   const ids = useId();
   const keyRef = useRef<HTMLInputElement>(null);
   const attempt = useRef(0);
@@ -121,9 +119,19 @@ export function KeyPanel({ guard, onConnect, onForget, freePathActive = false, j
 
   const body = (
     <>
-      <h2 id={`${ids}-heading`} className="font-medium">
-        {freePathActive ? "Use your own key" : "Connect your AI key"}
-      </h2>
+      <h3 id={`${ids}-heading`} className="font-medium">Use your own AI key</h3>
+      <p className="text-sm">
+        Use your provider account to test a specific model with this agent. Your provider may charge you for that usage.
+      </p>
+      <p id={`${ids}-privacy`} className="text-sm" style={muted}>
+        Your browser sends your key and chat messages directly to your AI provider over HTTPS.
+        Retrofit’s servers never receive your key. This page blocks scripts from other sites.{" "}
+        <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline">Retrofit privacy notice</a>
+      </p>
+      <p className="text-sm" style={muted}>
+        For a quick test, <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer" className="underline">create an OpenRouter test key</a> with a short expiry and a small spending limit.
+        Leave “Remember on this device” off. When you finish, use “Forget my key” here and revoke the key in your provider’s dashboard to disable it.
+      </p>
 
       {connected ? (
         <div role="status" className="flex flex-col gap-1">
@@ -161,10 +169,9 @@ export function KeyPanel({ guard, onConnect, onForget, freePathActive = false, j
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            placeholder="sk-or-v1-…"
             className="min-w-0 flex-1 rounded border px-3 py-2"
             style={field}
-            aria-describedby={`${ids}-hint${error ? ` ${ids}-error` : ""}`}
+            aria-describedby={`${ids}-privacy${detected ? ` ${ids}-hint` : ""}${error ? ` ${ids}-error` : ""}`}
             onChange={(e) => setDetected(detectProvider(e.currentTarget.value))}
           />
           <button
@@ -176,10 +183,7 @@ export function KeyPanel({ guard, onConnect, onForget, freePathActive = false, j
             {busy ? "Checking…" : "Connect"}
           </button>
         </div>
-        <p id={`${ids}-hint`} className="text-sm" style={muted}>
-          {detected ? <>Detected: {detected.name}. </> : null}
-          The key goes straight from this browser to your provider. Use a key with a spending limit.
-        </p>
+        {detected ? <p id={`${ids}-hint`} className="text-sm" style={muted}>Detected: {detected.name}.</p> : null}
         {keyPage ? (
           <p className="text-sm">
             <a href={keyPage.keyUrl} target="_blank" rel="noopener noreferrer" style={{ color: "var(--color-accent)" }}>
@@ -195,13 +199,16 @@ export function KeyPanel({ guard, onConnect, onForget, freePathActive = false, j
         ) : null}
 
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.currentTarget.checked)} />
+          <input type="checkbox" checked={remember} aria-describedby={`${ids}-remember`} onChange={(e) => setRemember(e.currentTarget.checked)} />
           Remember on this device
         </label>
+        <p id={`${ids}-remember`} className="text-sm" style={muted}>
+          By default, your browser keeps the key only in this tab. Turn this on to reuse it on later visits in this browser.
+        </p>
 
         <details className="text-sm">
           <summary className="cursor-pointer" style={muted}>
-            Advanced
+            Advanced provider settings
           </summary>
           <div className="mt-2 flex flex-col gap-2">
             <label htmlFor={`${ids}-router`}>Provider and router</label>
@@ -248,8 +255,7 @@ export function KeyPanel({ guard, onConnect, onForget, freePathActive = false, j
     </>
   );
 
-  // The free AI is working or about to: the key form is optional and starts closed.
-  const freeFirst = (freePathActive || freePathStarting) && !connected;
+  const freeFirst = freeStatus !== undefined && !connected;
 
   return (
     <section
@@ -257,16 +263,14 @@ export function KeyPanel({ guard, onConnect, onForget, freePathActive = false, j
       className="flex flex-col gap-3 border p-4"
       style={{ borderColor: "var(--color-border)", background: "var(--color-surface)", borderRadius: "var(--radius)" }}
     >
-      {freeFirst ? (
-        <p className="text-sm" style={{ color: freePathActive ? "var(--color-ok)" : "var(--color-muted)" }} role="status">
-          {freePathActive ? <>{judgeAccess ? "Judge access is on. " : ""}Using Retrofit&apos;s free AI</> : <>Starting Retrofit&apos;s free AI…</>}
+      {freeFirst && freeStatus !== "unavailable" ? (
+        <p className="text-sm" style={{ color: freeStatus === "ready" ? "var(--color-ok)" : "var(--color-muted)" }} role="status">
+          {freeStatus === "ready" ? <>{judgeAccess ? "Judge access is on. " : ""}Using Retrofit&apos;s free AI</> : <>Starting Retrofit&apos;s free AI…</>}
         </p>
       ) : null}
-      {/* One structure in every state, so the form is never rebuilt (a key being typed survives the free
-          session becoming ready). Closed while the free AI starts or works and no key is connected. */}
       <details data-testid="own-key" open={!freeFirst} className="flex flex-col gap-3">
-        <summary className="cursor-pointer text-sm font-medium">{freeFirst ? "Use your own AI key (optional)" : "Your AI key"}</summary>
-        <div className="mt-3 flex flex-col gap-3">{body}</div>
+        <summary className="cursor-pointer text-sm font-medium">{freeStatus ? "Advanced" : "Your AI key"}</summary>
+        <div id={freeStatus ? "key-panel" : undefined} className="mt-3 flex flex-col gap-3">{body}</div>
       </details>
     </section>
   );
