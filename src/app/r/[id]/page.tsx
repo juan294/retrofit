@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { AnalysisView } from "@/components/analysis/AnalysisView";
 import styles from "@/components/analysis/Scan.module.css";
+import { SiteFooter } from "@/components/SiteFooter";
 import { SiteNav } from "@/components/SiteNav";
 import { accountCookieName } from "@/lib/accounts/session";
 import { findOwnedAnalysis } from "@/lib/analysis/owner";
@@ -22,13 +23,21 @@ export default async function AnalysisPage({ params }: { params: Promise<{ id: s
   // A signed-in visitor can save the report to the account.
   const signedIn = account !== null;
   return (
-    <main className={`${styles.page} mx-auto max-w-3xl px-4 py-12`}>
-      <SiteNav />
-      <h1 className="mt-4 text-3xl font-semibold">Agent readiness</h1>
-      <p className="mt-2">
-        {analysis.inputOrigin}
-      </p>
-      <AnalysisView id={id} inputOrigin={analysis.inputOrigin} canSave={signedIn} />
-    </main>
+    <>
+      <main className={`${styles.page} fi-inspection-page`}>
+        <header className="fi-inspection-header">
+          <SiteNav form="Form R-01 · Agent readiness inspection" />
+        </header>
+        <div className="fi-inspection-context">
+          <h1 className="fi-display">
+            <span className="fi-inspection-result-title">Agent readiness</span>
+            <span className="fi-inspection-scan-title">Reading the site…</span>
+          </h1>
+          <p>{analysis.inputOrigin}</p>
+        </div>
+        <AnalysisView id={id} inputOrigin={analysis.inputOrigin} canSave={signedIn} />
+      </main>
+      <SiteFooter />
+    </>
   );
 }

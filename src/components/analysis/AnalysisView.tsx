@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
 import { COUNTING_RETRY_S, visitorTexts } from "@/lib/analysis/texts";
 import { AgentPanel } from "@/components/preview/AgentPanel";
 import { ScanField } from "./ScanField";
@@ -17,6 +19,7 @@ import { localizeRetry } from "./retry-time";
 import { COUNTING_ATTEMPTS } from "./request";
 import { createStartController, type StartController, type StartState } from "./start-controller";
 import { pollAction, pollDelay } from "./poll";
+import { scanStepText } from "./scan-steps";
 
 interface Failure {
   code: string;
@@ -33,21 +36,6 @@ interface Report extends ReportView {
   bundleReady: boolean;
 }
 
-const STEP_TEXT: Record<string, string> = {
-  queued: "Waiting for a free crawler",
-  home: "Reading the home page",
-  claim: "Reading the home page",
-  joined: "Joining a crawl of the same site",
-};
-function stepText(s: Status | null): string {
-  if (!s) return "Getting the analysis status";
-  if (s.status === "ready") return "Preparing your report";
-  if (s.status === "queued") return STEP_TEXT.queued!;
-  if (s.step.startsWith("probe")) return "Checking robots.txt, sitemap, llms.txt and agent manifest";
-  if (s.step.startsWith("page")) return `Reading linked pages (${s.step})`;
-  return STEP_TEXT[s.step] ?? "Reading the site";
-}
-
 /**
  * The one status region of the results page. It stays mounted from the first render to the report, so a
  * screen reader announces each step and then that the report is ready. A failure is an alert of its own (Notice).
@@ -57,10 +45,10 @@ export function AnalysisStatus({ state, status }: { state: "working" | "ready" |
     <div role="status">
       {state === "ready" ? <p className="sr-only">The report is ready.</p> : null}
       {state === "working" ? (
-        <div className={styles.scan} data-testid="analysis-progress">
+        <div className={`${styles.scan} fi-analysis-scan`} data-testid="analysis-progress">
           <ScanField />
           <div className={styles.readout}>
-            <p>{stepText(status)}</p>
+            <p>{scanStepText(status)}</p>
             {status?.status === "queued" ? <p>{visitorTexts.queued}</p> : null}
           </div>
         </div>
@@ -139,42 +127,47 @@ export function AnalysisView({ id, inputOrigin, canSave = false }: { id: string;
   const ended = status?.status === "failed" || status?.status === "expired";
   const failure = error ?? (ended ? (status.failure ?? { code: "crawl_error", message: visitorTexts.crawlError }) : null);
   const ready = status?.status === "ready" ? report : null;
+  const working = !failure && !ready;
   return (
     <>
       <AnalysisStatus state={failure ? "failed" : ready ? "ready" : "working"} status={status} />
-      {failure ? <Notice failure={failure} inputOrigin={inputOrigin} /> : ready ? <ReadyReport id={id} report={ready} canSave={canSave} /> : null}
+      {working ? <a href="/bot" className="fi-analysis-bot">How RetrofitBot reads your site</a> : null}
+      {failure ? <AnalysisFailure failure={failure} inputOrigin={inputOrigin} /> : ready ? <ReadyReport id={id} report={ready} canSave={canSave} /> : null}
     </>
   );
 }
 
 function ReadyReport({ id, report, canSave }: { id: string; report: Report; canSave: boolean }) {
   return (
-    <ScoreReport report={report} readOn={new Date(report.fetchedAt).toLocaleString()}>
-      <AgentPanel
-        basePath={`/p/${id}`}
-        title="Try the agent Retrofit built"
-        label={`Private preview. Unofficial. Built by Retrofit from public pages of ${report.host} on ${report.fetchedAt.slice(0, 10)}. Not affiliated with ${report.host}.`}
-      />
-
-      <InstallPanel id={id} host={report.host} score={report.score} available={report.bundleReady} />
-
-      {canSave ? (
-        <SaveReportButton analysisId={id} />
-      ) : (
-        <p className="mt-8">
-          <a href={signInHref(`/r/${id}`)} className="underline">
+    <ScoreReport
+      report={report}
+      readOn={new Date(report.fetchedAt).toLocaleString()}
+      actions={{
+        agent: (
+          <AgentPanel
+            basePath={`/p/${id}`}
+            title="Try the agent Retrofit built"
+            label={`Private preview. Unofficial. Built by Retrofit from public pages of ${report.host} on ${report.fetchedAt.slice(0, 10)}. Not affiliated with ${report.host}.`}
+          />
+        ),
+        install: <InstallPanel id={id} host={report.host} score={report.score} available={report.bundleReady} />,
+        save: canSave ? (
+          <SaveReportButton analysisId={id} />
+        ) : (
+          <a href={signInHref(`/r/${id}`)} className="fi-report-save-link underline">
             {SAVE_REPORT_TEXT.signIn}
           </a>
-        </p>
-      )}
-    </ScoreReport>
+        ),
+        bundleReady: report.bundleReady,
+      }}
+    />
   );
 }
 
 /** Failures that a new analysis of the same address can fix. Retry is hidden until any retryAt has passed. */
 const RETRYABLE = new Set(["stale", "queue_expired", "crawl_error", "robots_unavailable", "unavailable", "expired", "counting"]);
 
-function Notice({ failure, inputOrigin }: { failure: Failure; inputOrigin: string }) {
+function AnalysisFailure({ failure, inputOrigin }: { failure: Failure; inputOrigin: string }) {
   const router = useRouter();
   const [retryError, setRetryError] = useState<Failure | null>(null);
   const [{ busy, waiting }, setState] = useState<StartState>({ busy: false, waiting: null });
@@ -194,21 +187,19 @@ function Notice({ failure, inputOrigin }: { failure: Failure; inputOrigin: strin
   }, [autoRetry, inputOrigin, router]);
   const shown = retryError ?? failure;
   return (
-    <>
-      <div className="mt-8" role="alert">
+    <div className="fi-analysis-failure">
+      <Notice tone="action" title="Analysis stopped" role="alert">
         <p>{waiting ?? localizeRetry(shown.message, shown.retryAt)}</p>
-        <p className="mt-4 flex gap-3">
+        <div className="fi-analysis-recovery">
           {RETRYABLE.has(failure.code) && !(failure.retryAt && Date.parse(failure.retryAt) > Date.now()) ? (
-            <button type="button" onClick={() => busy || starts.current?.start(inputOrigin)} {...buttonState(true, busy)} className="rounded px-4 py-2 font-medium" style={{ background: "var(--color-accent)", color: "var(--color-accent-text)" }}>
+            <Button onClick={() => busy || starts.current?.start(inputOrigin)} {...buttonState(true, busy)}>
               {busy ? "Starting…" : failure.code === "expired" ? "Analyze again" : "Retry"}
-            </button>
+            </Button>
           ) : null}
-          <a href="/" className="rounded border px-4 py-2" style={{ borderColor: "var(--color-border)" }}>
-            Analyze another site
-          </a>
-        </p>
-      </div>
+          <ButtonLink href="/" tone="quiet">Analyze another site</ButtonLink>
+        </div>
+      </Notice>
       {shown.code === "free_limit" ? <SignInForm returnTo="/" privacyHref="/privacy" /> : null}
-    </>
+    </div>
   );
 }
