@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
+import { CodeBlock } from "@/components/ui/Surface";
+import { Notice } from "@/components/ui/Notice";
+import { badgeUrl } from "@/lib/publish/url";
 import type { PublishedView } from "@/lib/publish/view";
 import { PUBLISH_TEXT as T } from "@/lib/site/publish-texts";
-
-const border = { borderColor: "var(--color-border)" };
-const muted = { color: "var(--color-muted)" };
-const danger = { color: "var(--color-danger)" };
 
 /**
  * The publish part of one claim panel: Publish for a verified claim, then the public link, the saved
@@ -16,43 +15,36 @@ export function PublishControls({ verified, site, button }: { verified: boolean;
   if (!site && !verified) return null;
   const unpublish = button(T.unpublish, "/api/publish/remove");
   return (
-    <div className="mt-4 border-t pt-3" style={border} data-testid="publish">
+    <div className="fi-claim-publish" data-testid="publish">
       {!site ? (
         <>
           <p>{T.intro}</p>
-          <div className="mt-2">{button(T.publish, "/api/publish", true)}</div>
+          <div className="fi-account-actions">{button(T.publish, "/api/publish", true)}</div>
         </>
       ) : !verified ? (
         <>
-          <p data-testid="publish-paused" style={danger}>
-            {T.paused}
-          </p>
-          <div className="mt-2">{unpublish}</div>
+          <Notice tone="action" data-testid="publish-paused">{T.paused}</Notice>
+          <div className="fi-account-actions">{unpublish}</div>
         </>
       ) : (
         <>
-          <p className="break-words">
+          <p>
             {T.publicPage}{" "}
-            <a href={site.url} className="underline" data-testid="publish-link">
-              {site.url}
-            </a>
+            <a href={site.url} className="underline" data-testid="publish-link">{site.url}</a>
           </p>
-          <p className="mt-1 text-sm" style={muted} data-testid="publish-saved">
-            {T.savedOn(site.savedOn)}
-          </p>
+          <p className="fi-account-date" data-testid="publish-saved">{T.savedOn(site.savedOn)}</p>
           {site.error ? (
-            <p className="mt-2 break-words" style={danger} data-testid="publish-error">
-              {T.lastRefreshFailed} {site.error}
-            </p>
+            <Notice tone="action" data-testid="publish-error">{T.lastRefreshFailed} {site.error}</Notice>
           ) : null}
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="fi-account-actions">
             {button(site.error ? T.tryAgain : T.refresh, "/api/publish", true)}
             {unpublish}
           </div>
-          <p className="mt-3">{T.badgeHeading}</p>
-          <code className="mt-1 block rounded border p-2 text-sm break-all" style={{ ...border, background: "var(--color-surface)" }} data-testid="badge-snippet">
-            {site.snippet}
-          </code>
+          <p className="font-semibold">{T.badgeHeading}</p>
+          <div className="fi-claim-badge">
+            <img src={badgeUrl("", site.host)} alt="Agent-ready score by Retrofit" />
+            <CodeBlock data-testid="badge-snippet">{site.snippet}</CodeBlock>
+          </div>
         </>
       )}
     </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/Button";
 import { BILLING_TEXT as T } from "@/lib/site/billing-texts";
 import { postJson } from "../post";
 import { StatusMessage } from "../StatusMessage";
@@ -35,14 +36,9 @@ export function BillingButton({ path, body = {}, label, returnTo, fixtureOrigin,
 
   return (
     <form method="post" action={path} onSubmit={submit} className="mt-3 flex flex-col items-start gap-2">
-      <button
-        type="submit"
-        {...buttonState(hydrated, busy !== null)}
-        className={primary ? "rounded px-4 py-2 font-medium" : "rounded border px-4 py-2"}
-        style={primary ? { background: "var(--color-accent)", color: "var(--color-accent-text)" } : { borderColor: "var(--color-border)" }}
-      >
+      <Button type="submit" tone={primary ? "primary" : "quiet"} {...buttonState(hydrated, busy !== null)}>
         {busy ? T.busy : label}
-      </button>
+      </Button>
       <StatusMessage status={notice && { ...notice, ok: false }} testId="billing-message" />
     </form>
   );

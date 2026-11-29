@@ -2,9 +2,9 @@
 
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { Button } from "./ui/Button";
+import { Notice } from "./ui/Notice";
 import { buttonState } from "./useOneAtATime";
-
-const border = { borderColor: "var(--color-border)" };
 
 interface Props {
   readonly label: string;
@@ -35,24 +35,20 @@ export function ConfirmButton(p: Props) {
 
   if (!asking) {
     return (
-      <button ref={first} type="button" onClick={() => ask(true)} aria-label={p.name(p.label)} {...state} className="rounded border px-4 py-2" style={border}>
+      <button ref={first} type="button" onClick={() => ask(true)} aria-label={p.name(p.label)} {...state} className="fi-btn fi-btn-quiet">
         {p.label}
       </button>
     );
   }
   return (
-    <div ref={step} role="group" tabIndex={-1} aria-labelledby={questionId} className="w-full rounded border p-3" style={border} data-testid="second-step">
-      <p id={questionId} className="break-words" style={{ color: "var(--color-danger)" }}>
-        {p.question}
-      </p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <button type="button" onClick={p.onConfirm} aria-label={p.name(p.confirm)} {...state} className="rounded border px-4 py-2" style={border}>
-          {p.confirm}
-        </button>
-        <button type="button" onClick={() => ask(false)} aria-label={p.name(p.cancel)} {...state} className="rounded border px-4 py-2" style={border}>
-          {p.cancel}
-        </button>
-      </div>
+    <div ref={step} role="group" tabIndex={-1} aria-labelledby={questionId} className="fi-account-confirm" data-testid="second-step">
+      <Notice tone="action">
+        <p id={questionId}>{p.question}</p>
+        <div className="fi-account-actions mt-2">
+          <Button tone="primary" onClick={p.onConfirm} aria-label={p.name(p.confirm)} {...state}>{p.confirm}</Button>
+          <Button tone="quiet" onClick={() => ask(false)} aria-label={p.name(p.cancel)} {...state}>{p.cancel}</Button>
+        </div>
+      </Notice>
     </div>
   );
 }
