@@ -1,3 +1,4 @@
+import { HOME_TEXT } from "@/lib/site/home-texts";
 import { test, expect } from "./fixtures/csp";
 import { evaluateCsp, type CspViolation } from "./fixtures/csp-eval";
 
@@ -33,7 +34,7 @@ test.describe("CSP fixture", () => {
     test.fail();
     expectCspViolations([VIOLATION]);
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Retrofit" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: HOME_TEXT.headline })).toBeVisible();
     await page.waitForLoadState("networkidle");
     expect(cspViolations).toEqual([]);
   });

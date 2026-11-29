@@ -2,8 +2,10 @@
 
 import { useCallback, useId, useState, type ReactNode } from "react";
 import { KeyPanel } from "@/components/key-panel/KeyPanel";
+import { Notice } from "@/components/ui/Notice";
+import { Panel } from "@/components/ui/Surface";
 import { pageGuard } from "@/lib/preview/page-guard";
-import type { Notice } from "@/lib/preview/notices";
+import type { Notice as RuntimeNotice } from "@/lib/preview/notices";
 import { Preview } from "./Preview";
 import { useFreeSession } from "./useFreeSession";
 import { useOwnKey } from "./useOwnKey";
@@ -28,40 +30,40 @@ export function AgentPanel({ basePath, label, title, network }: AgentPanelProps)
   const inference = ownKey ?? (free.status === "ready" ? free.inference : null);
   // A free-path refusal seen in chat (cap, hold, provider error) also shows as a banner with the key offer.
   const [freeNotice, setFreeNotice] = useState<string | null>(null);
-  const onNotice = useCallback((n: Notice) => n.kind === "free" && setFreeNotice(n.text), []);
-  const banner = ownKey ? null : free.status === "unavailable" ? free.message : freeNotice;
+  const onNotice = useCallback((n: RuntimeNotice) => n.kind === "free" && setFreeNotice(n.text), []);
+  const chatStartUnavailable = ownKey === null && free.status === "unavailable";
+  const banner = ownKey ? null : chatStartUnavailable ? free.message : freeNotice;
   // The key panel renders only after mount (originUrl is set by the mount effect): the server and
   // the first client render match, and no key form exists before the page's scripts run.
   const guard = originUrl ? pageGuard() : null;
   const headingId = useId();
 
   return (
-    <section className="mt-10" aria-labelledby={headingId}>
-      <h2 id={headingId} className="text-xl font-semibold">
+    <section
+      className="fi-agent-panel"
+      aria-labelledby={headingId}
+      data-chat-start-unavailable={chatStartUnavailable ? "" : undefined}
+    >
+      <h2 id={headingId} className="fi-display fi-agent-heading">
         {title}
       </h2>
+      {label ? <p data-testid="preview-label" className="fi-preview-label">{label}</p> : null}
       {banner ? (
-        <p data-testid="free-banner" role="status" className="mt-3 rounded border px-3 py-2 text-sm" style={{ borderColor: "var(--color-border)" }}>
-          {banner} <a href="#key-panel" className="underline">Use your own key</a>
-        </p>
+        <Notice tone="action" role="status" data-testid="free-banner" className="fi-agent-notice">
+          {banner} <a href="#key-panel" className="underline">Go to Advanced</a>
+        </Notice>
       ) : null}
-      {guard ? (
-        <div id="key-panel">
+      {guard && originUrl ? (
+        <Panel raised className="fi-agent-frame">
+          {inference ? <Preview originUrl={originUrl} inference={inference} onNotice={onNotice} network={network} /> : null}
           <KeyPanel
             guard={guard}
             onConnect={onConnect}
             onForget={onForget}
-            freePathActive={!ownKey && free.status === "ready"}
+            freeStatus={free.status}
             judgeAccess={free.status === "ready" && free.pool === "judge"}
-            freePathStarting={!ownKey && !hasStoredKey && free.status === "starting"}
           />
-        </div>
-      ) : null}
-      {inference && originUrl ? <Preview originUrl={originUrl} inference={inference} label={label} onNotice={onNotice} network={network} /> : null}
-      {!inference && label ? (
-        <p data-testid="preview-label" className="mt-3 rounded border px-3 py-2 text-sm" style={{ borderColor: "var(--color-border)", color: "var(--color-muted)" }}>
-          {label}
-        </p>
+        </Panel>
       ) : null}
     </section>
   );

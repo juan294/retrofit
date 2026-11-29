@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { SitePage } from "@/components/SitePage";
+import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
 import { unsubscribePageState } from "@/lib/api/unsubscribe";
 import { UNSUBSCRIBE_TEXT } from "@/lib/site/pricing-texts";
 
@@ -17,17 +19,21 @@ export default async function UnsubscribePage({ searchParams }: { searchParams: 
   return (
     <SitePage title={UNSUBSCRIBE_TEXT.title}>
       {state.kind === "confirm" ? (
-        <form method="post" action="/api/unsubscribe" className="mt-4 flex flex-col items-start gap-3">
-          <p>{UNSUBSCRIBE_TEXT.confirm}</p>
-          <input type="hidden" name="t" value={state.token} />
-          <button type="submit" className="rounded px-4 py-2 font-medium" style={{ background: "var(--color-accent)", color: "var(--color-accent-text)" }}>
-            {UNSUBSCRIBE_TEXT.confirmButton}
-          </button>
-        </form>
+        <Notice tone="action" className="fi-unsubscribe-notice">
+          <form method="post" action="/api/unsubscribe" className="flex flex-col items-start gap-3">
+            <p>{UNSUBSCRIBE_TEXT.confirm}</p>
+            <input type="hidden" name="t" value={state.token} />
+            <Button type="submit">{UNSUBSCRIBE_TEXT.confirmButton}</Button>
+          </form>
+        </Notice>
       ) : (
-        <p className="mt-4" role={state.outcome === "done" ? "status" : "alert"}>
+        <Notice
+          tone={state.outcome === "done" ? "info" : "action"}
+          role={state.outcome === "done" ? "status" : "alert"}
+          className="fi-unsubscribe-notice"
+        >
           {UNSUBSCRIBE_TEXT[state.outcome]}
-        </p>
+        </Notice>
       )}
     </SitePage>
   );

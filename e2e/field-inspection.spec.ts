@@ -1,8 +1,15 @@
+import { HOME_TEXT } from "@/lib/site/home-texts";
+import { PUBLISHED_PAGE_TEXT } from "@/lib/site/publish-texts";
+import { askForLink, CONFIRM_PATH, newEmail } from "./support/account";
+import { claimHostOf, claimPanel, claimStates, CLAIM_HOST, FLAKY_HOST, FRESH_HOST } from "./support/claims";
+import { badgeUrl, pageUrl, publishedOwner, publishOn } from "./support/publish";
 import { test, expect } from "./fixtures/csp";
-import { analyzeFixture } from "./support/agent";
+import { analyzeFixture, connectKey, mockOtari } from "./support/agent";
+import { callerScript } from "./support/caller";
+import { contrastOf } from "./support/contrast";
 import { fits } from "./support/layout";
 
-// The Field Inspection design (docs/plans/2026-11-26-field-inspection-ui.md). Phase 1: fonts, the fixed theme and the states that could leave a visitor stuck.
+// The Field Inspection design (docs/plans/2026-11-26-field-inspection-ui.md).
 
 type Page = import("@playwright/test").Page;
 
@@ -128,4 +135,305 @@ test.describe("before hydration", () => {
     });
     expect(style).toEqual({ border: "dashed", cursor: "not-allowed", color: INK, background: PAPER, opacity: "1" });
   });
+});
+
+test("the homepage puts the address form in the teal Field Inspection hero", async ({ page }) => {
+  await page.goto("/");
+  const hero = page.locator("section").filter({ has: page.getByRole("heading", { level: 1 }) });
+  await expect(hero).toHaveCSS("background-color", "rgb(38, 239, 233)");
+  await expect(hero.getByRole("heading", { level: 1, name: "Can AI agents read your website?" })).toBeVisible();
+  await expect(hero.getByText("Add an assistant that answers questions from your site and helps visitors find the right page.", { exact: true })).toBeVisible();
+  await expect(hero.getByRole("textbox", { name: "Your website address" })).toBeVisible();
+  await expect(hero.getByRole("button", { name: "Score my site" })).toBeEnabled();
+  await expect(page.getByRole("heading", { name: /one address in.*three things out/i })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 840 });
+    await fits(page);
+  }
+  await page.setViewportSize({ width: 390, height: 840 });
+  for (const control of await hero.locator("input, button").all()) {
+    expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+});
+
+test("the homepage developer button has the full phone touch target", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const chat = page.getByTestId("preview-mount");
+  const developer = chat.getByRole("button", { name: "Developer", exact: true });
+  await expect(developer).toBeVisible();
+  expect((await developer.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expectPhoneControl(chat.getByRole("button", { name: "Send", exact: true }));
+});
+
+test("failed checks show guidance and passed checks reveal evidence from the keyboard", async ({ page }) => {
+  await analyzeFixture(page, "bakery.fixture.test");
+
+  const failed = page.getByTestId("check-aw.manifest");
+  await expect(failed).toHaveAttribute("open", "");
+  await expect(failed.getByText("Fix:", { exact: false })).toBeVisible();
+  await expect(failed.locator("summary + div > p").first()).toBeVisible();
+
+  const passed = page.getByTestId("check-read.server-text");
+  const evidence = passed.locator("summary + div > p");
+  await expect(evidence).toBeHidden();
+  await passed.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(evidence).toBeVisible();
+});
+
+test("the desktop report links focus their sections", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await analyzeFixture(page, "bakery.fixture.test");
+  const nav = page.getByRole("navigation", { name: "Report sections" });
+  for (const [link, section] of [
+    ["01 Score", "Score"],
+    ["02 Fix first", "Fix these first"],
+    ["03 The agent", "The agent"],
+    ["04 Install", "Put this agent on your site"],
+    ["05 All checks", "All checks"],
+  ] as const) {
+    await nav.getByRole("link", { name: link }).click();
+    await expect(page.getByRole("region", { name: section, exact: true })).toBeFocused();
+  }
+  await expect(page.getByRole("navigation", { name: "Report actions" })).toBeHidden();
+});
+
+test("the report phone actions leave the footer and focused controls reachable", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  await analyzeFixture(page, "bakery.fixture.test");
+  const bar = page.getByRole("navigation", { name: "Report actions" });
+  await expect(bar).toBeVisible();
+  await bar.getByRole("link", { name: "Get the files" }).click();
+  await expect(page.getByRole("region", { name: "Put this agent on your site" })).toBeFocused();
+
+  const contact = page.getByRole("navigation", { name: "Footer" }).getByRole("link", { name: "Contact" });
+  await contact.scrollIntoViewIfNeeded();
+  await contact.focus();
+  const contactBox = await contact.boundingBox();
+  const barBox = await bar.boundingBox();
+  expect(contactBox!.y + contactBox!.height).toBeLessThanOrEqual(barBox!.y);
+  await contact.click({ trial: true });
+});
+
+test("the report fits phone, tablet and desktop widths", async ({ page }) => {
+  await analyzeFixture(page, "bakery.fixture.test");
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 840 });
+    await fits(page);
+  }
+  await page.setViewportSize({ width: 390, height: 840 });
+  const controls = page.locator(".fi-report summary:visible, .fi-phone-actions a, #report-install [download]");
+  expect(await controls.count()).toBeGreaterThan(0);
+  for (const control of await controls.all()) {
+    expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+});
+
+type Locator = import("@playwright/test").Locator;
+
+test("the agent boot failure is a readable Field Inspection notice", async ({ page }) => {
+  const message = "The agent manifest is temporarily unavailable.";
+  await page.route("**/agent-manifest.json", (route) => route.fulfill({ status: 503, json: { message } }));
+  await page.goto("/");
+  const agent = page.getByRole("region", { name: "Agent", exact: true });
+  const alert = agent.getByRole("alert");
+  await expect(alert).toHaveText(message);
+  await expect(agent.getByText("Action needed", { exact: true })).toBeVisible();
+  const { ratio, color, background } = await contrastOf(alert);
+  expect(ratio, `${color} on ${background}`).toBeGreaterThanOrEqual(4.5);
+});
+
+async function expectPhoneControl(control: Locator) {
+  await expect(control).toBeVisible();
+  expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const { ratio, color, background } = await contrastOf(control);
+  expect(ratio, `${color} on ${background}`).toBeGreaterThanOrEqual(4.5);
+}
+
+test("chat and consent controls stay readable and reachable at phone width", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockOtari(page, callerScript);
+  await page.goto("/conformance");
+  await connectKey(page);
+  const mount = page.getByTestId("preview-mount");
+  await expectPhoneControl(mount.getByRole("button", { name: "Send", exact: true }));
+  const input = mount.getByRole("textbox").last();
+  await input.fill("call harbor_tours");
+  await input.press("Enter");
+  const consent = mount.locator(".ns-consent").last();
+  for (const name of ["Allow", "Always allow", "Decline"]) {
+    await expectPhoneControl(consent.getByRole("button", { name, exact: true }));
+  }
+  await consent.getByRole("button", { name: "Decline", exact: true }).click();
+});
+
+test("the homepage footer stays in place while the agent starts", async ({ page }) => {
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 840 });
+    const resume = Promise.withResolvers<void>();
+    await page.route("**/api/inference/session", async (route) => {
+      await resume.promise;
+      await route.continue();
+    }, { times: 1 });
+    await page.goto("/");
+    const pricing = page.getByRole("navigation", { name: "Footer" }).getByRole("link", { name: "Pricing" });
+    const pageTop = () => pricing.evaluate((link) => link.getBoundingClientRect().top + window.scrollY);
+    let before = 0;
+    try {
+      await expect(page.getByText("Starting Retrofit's free AI")).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      before = await pageTop();
+    } finally {
+      resume.resolve();
+    }
+    await expect(page.getByTestId("preview-mount").getByRole("button", { name: "Send", exact: true })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const after = await pageTop();
+    expect.soft(Math.abs(after - before), `Shift at ${width}px`).toBeLessThan(1);
+  }
+});
+
+const steps = {
+  address: "Step 1 of 3 · Your address",
+  link: "Step 2 of 3 · The link",
+  confirm: "Step 3 of 3 · Confirm",
+};
+
+test("the sign-in screens show the address, email link and confirmation steps", async ({ page }) => {
+  await page.goto("/sign-in");
+  await expect(page.getByText(steps.address, { exact: true })).toBeVisible();
+  const link = await askForLink(page, newEmail("field-inspection"));
+  await expect(page.getByText(steps.link, { exact: true })).toBeVisible();
+  await page.goto(link);
+  await expect(page.getByText(steps.confirm, { exact: true })).toBeVisible();
+});
+
+test("the sign-in and confirm controls fit phone, tablet and desktop layouts", async ({ page }) => {
+  for (const path of ["/sign-in", CONFIRM_PATH]) {
+    await page.goto(path);
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 840 });
+      await fits(page);
+    }
+    await page.setViewportSize({ width: 390, height: 840 });
+    for (const control of await page.locator("main input:visible, main button:visible").all()) {
+      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+  }
+});
+
+test("the account shows each claim stage and loads the published badge preview", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const { other, close } = await claimStates(page, browser, "inspection");
+  try {
+    await expect(claimPanel(page, FRESH_HOST).getByTestId("claim-stage")).toHaveText("Step 1 · Prove it");
+    await expect(claimPanel(page, FLAKY_HOST).getByTestId("claim-stage")).toHaveText("Needs attention");
+    await expect(claimPanel(page, CLAIM_HOST).getByTestId("claim-stage")).toHaveText("Needs attention");
+
+    const claim = claimPanel(other, CLAIM_HOST);
+    await expect(claim.getByTestId("claim-stage")).toHaveText("Step 2 · Publish it");
+    const [previewResponse] = await Promise.all([
+      other.waitForResponse((response) => response.url() === badgeUrl(CLAIM_HOST) && response.request().resourceType() === "image"),
+      publishOn(other, CLAIM_HOST),
+    ]);
+    await expect(claim.getByTestId("claim-stage")).toHaveText("Step 3 · Live");
+    const image = claim.getByRole("img", { name: "Agent-ready score by Retrofit" });
+    await expect(image).toBeVisible();
+    expect(previewResponse.status()).toBe(200);
+    await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+
+    for (const width of [390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 840 });
+      await other.setViewportSize({ width, height: 840 });
+      await fits(page);
+      await fits(other);
+    }
+    await page.setViewportSize({ width: 390, height: 840 });
+    const controls = page.getByTestId("claims").locator("button, select, label.fi-choice");
+    expect(await controls.count()).toBeGreaterThan(0);
+    for (const control of await controls.all()) {
+      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+  } finally {
+    await close();
+  }
+});
+
+test("the published report and connect controls fit phone, tablet and desktop widths", async ({ page }) => {
+  test.setTimeout(120_000);
+  await publishedOwner(page, CLAIM_HOST, "field-inspection-public");
+  await page.goto(pageUrl(CLAIM_HOST));
+
+  const host = claimHostOf(CLAIM_HOST);
+  const heading = page.getByRole("heading", { level: 1, name: PUBLISHED_PAGE_TEXT.title(host) });
+  await expect(heading).toHaveText(host);
+  await expect(heading.locator("wbr")).toHaveCount(host.split(".").length - 1);
+  await expect(page.getByTestId("published-by")).toBeVisible();
+  await expect(page.getByTestId("score-total")).toBeVisible();
+  await expect(page.getByText("The agent starts here", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("preview-mount")).toHaveCount(0);
+
+  const cta = page.getByRole("link", { name: HOME_TEXT.publicReportAction, exact: true });
+  await expect(cta).toHaveAttribute("href", "/");
+  const controls = [
+    page.getByLabel("Paste your key", { exact: true }),
+    page.getByRole("button", { name: "Connect", exact: true }),
+    cta,
+  ];
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await fits(page);
+    const group = page.locator(".fi-report-groups").getByText("Discoverability", { exact: true });
+    expect(await group.evaluate((label) => {
+      const text = document.createRange();
+      text.selectNodeContents(label);
+      return text.getClientRects().length;
+    }), `Discoverability label at ${width}px`).toBe(1);
+    for (const control of controls) {
+      await expect(control).toBeVisible();
+      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+  }
+});
+
+test("pricing presents three numbered plan sheets and the judges page names the challenge", async ({ page }) => {
+  await page.goto("/pricing");
+  for (const number of ["01", "02", "03"]) {
+    await expect(page.getByText(`Plan ${number}`, { exact: true })).toBeVisible();
+  }
+  await page.goto("/judges");
+  await expect(page.getByText("Open Agentic Web Challenge", { exact: true })).toBeVisible();
+});
+
+test("the remaining Field Inspection pages fit phone, tablet and desktop widths", async ({ page }) => {
+  for (const path of [
+    "/pricing",
+    "/judges",
+    "/bot",
+    "/privacy",
+    "/terms",
+    `/unsubscribe?t=${"a".repeat(32)}`,
+    "/unsubscribe?result=done",
+    "/conformance",
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    if (path === "/conformance") {
+      await expect(page.getByTestId("preview-mount").getByRole("button", { name: "Developer", exact: true })).toBeVisible();
+    }
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 840 });
+      await fits(page);
+    }
+    await page.setViewportSize({ width: 390, height: 840 });
+    const controls = page.locator("main :is(button, select, summary, input:not([type='checkbox'], [type='radio'])):visible");
+    for (const control of await controls.all()) {
+      expect((await control.boundingBox())!.height, path).toBeGreaterThanOrEqual(44);
+    }
+  }
 });

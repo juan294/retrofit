@@ -2,6 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import { SIGN_IN_TEXT as T } from "@/lib/site/sign-in-texts";
+import { Button } from "./ui/Button";
+import { Notice } from "./ui/Notice";
 import { useHydrated } from "./useHydrated";
 
 /** A POST to /auth/verify with one button, disabled until hydration, like every Retrofit form. */
@@ -9,11 +11,11 @@ function VerifyForm({ label, busyLabel, secondary, children }: { label: string; 
   const hydrated = useHydrated();
   const [busy, setBusy] = useState(false);
   return (
-    <form method="post" action="/auth/verify" onSubmit={() => setBusy(true)} className="mt-6 flex flex-col items-start gap-4">
+    <form method="post" action="/auth/verify" onSubmit={() => setBusy(true)} className="fi-auth-verify">
       {children}
-      <button type="submit" disabled={busy || !hydrated} className={secondary ? "underline" : "rounded px-4 py-2 font-medium"} style={secondary ? undefined : { background: "var(--color-accent)", color: "var(--color-accent-text)" }}>
+      <Button type="submit" disabled={busy || !hydrated} tone={secondary ? "quiet" : "primary"} display={!secondary}>
         {busy ? busyLabel : label}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -34,14 +36,12 @@ export function ConfirmSignInForm({ tokenHash }: { tokenHash: string }) {
 /** The address step: the link was verified, and it signs in to `email`. Nothing is signed in until Continue, which takes only the sign-in shown (`pending`). */
 export function ConfirmAddressForm({ email, pending }: { email: string; pending: string }) {
   return (
-    <>
-      <p className="mt-4">{T.addressIntro}</p>
-      <p className="mt-2 font-semibold" data-testid="confirm-address">
+    <div className="fi-auth-address">
+      <p>{T.addressIntro}</p>
+      <p className="font-semibold" data-testid="confirm-address">
         {email}
       </p>
-      <p className="mt-4" role="alert" data-testid="other-browser" style={{ color: "var(--color-danger)" }}>
-        {T.otherBrowser}
-      </p>
+      <Notice tone="action" role="alert" data-testid="other-browser">{T.otherBrowser}</Notice>
       <VerifyForm label={T.continueButton} busyLabel={T.confirmBusy}>
         <input type="hidden" name="continue" value="yes" />
         <input type="hidden" name="pending" value={pending} />
@@ -50,6 +50,6 @@ export function ConfirmAddressForm({ email, pending }: { email: string; pending:
         <input type="hidden" name="cancel" value="yes" />
         <input type="hidden" name="pending" value={pending} />
       </VerifyForm>
-    </>
+    </div>
   );
 }

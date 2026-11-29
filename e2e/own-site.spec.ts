@@ -27,6 +27,6 @@ test("Retrofit serves robots.txt, sitemap.xml, llms.txt, home JSON-LD and a cont
 test("/judges points at the key panel by its on-page name, not at hidden AI settings", async ({ page }) => {
   await page.goto("/judges");
   const intro = page.locator("main p").first();
-  await expect(intro).toContainText("Use your own AI key (optional)");
+  await expect(intro).toContainText("Advanced");
   await expect(intro).not.toContainText("AI settings");
 });

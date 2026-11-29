@@ -69,3 +69,46 @@ The gate ran on `develop` `0ae5843`. The result is the same as on the Phase 1 br
 - The runtime's own corners (chat box, agent list, buttons) are still round: its styles are injected unlayered, so a wrapper rule needs two classes, for example `.runtime-surface .ns-chat`. Phase 2 Unit C owns that.
 - No page passes a `form` label to `SitePage` or `SiteNav` yet.
 - `Button`, `Field`, `Select`, `Panel`, `MonoLabel`, `Stripe`, `Stamp` and `CodeBlock` have no user yet.
+
+## Phase 2
+
+Phase 2 resumed on 2026-11-29 from `develop` `8ebb1a7`. The homepage now uses the teal inspection layout and the working Retrofit agent. The live report uses a score panel, points by group, evidence rows that open with the keyboard, and a phone bar for the preview and bundle. Saved and published reports use the same rendering for their stored scores and checks. The temporary unit styles were folded into `src/app/globals.css:451`.
+
+### Deviations
+
+- The design called for a position bar and stage list during a crawl. The released full-screen waveform stays as the visual focus, with a Field Inspection heading, the current worker status and the RetrofitBot link. A joined or cached crawl can skip stages. The screen shows the current status and keeps its reduced-motion support (`src/components/analysis/AnalysisView.tsx:61`, `src/components/analysis/scan-steps.ts:4`, `e2e/analyze.spec.ts:21`).
+- The mockup showed personal-key controls before chat. The later decision to put chat first takes precedence. Advanced stays below chat and retains the existing key handling (`src/components/preview/AgentPanel.tsx:27`, `e2e/free-path.spec.ts:135`).
+- Score v2 changed several rules after the canvas was drawn. Example rows use current definitions. Real reports use the checks and weights stored with each report. Version-specific fix guidance preserves the wording for archived score/v1 rows (`src/components/home/ExampleSheet.tsx:5`, `src/lib/score/group-points.ts:15`, `src/components/analysis/ScoreReport.tsx:76`).
+- The three output numbers use ink text with a teal underline fill. This keeps the visual sequence and meets the design's ink contrast rule on paper (`src/app/globals.css:520`).
+
+### Review and verification
+
+The first browser run caught narrow report controls with fallback fonts and a 17 px runtime action disclosure. The independent review also found missing width coverage for the new homepage. The repair allows narrow controls to wrap, constrains the agent grid, makes the runtime action disclosure at least 44 px tall and checks the homepage at 390, 768, 1024 and 1440 px. The independent reviewer approved the repair from source. The follow-up run passed 14 browser tests and captured the requested desktop and phone states. The last visual pass adjusted the form proportions and the line break in the homepage's second heading. It also kept two-line phone actions inside the reserved bar height.
+
+The first full gate at `633d839` found that the decorative footer wordmark intercepted clicks on the Pricing link. The pointer trace names the wordmark as the hit target while the pointer is inside the link. The wordmark no longer receives pointer events (`src/app/globals.css:657`). The investigation also measured a 639 to 834 px jump in the footer when the homepage agent started. The homepage reserves space for the agent when scripting is enabled. The regression test holds startup and compares the footer position at five viewport widths (`src/app/globals.css:601`, `e2e/field-inspection.spec.ts:256`). The first gate also found that the RPI record still named cc-rpi revision `59b9ddc`. The direct reconciliation plan updated the source revision to `d0b36a1` in `.rpi/manifest.json`. Installed components remain at v2.2.1.
+
+The exact commit gate and analyzer output are kept under `.local/runs/2026-11-29-field-inspection-p2/`. Full-page screenshots are in `.local/design/field-inspection/app-shots/phase-2/`. The screenshot script is in `.local/design/field-inspection/tools/phase-2-shots.spec.ts`. Review Phase 2 before starting Phase 3.
+
+## Phase 3
+
+The phase started from `develop` `b866950`. Juan approved continuing through both remaining phases without an intermediate pause. The sign-in screens show the three steps and the existing recovery states. The account uses numbered sections and a sheet for each claim, with a live preview of the published badge. The public report puts the site heading beside the score and keeps the existing key and recovery flows.
+
+- Sign-in headings and messages stay in the existing copy. The sent state keeps the editable address and resend control (`src/components/SignInForm.tsx:45`).
+- The public page uses an optional overview header in the shared score report. That places the heading beside the stored score while preserving the layout of the live and saved reports (`src/components/analysis/ScoreReport.tsx:76`).
+- The review found a spacing regression below the analysis failure notice. The inline sign-in form gets space below that notice. The integrated review approved the changes, including the POST actions, focus targets and browser key handling.
+
+The new sign-in step test failed on the base and passed with the implementation. The integrated browser run passed the four Phase 3 scenarios, including the response and dimensions of the badge image. The exact gate and screenshots are recorded in `.local/runs/2026-11-29-field-inspection-p3-p4/` and `.local/design/field-inspection/app-shots/phase-3/`.
+
+## Phase 4
+
+The phase started from the verified `develop` commit `c0b21df`. Pricing uses numbered plan sheets and a raised notification form. Judges use the split title and code form. The Bot, legal and conformance pages share the reference layout, and unsubscribe uses the shared notice. The badge uses a 44 px teal and ink design with the existing accessible label and score-only input (`src/lib/badge/svg.ts:7`).
+
+The v0.3.1 icon already matches the plan. Existing tests verify the `/icon.svg` response status and MIME type (`src/app/icon.svg:1`, `e2e/icons.spec.ts:4`). The score API anchor keeps its established position in the v2 copy. The style migration removes the old aliases and utility overrides. The disabled button style takes precedence without `!important` (`src/app/globals.css:1707`, `tests/site/design-tokens.test.ts:114`).
+
+The new badge and migration tests failed on the base and passed after the change. Review and the first integrated browser run caught an extra dollar sign in the plan labels. The corrected labels, viewport matrix and disabled button checks passed on the next build. The release-required test definitions and vendored files have the same content as the base.
+
+The exact gate and its analyzer result are in `.local/runs/2026-11-29-field-inspection-p3-p4/`. The final screenshot set uses 1440 px and 390 px fixture captures in `.local/design/field-inspection/app-shots/final/`. Juan authorized implementation of both phases in sequence. The owner visual comparison and the phone walkthroughs remain open in `.rpi/release-profile.json`.
+
+The first full gate at `335be29` found a 27 px Developer button after the conformance runtime loaded. The trace identified the control, and the focused test reproduced the result after waiting for it. The reference-page stylesheet gives it a 44 px target (`src/app/globals.css:2065`, `e2e/field-inspection.spec.ts:415`). Three consecutive runs passed the viewport matrix and the conformance partner check. `p4-first-gate/` in the evidence directory holds the first failure and trace.
+
+The gallery from `3b6237f` showed the public report splitting the Discoverability label at 390 px. The public score grid now reserves enough width for its group label (`src/app/globals.css:1598`). The regression failed with two text rectangles before the repair. It then passed at all four planned widths, and the published page still fit at 320 px (`e2e/field-inspection.spec.ts:384`, `e2e/phone-width.spec.ts:96`).

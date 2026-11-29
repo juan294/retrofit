@@ -1,3 +1,4 @@
+import { HOME_TEXT } from "@/lib/site/home-texts";
 import { test, expect } from "./fixtures/csp";
 import { PRICING_TEXT } from "@/lib/site/pricing-texts";
 
@@ -17,8 +18,8 @@ test("landing page renders with a per-response nonce and first-party requests on
   const response = await page.goto("/");
   expect(response?.headers()["x-content-type-options"]).toBe("nosniff");
   expect(response?.headers()["cache-control"]).toContain("no-store");
-  await expect(page.getByRole("heading", { level: 1, name: "Retrofit" })).toBeVisible();
-  await expect(page.getByText("An agent on your own website that can take the order, and it is yours to keep.")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: HOME_TEXT.headline })).toBeVisible();
+  await expect(page.getByText("Add an assistant that answers questions from your site and helps visitors find the right page.")).toBeVisible();
 
   const a = await request.get("/");
   const b = await request.get("/");

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/Button";
 import { SAVE_REPORT_TEXT as T } from "@/lib/site/account-texts";
 import { postJson, statusOf, type Status } from "../post";
 import { StatusMessage } from "../StatusMessage";
@@ -25,16 +26,10 @@ export function SaveReportButton({ analysisId }: { analysisId: string }) {
   }
 
   return (
-    <div className="mt-8 flex flex-col items-start gap-2" data-testid="save-report">
-      <button
-        type="button"
-        onClick={save}
-        {...buttonState(hydrated, busy !== null || saved)}
-        className="rounded px-4 py-2 font-medium"
-        style={{ background: "var(--color-accent)", color: "var(--color-accent-text)" }}
-      >
+    <div className="flex flex-col items-start gap-2" data-testid="save-report">
+      <Button onClick={save} {...buttonState(hydrated, busy !== null || saved)}>
         {busy ? T.busy : T.button}
-      </button>
+      </Button>
       <StatusMessage status={status} />
     </div>
   );

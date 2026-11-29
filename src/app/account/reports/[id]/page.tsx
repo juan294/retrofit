@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ScoreReport, storedReportView } from "@/components/analysis/ScoreReport";
-import { SiteNav } from "@/components/SiteNav";
+import { PageShell } from "@/components/PageShell";
 import { isUuid } from "@/lib/accounts/data";
 import { signInHref } from "@/lib/accounts/return-to";
 import { accountCookieName, readAccountByToken } from "@/lib/accounts/session";
@@ -25,18 +25,17 @@ export default async function SavedReportPage({ params }: { params: Promise<{ id
   const saved = await deps.accounts.getSavedReport(account.accountId, id);
   if (!saved) notFound();
   return (
-    <main className="mx-auto max-w-3xl px-4 py-12 [overflow-wrap:anywhere]">
-      <SiteNav />
-      <p className="mt-2">
-        <Link href="/account" className="underline">
-          {T.back}
-        </Link>
-      </p>
-      <h1 className="mt-4 text-3xl font-semibold">{T.title(saved.host)}</h1>
-      <p className="mt-2" style={{ color: "var(--color-muted)" }}>
-        {T.notice(dateText(saved.savedAt))}
-      </p>
-      <ScoreReport report={storedReportView(saved.report)} readOn={dateText(saved.fetchedAt)} />
-    </main>
+    <PageShell>
+      <main className="fi-main fi-saved-inspection">
+        <p>
+          <Link href="/account" className="underline">
+            {T.back}
+          </Link>
+        </p>
+        <h1 className="fi-display fi-page-title mt-4">{T.title(saved.host)}</h1>
+        <p className="mt-2">{T.notice(dateText(saved.savedAt))}</p>
+        <ScoreReport report={storedReportView(saved.report)} readOn={dateText(saved.fetchedAt)} />
+      </main>
+    </PageShell>
   );
 }

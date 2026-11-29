@@ -1,22 +1,24 @@
-// The badge image: fixed words and the score's digits. It takes a number and nothing else, so no
-// host, page title or other site text can reach it.
-
-/** The badge's one line. A score that is not an integer from 0 to 100 (also "No score") shows no number. */
+// The badge takes a score and nothing else. No site text reaches the image.
 function badgeLine(score: number | null): string {
-  const valid = typeof score === "number" && Number.isInteger(score) && score >= 0 && score <= 100;
-  return `Agent-ready ${valid ? `${score}/100` : "check"} · verified by Retrofit`;
+  return `Agent-ready ${score === null ? "check" : `${score}/100`} · verified by Retrofit`;
 }
 
-/** The badge SVG, sized to its line. Colors are fixed, so it reads the same on a light or a dark page. */
+/** The Field Inspection badge uses fixed colors and dimensions on any page. */
 export function badgeSvg(score: number | null): string {
-  const line = badgeLine(score);
-  const text = Math.round(line.length * 6.4);
-  const width = text + 20;
+  const valid = typeof score === "number" && Number.isInteger(score) && score >= 0 && score <= 100 ? score : null;
+  const line = badgeLine(valid);
+  const font = 'font-family="system-ui, sans-serif" font-weight="700"';
+  const mark = valid === null
+    ? '<path d="m16 22 7 7 14-14" fill="none" stroke="#0e0e0e" stroke-width="4"/>'
+    : `<text x="26" y="30" fill="#0e0e0e" ${font} font-size="23" text-anchor="middle" textLength="${String(valid).length * 13}" lengthAdjust="spacingAndGlyphs">${valid}</text>`;
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="24" viewBox="0 0 ${width} 24" role="img" aria-label="${line}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="202" height="44" viewBox="0 0 202 44" role="img" aria-label="${line}">`,
     `<title>${line}</title>`,
-    `<rect width="${width}" height="24" rx="4" fill="#1f2933"/>`,
-    `<text x="10" y="16" fill="#ffffff" font-family="Verdana, Geneva, sans-serif" font-size="11" textLength="${text}" lengthAdjust="spacingAndGlyphs">${line}</text>`,
+    '<rect width="202" height="44" fill="#0e0e0e"/>',
+    '<rect x="3" y="3" width="46" height="38" fill="#26efe9"/>',
+    mark,
+    `<text x="60" y="18" fill="#f0f1f0" ${font} font-size="11" textLength="${valid === null ? 118 : 82}" lengthAdjust="spacingAndGlyphs">AGENT-READY${valid === null ? " CHECK" : ""}</text>`,
+    `<text x="60" y="32" fill="#f0f1f0" ${font} font-size="10" textLength="112" lengthAdjust="spacingAndGlyphs">VERIFIED BY RETROFIT</text>`,
     "</svg>",
   ].join("");
 }

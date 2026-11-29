@@ -5,7 +5,10 @@ import { redirect } from "next/navigation";
 import { ApiKeysSection } from "@/components/billing/ApiKeysSection";
 import { BillingSection } from "@/components/billing/BillingSection";
 import { ClaimsSection } from "@/components/claims/ClaimsSection";
-import { SitePage } from "@/components/SitePage";
+import { PageShell } from "@/components/PageShell";
+import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
+import { MonoLabel, Panel, Stripe } from "@/components/ui/Surface";
 import type { SavedReportSummary } from "@/lib/accounts/data";
 import { apiKeyView, type ApiKeyView } from "@/lib/api/api-keys";
 import { fixtureOriginOf } from "@/lib/billing/checkout";
@@ -25,8 +28,7 @@ export const metadata: Metadata = { title: "Your account · Retrofit", robots: {
 
 const DELETE_NOTICES = { confirm: T.deleteNeedsConfirm, failed: T.deleteFailed, subscription: T.deleteSubscriptionKept, partial: T.deletePartial, cancelled: T.deleteFailedCancelled, "partial-cancelled": T.deletePartialCancelled } as const;
 
-const buttonStyle = { background: "var(--color-accent)", color: "var(--color-accent-text)" };
-const borderStyle = { borderColor: "var(--color-border)" };
+const ACCOUNT_FORM = "Form R-02 · Account";
 
 /**
  * /account[?delete=confirm|failed|subscription|partial|cancelled|partial-cancelled][&checkout=success]: the signed-in account.
@@ -68,73 +70,76 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   } catch (e) {
     console.error("GET /account failed:", e instanceof Error ? e.name : "unknown error");
     return (
-      <SitePage title={T.title}>
-        <p className="mt-4" role="alert">
-          {T.unavailable}
-        </p>
-      </SitePage>
+      <PageShell form={ACCOUNT_FORM}>
+        <main className="fi-account">
+          <div className="fi-account-heading fi-on-accent">
+            <h1 className="fi-display">{T.title}</h1>
+          </div>
+          <Notice tone="action" role="alert" className="fi-account-alert">{T.unavailable}</Notice>
+        </main>
+      </PageShell>
     );
   }
   if (!account || !reports) redirect(signInHref("/account"));
   const notice = typeof deleteState === "string" && Object.hasOwn(DELETE_NOTICES, deleteState) ? DELETE_NOTICES[deleteState as keyof typeof DELETE_NOTICES] : null;
 
   return (
-    <SitePage title={T.title}>
-      {notice ? (
-        <p className="mt-4" role="alert" style={{ color: "var(--color-danger)" }}>
-          {notice}
-        </p>
-      ) : null}
-      <p className="mt-4">
-        {T.signedInAs} <strong data-testid="account-email">{account.email}</strong>
-      </p>
-      <form method="post" action="/api/auth/sign-out" className="mt-4">
-        <button type="submit" className="rounded border px-4 py-2" style={borderStyle}>
-          {T.signOut}
-        </button>
-      </form>
+    <PageShell form={ACCOUNT_FORM}>
+      <main className="fi-account">
+        <div className="fi-account-heading fi-on-accent">
+          <h1 className="fi-display">{T.title}</h1>
+          <div className="fi-account-identity">
+            <p>{T.signedInAs} <strong data-testid="account-email">{account.email}</strong></p>
+            <form method="post" action="/api/auth/sign-out">
+              <Button type="submit" tone="quiet">{T.signOut}</Button>
+            </form>
+          </div>
+        </div>
+        {notice ? <Notice tone="action" role="alert" className="fi-account-alert">{notice}</Notice> : null}
 
-      {billing === undefined ? null : <BillingSection view={billing} fixtureOrigin={fixtureOriginOf(deps.config)} />}
+        <div className="fi-account-split">
+          {billing === undefined ? null : <BillingSection view={billing} fixtureOrigin={fixtureOriginOf(deps.config)} />}
+          <section className="fi-account-section fi-account-reports">
+            <MonoLabel aria-hidden="true" className="fi-account-label">{T.reportsHeading}</MonoLabel>
+            <h2 className="fi-display fi-account-section-title">{T.reportsHeading}</h2>
+            {reports.length === 0 ? (
+              <p>{T.noReports} <a href="/" className="underline">{T.analyze}</a></p>
+            ) : (
+              <ul className="fi-account-rows" data-testid="saved-reports">
+                {reports.map((r) => (
+                  <li key={r.id} className="fi-account-report">
+                    <span className="fi-account-report-score fi-display">{T.score(r.score)}</span>
+                    <Link href={`/account/reports/${r.id}`} className="fi-account-report-link underline">{r.host}</Link>
+                    <time className="fi-account-date" dateTime={r.fetchedAt}>{T.readOn} {dateText(r.fetchedAt)}</time>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
 
-      <h2 className="mt-10 text-xl font-semibold">{T.reportsHeading}</h2>
-      {reports.length === 0 ? (
-        <p className="mt-2">
-          {T.noReports}{" "}
-          <a href="/" className="underline">
-            {T.analyze}
-          </a>
-        </p>
-      ) : (
-        <ul className="mt-2 flex flex-col gap-2" data-testid="saved-reports">
-          {reports.map((r) => (
-            <li key={r.id} className="rounded border p-3" style={borderStyle}>
-              <Link href={`/account/reports/${r.id}`} className="font-medium underline">
-                {r.host}
-              </Link>{" "}
-              <span>{T.score(r.score)}</span>{" "}
-              <span className="text-sm" style={{ color: "var(--color-muted)" }}>
-                ({T.readOn} {dateText(r.fetchedAt)})
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+        <ClaimsSection claims={claims} options={options} />
 
-      <ClaimsSection claims={claims} options={options} />
+        <ApiKeysSection keys={keys} />
 
-      <ApiKeysSection keys={keys} />
-
-      <h2 className="mt-10 text-xl font-semibold">{T.deleteHeading}</h2>
-      <p className="mt-2">{T.deleteIntro}</p>
-      <form method="post" action="/api/account/delete" className="mt-4 flex flex-col items-start gap-3">
-        <label className="flex items-start gap-2">
-          <input type="checkbox" name="confirm" value="yes" required className="mt-1" />
-          <span>{T.deleteConfirm}</span>
-        </label>
-        <button type="submit" className="rounded px-4 py-2 font-medium" style={buttonStyle}>
-          {T.deleteButton}
-        </button>
-      </form>
-    </SitePage>
+        <section className="fi-account-section fi-account-delete">
+          <Panel className="fi-account-delete-panel">
+            <Stripe />
+            <div className="fi-account-delete-content">
+              <MonoLabel aria-hidden="true" className="fi-account-label">{T.deleteHeading}</MonoLabel>
+              <h2 className="fi-display fi-account-section-title">{T.deleteHeading}</h2>
+              <p>{T.deleteIntro}</p>
+              <form method="post" action="/api/account/delete" className="fi-account-delete-form">
+                <label className="fi-choice">
+                  <input type="checkbox" name="confirm" value="yes" required />
+                  <span>{T.deleteConfirm}</span>
+                </label>
+                <Button type="submit" tone="quiet">{T.deleteButton}</Button>
+              </form>
+            </div>
+          </Panel>
+        </section>
+      </main>
+    </PageShell>
   );
 }
