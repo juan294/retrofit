@@ -98,3 +98,13 @@ The phase started from `develop` `b866950`. Juan approved continuing through bot
 - The review found a spacing regression below the analysis failure notice. The inline sign-in form gets space below that notice. The integrated review approved the changes, including the POST actions, focus targets and browser key handling.
 
 The new sign-in step test failed on the base and passed with the implementation. The integrated browser run passed the four Phase 3 scenarios, including the response and dimensions of the badge image. The exact gate and screenshots are recorded in `.local/runs/2026-11-29-field-inspection-p3-p4/` and `.local/design/field-inspection/app-shots/phase-3/`.
+
+## Phase 4
+
+The phase started from the verified `develop` commit `c0b21df`. Pricing uses numbered plan sheets and a raised notification form. Judges use the split title and code form. The Bot, legal and conformance pages share the reference layout, and unsubscribe uses the shared notice. The badge uses a 44 px teal and ink design with the existing accessible label and score-only input (`src/lib/badge/svg.ts:7`).
+
+The v0.3.1 icon already matches the plan. Existing tests verify the `/icon.svg` response status and MIME type (`src/app/icon.svg:1`, `e2e/icons.spec.ts:4`). The score API anchor keeps its established position in the v2 copy. The style migration removes the old aliases and utility overrides. The disabled button style takes precedence without `!important` (`src/app/globals.css:1699`, `tests/site/design-tokens.test.ts:114`).
+
+The new badge and migration tests failed on the base and passed after the change. Review and the first integrated browser run caught an extra dollar sign in the plan labels. The corrected labels, viewport matrix and disabled button checks passed on the next build. The release-required test definitions and vendored files have the same content as the base.
+
+The exact gate and its analyzer result are in `.local/runs/2026-11-29-field-inspection-p3-p4/`. The final screenshot set uses 1440 px and 390 px fixture captures in `.local/design/field-inspection/app-shots/final/`. Juan authorized implementation of both phases in sequence. The owner visual comparison and the phone walkthroughs remain open in `.rpi/release-profile.json`.

@@ -48,7 +48,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
               const offer = isPaidPlan(plan.id) ? planOffer({ started: !free, priced: prices[plan.id] !== undefined, amount: amounts[plan.id] }) : null;
               return (
                 <li key={plan.id} className={plan.id === "pro" ? "fi-rate-plan fi-on-ink" : "fi-rate-plan"}>
-                  <MonoLabel>Plan ${String(index + 1).padStart(2, "0")}</MonoLabel>
+                  <MonoLabel>Plan {String(index + 1).padStart(2, "0")}</MonoLabel>
                   <h2 className="fi-display">{plan.name}</h2>
                   <p className="fi-rate-summary">{plan.summary}</p>
                   {offer?.amount ? (

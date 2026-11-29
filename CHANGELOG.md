@@ -4,6 +4,11 @@ All notable changes to Retrofit are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Changed
+
+- Applied the Field Inspection design across Retrofit, including analysis, reports, account and publishing, pricing, judges, and reference pages.
+- Published-site badges use the Field Inspection colors and a 44 px design. The badge URL, accessible label, and stored score stay the same.
+
 ## [0.4.0] - 2026-11-28
 
 ### Changed
