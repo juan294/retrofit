@@ -1,6 +1,6 @@
 import { CONTACT_URL, SOURCE_URL } from "@/lib/site/own-site";
 
-/** The footer of every page in the shell: the plans, the two legal pages, the source code and the contact address. */
+/** The shared footer with site links and the copyright notice. */
 export function SiteFooter() {
   return (
     <footer className="fi-footer">
@@ -11,9 +11,7 @@ export function SiteFooter() {
         <a href={SOURCE_URL}>Source code</a>
         <a href={CONTACT_URL}>Contact</a>
       </nav>
-      <span aria-hidden="true" className="fi-display fi-footer-mark">
-        Retrofit
-      </span>
+      <small className="fi-footer-copyright">© 2026. All rights reserved.</small>
     </footer>
   );
 }

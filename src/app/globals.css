@@ -327,7 +327,6 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: 8px 24px;
     border-top: var(--fi-line) solid var(--fi-ink);
     padding: 16px var(--fi-page-pad);
@@ -342,8 +341,10 @@
     padding: 12px 0;
     text-decoration: underline;
   }
-  .fi-footer-mark {
-    font-size: 30px;
+  .fi-footer-copyright {
+    margin-inline-start: auto;
+    font-size: 14px;
+    text-align: end;
   }
 
   @media (max-width: 760px) {
@@ -610,21 +611,6 @@
     font-weight: 800;
     text-decoration: underline;
   }
-  .fi-home + .fi-footer {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
-    overflow: hidden;
-    padding-top: clamp(24px, 3vw, 40px);
-    padding-bottom: 0;
-  }
-  .fi-home + .fi-footer > .fi-footer-mark {
-    margin-bottom: -0.08em;
-    font-size: calc((100vw - 2 * var(--fi-page-pad)) / 3.62);
-    line-height: 0.72;
-    white-space: nowrap;
-    pointer-events: none;
-  }
   @media (max-width: 760px) {
     .fi-home-split,
     .fi-home-work-order {
@@ -659,7 +645,7 @@
 }
 
 @layer components {
-  /* The scan uses its own scoped waveform styles and keeps navigation inside its viewport. */
+  /* The scan uses its own scoped graph styles and keeps navigation inside its viewport. */
   .fi-inspection-page {
     flex: 1 0 auto;
   }
@@ -785,11 +771,13 @@
   .fi-report-stamp {
     grid-column: 2;
     grid-row: 1;
-    width: clamp(80px, 9.2vw, 132px);
+    width: clamp(104px, 10vw, 132px);
     background: var(--fi-paper);
   }
   .fi-report-stamp .fi-display {
-    font-size: clamp(18px, 2.15vw, 31px);
+    font-size: clamp(13px, 1.3vw, 19px);
+    scale: 0.8 1;
+    white-space: nowrap;
   }
   .fi-report-stamp .fi-mono {
     font-size: clamp(9px, 0.8vw, 11px);

@@ -1,29 +1,37 @@
+import { useEffect, useRef } from "react";
+import type { ScanMap, ScanTarget } from "./scan-map";
+import { animateScanGraph } from "./scan-graph";
 import styles from "./Scan.module.css";
 
-// Parallel sections of one twisted ribbon. Cubic curves keep the drawing small at any resolution.
-function contour(depth: number) {
-  const bow = Math.sin(Math.PI * depth);
-  return [
-    `M -240 ${226 - 76 * depth}`,
-    `C 5 ${230 - 38 * depth} 112 ${10 + 18 * depth} 310 ${88 + 172 * depth}`,
-    `S 550 ${324 - 215 * depth} 735 ${Math.round(178 - 82 * depth - 38 * bow)}`,
-    `S 1000 ${-90 + 332 * depth} 1240 ${128 + 84 * depth}`,
-    `S 1410 ${213 - 58 * depth} 1520 138`,
-  ].join(" ");
-}
+const labelHubs = { files: [2, 1, 5, 7, 9], pages: [3, 4, 6, 10] } as const;
 
-const mesh = Array.from({ length: 41 }, (_, index) => contour(index / 40)).join(" ");
-const signals = [0, 0.3, 0.7, 1].map(contour);
+export function ScanField({ map, target }: { map: ScanMap; target: ScanTarget | null }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const labels = useRef<HTMLDivElement>(null);
+  const started = useRef<number | null>(null);
+  const active = target?.label ?? (target?.branch === "files" ? "Site files" : "Submitted site");
 
-export function ScanField() {
+  useEffect(() => {
+    if (!canvas.current || !labels.current) return;
+    started.current ??= performance.now();
+    return animateScanGraph(canvas.current, labels.current, started.current);
+  }, [map, active]);
+
   return (
-    <div className={styles.field}>
-      <svg aria-hidden="true" viewBox="0 0 1280 320" preserveAspectRatio="none" fill="none">
-        <g className={styles.ribbon}>
-          <path d={mesh} className={styles.mesh} />
-          {signals.map((d) => <path key={d} d={d} pathLength="100" className={styles.signal} />)}
-        </g>
-      </svg>
+    <div className={styles.field} aria-hidden="true">
+      <canvas ref={canvas} aria-hidden="true" />
+      <div ref={labels} className={styles.annotations}>
+        <span data-hub="0" data-active={active === "Submitted site"}>Submitted site</span>
+        {map.files && <span data-hub="8" data-active={active === "Site files"}>Site files</span>}
+        <ul>
+          {map.files?.map((label, i) => (
+            <li key={label} data-hub={labelHubs.files[i]} data-active={label === active}>{label}</li>
+          ))}
+          {map.pages?.map((label, i) => (
+            <li key={label} data-hub={labelHubs.pages[((map.pageOffset ?? 0) + i) % labelHubs.pages.length]} data-active={label === active}>{label}</li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }

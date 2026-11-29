@@ -34,12 +34,49 @@ test("the scan fills a phone screen, respects reduced motion and gives way to th
   await page.evaluate(() => document.fonts.ready);
   expect(await page.locator("main").boundingBox()).toEqual({ x: 0, y: 0, width: 320, height: 568 });
   const motionCount = () => scan.evaluate((el) => el.getAnimations({ subtree: true }).length);
+  const graphMoves = () => scan.locator("canvas").evaluate(async (canvas) => {
+    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Missing inspection canvas");
+    const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await nextFrame();
+    const first = canvas.toDataURL();
+    await nextFrame();
+    await nextFrame();
+    return first !== canvas.toDataURL();
+  });
   expect(await motionCount()).toBeGreaterThan(0);
+  await expect.poll(graphMoves).toBe(true);
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await motionCount()).toBe(0);
+  expect(await graphMoves()).toBe(false);
   resume.resolve();
   await expect(page.getByTestId("score-total")).toBeVisible({ timeout: 30_000 });
   await expect(scan).toHaveCount(0);
+});
+
+test("the knowledge graph labels observed crawler steps and keeps the active node when motion is reduced", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByLabel("Your website address").fill(fixtureOrigin("bakery.fixture.test"));
+  let step = "queued";
+  await page.route(/\/api\/analyze\/[0-9a-f]{32}$/, (route) =>
+    route.fulfill({ json: { status: step === "queued" ? "queued" : "crawling", step, scoreReady: false } }),
+  );
+  await page.getByRole("button", { name: "Score my site" }).click();
+  const status = page.getByRole("status").filter({ has: page.getByTestId("analysis-progress") });
+  const map = status.locator('[aria-hidden="true"]').first();
+  await expect(status).toContainText("Waiting for a free crawler");
+  await expect(map.locator("li")).toHaveCount(0);
+  step = "probes";
+  await expect(map.locator('[data-active="true"]')).toHaveText("Site files");
+  step = "probe /agent-manifest.json";
+  await expect(status.getByText("Checking agent-manifest.json", { exact: true })).toBeVisible();
+  await expect(map.locator('li[data-active="true"]')).toHaveText("agent-manifest.json");
+  step = "page 8";
+  await expect(map.locator('li[data-active="true"]')).toHaveText("Page 8");
+  await expect(map.locator("li")).toHaveText(["agent-manifest.json", "Page 8"]);
+  expect(await map.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
 // Fails if the result page stops leading with what to fix, or orders it by anything but points lost.
