@@ -31,14 +31,19 @@ export function AgentPanel({ basePath, label, title, network }: AgentPanelProps)
   // A free-path refusal seen in chat (cap, hold, provider error) also shows as a banner with the key offer.
   const [freeNotice, setFreeNotice] = useState<string | null>(null);
   const onNotice = useCallback((n: RuntimeNotice) => n.kind === "free" && setFreeNotice(n.text), []);
-  const banner = ownKey ? null : free.status === "unavailable" ? free.message : freeNotice;
+  const chatStartUnavailable = ownKey === null && free.status === "unavailable";
+  const banner = ownKey ? null : chatStartUnavailable ? free.message : freeNotice;
   // The key panel renders only after mount (originUrl is set by the mount effect): the server and
   // the first client render match, and no key form exists before the page's scripts run.
   const guard = originUrl ? pageGuard() : null;
   const headingId = useId();
 
   return (
-    <section className="fi-agent-panel" aria-labelledby={headingId}>
+    <section
+      className="fi-agent-panel"
+      aria-labelledby={headingId}
+      data-chat-start-unavailable={chatStartUnavailable ? "" : undefined}
+    >
       <h2 id={headingId} className="fi-display fi-agent-heading">
         {title}
       </h2>

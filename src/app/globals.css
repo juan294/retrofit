@@ -580,6 +580,9 @@
       }
     }
   }
+  .fi-home-agent:has(> [data-chat-start-unavailable]) {
+    min-block-size: 0;
+  }
   .fi-home-agent .fi-agent-frame {
     outline: var(--fi-line) solid var(--fi-accent);
     outline-offset: 4px;

@@ -119,6 +119,12 @@ test("renewal keeps the session and its count; two tabs share it; UTC midnight r
 
 test("at the session cap the chat shows the cap text and the banner offers a key", async ({ page }) => {
   await openFree(page);
+  const chat = page.getByTestId("preview-mount");
+  await expect(chat.getByRole("button", { name: "Send", exact: true })).toBeVisible();
+  const agent = page.locator(".fi-home-agent");
+  const reservedHeight = () => agent.evaluate((element) => parseFloat(getComputedStyle(element).minBlockSize));
+  const initialHeight = await reservedHeight();
+  expect(initialHeight).toBeGreaterThan(0);
   // FREE_CALLS_PER_SESSION is 12 for the e2e server.
   for (let i = 0; i < 13; i++) {
     await ask(page, "hello");
@@ -127,6 +133,7 @@ test("at the session cap the chat shows the cap text and the banner offers a key
   await expect(page.getByTestId("free-banner")).toContainText("Retrofit's free AI is used up for", { timeout: 20_000 });
   // The chat shows the cap text too (the runtime's error bubble carries the proxy's message).
   await expect(chatText(page, /Retrofit's free AI is used up for/)).toBeVisible();
+  expect(await reservedHeight()).toBe(initialHeight);
   // The bubble shows the message, not the runtime's "LLM HTTP 429: {json}".
   await expect(page.getByTestId("preview-mount").locator(".ns-msg.bot").filter({ hasText: /LLM HTTP|"error"/ })).toHaveCount(0);
   await expect(page.getByTestId("free-banner").getByRole("link", { name: "Go to Advanced" })).toHaveAttribute("href", "#key-panel");
@@ -136,6 +143,15 @@ test("the key field stays under Advanced when the free session is unavailable", 
   await page.route("**/api/inference/session", (route) => route.abort());
   await page.goto("/");
   await expect(page.getByTestId("free-banner")).toContainText("Retrofit's free AI is not available right now");
+  await expect(page.getByTestId("preview-mount")).toHaveCount(0);
+  const agent = page.getByRole("region", { name: "Retrofit agent", exact: true });
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 840 });
+    const blankSpace = await agent.evaluate((panel) =>
+      panel.parentElement!.getBoundingClientRect().height - panel.getBoundingClientRect().height,
+    );
+    expect.soft(blankSpace, `Extra space after failed startup at ${width}px`).toBeLessThanOrEqual(1);
+  }
   const advanced = page.getByTestId("own-key");
   await expect(advanced).not.toHaveAttribute("open");
   await expect(page.getByLabel("Paste your key")).toBeHidden();
