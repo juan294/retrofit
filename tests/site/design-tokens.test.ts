@@ -111,6 +111,20 @@ describe("the Field Inspection tokens", () => {
   });
 });
 
+describe("the completed style migration", () => {
+  it("keeps the retired color and radius aliases out of source files", () => {
+    const aliases = /--(?:color-[a-z-]+|radius)\b/;
+    expect(sourceFiles("src").filter((file) => aliases.test(readFileSync(file, "utf8")))).toEqual([]);
+  });
+
+  it("removes the temporary utilities and leaves only the desktop visibility override", () => {
+    expect(rules).not.toMatch(/(?:^|\n)\s*\.(?:rounded|border)\s*\{/);
+    const visibility = /\.fi-desk\s*\{\s*display:\s*none\s*!important;\s*\}/;
+    expect(rules).toMatch(visibility);
+    expect(rules.replace(visibility, "")).not.toMatch(/!important\b/);
+  });
+});
+
 describe("the fixed light theme", () => {
   // Fails if the page gets a second set of colours for a dark system again (decision D2).
   it("has no dark colour set and declares a light-only scheme", () => {

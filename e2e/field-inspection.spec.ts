@@ -382,3 +382,38 @@ test("the published report and connect controls fit phone, tablet and desktop wi
     }
   }
 });
+
+test("pricing presents three numbered plan sheets and the judges page names the challenge", async ({ page }) => {
+  await page.goto("/pricing");
+  for (const number of ["01", "02", "03"]) {
+    await expect(page.getByText(`Plan ${number}`, { exact: true })).toBeVisible();
+  }
+  await page.goto("/judges");
+  await expect(page.getByText("Open Agentic Web Challenge", { exact: true })).toBeVisible();
+});
+
+test("the remaining Field Inspection pages fit phone, tablet and desktop widths", async ({ page }) => {
+  for (const path of [
+    "/pricing",
+    "/judges",
+    "/bot",
+    "/privacy",
+    "/terms",
+    `/unsubscribe?t=${"a".repeat(32)}`,
+    "/unsubscribe?result=done",
+    "/conformance",
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 840 });
+      await fits(page);
+    }
+    await page.setViewportSize({ width: 390, height: 840 });
+    const controls = page.locator("main :is(button, select, summary, input:not([type='checkbox'], [type='radio'])):visible");
+    for (const control of await controls.all()) {
+      expect((await control.boundingBox())!.height, path).toBeGreaterThanOrEqual(44);
+    }
+  }
+});

@@ -30,7 +30,11 @@ describe("badge SVG", () => {
     expect(svg).toBe(badgeSvg(score));
     expect(svg.startsWith("<svg ")).toBe(true);
     const line = `Agent-ready ${score}/100 · verified by Retrofit`;
-    expect(visibleText(svg)).toBe(`${line} ${line}`);
+    expect(visibleText(svg)).toBe(`${line} ${score} AGENT-READY VERIFIED BY RETROFIT`);
+    expect(svg).toMatch(/width="\d+" height="44" viewBox="0 0 \d+ 44"/);
+    expect(svg).toContain('fill="#26efe9"');
+    expect(svg).toContain('fill="#0e0e0e"');
+    expect(svg).toContain('fill="#f0f1f0"');
     expect(svg).toContain(`aria-label="${line}"`);
     expect(svg).not.toMatch(/<script|<style|<image|<a[ >]|<foreignObject|href|url\(|on[a-z]+=|&/i);
   });
@@ -39,7 +43,8 @@ describe("badge SVG", () => {
   it.each([null, -1, 101, 7.5, NaN, Infinity, "7" as unknown as number, "<b>" as unknown as number])("a score of %s shows no number", (score) => {
     expect(badgeSvg(score)).not.toMatch(/\/100/);
     expect(badgeSvg(score)).toBe(badgeSvg(null));
-    expect(visibleText(badgeSvg(null))).toBe("Agent-ready check · verified by Retrofit Agent-ready check · verified by Retrofit");
+    expect(visibleText(badgeSvg(null))).toBe("Agent-ready check · verified by Retrofit AGENT-READY CHECK VERIFIED BY RETROFIT");
+    expect(badgeSvg(null)).toMatch(/<path[^>]+stroke="#0e0e0e"/);
   });
 
   // Fails if a site's text or host reaches the badge.
