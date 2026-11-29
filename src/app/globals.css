@@ -597,6 +597,24 @@
   }
   .fi-home-agent {
     min-width: 0;
+  }
+  /* Reserve the chat and its agent list before client startup can move the footer. */
+  @media (scripting: enabled) {
+    .fi-home-agent {
+      min-block-size: 57rem;
+    }
+    @media (max-width: 1100px) {
+      .fi-home-agent {
+        min-block-size: 60rem;
+      }
+    }
+    @media (max-width: 760px) {
+      .fi-home-agent {
+        min-block-size: 63rem;
+      }
+    }
+  }
+  .fi-home-agent .fi-agent-frame {
     outline: var(--fi-line) solid var(--fi-accent);
     outline-offset: 4px;
   }
@@ -636,6 +654,7 @@
     font-size: calc((100vw - 2 * var(--fi-page-pad)) / 3.62);
     line-height: 0.72;
     white-space: nowrap;
+    pointer-events: none;
   }
   @media (max-width: 760px) {
     .fi-home-split,

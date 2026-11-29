@@ -252,3 +252,29 @@ test("chat and consent controls stay readable and reachable at phone width", asy
   }
   await consent.getByRole("button", { name: "Decline", exact: true }).click();
 });
+
+test("the homepage footer stays in place while the agent starts", async ({ page }) => {
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 840 });
+    const resume = Promise.withResolvers<void>();
+    await page.route("**/api/inference/session", async (route) => {
+      await resume.promise;
+      await route.continue();
+    }, { times: 1 });
+    await page.goto("/");
+    const pricing = page.getByRole("navigation", { name: "Footer" }).getByRole("link", { name: "Pricing" });
+    const pageTop = () => pricing.evaluate((link) => link.getBoundingClientRect().top + window.scrollY);
+    let before = 0;
+    try {
+      await expect(page.getByText("Starting Retrofit's free AI")).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      before = await pageTop();
+    } finally {
+      resume.resolve();
+    }
+    await expect(page.getByTestId("preview-mount").getByRole("button", { name: "Send", exact: true })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const after = await pageTop();
+    expect.soft(Math.abs(after - before), `Shift at ${width}px`).toBeLessThan(1);
+  }
+});
