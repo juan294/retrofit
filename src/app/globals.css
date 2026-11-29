@@ -2052,3 +2052,8 @@
     }
   }
 }
+
+/* The conformance sheet exposes the runtime trace control on touch screens. */
+.fi-reference .runtime-surface .ns-devtoggle {
+  min-height: 44px;
+}

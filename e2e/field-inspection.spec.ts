@@ -405,6 +405,9 @@ test("the remaining Field Inspection pages fit phone, tablet and desktop widths"
   ]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    if (path === "/conformance") {
+      await expect(page.getByTestId("preview-mount").getByRole("button", { name: "Developer", exact: true })).toBeVisible();
+    }
     await page.evaluate(() => document.fonts.ready);
     for (const width of [390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 840 });
