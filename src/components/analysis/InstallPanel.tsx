@@ -1,3 +1,5 @@
+import { ButtonLink } from "@/components/ui/Button";
+import { MonoLabel, Panel } from "@/components/ui/Surface";
 import { LEAD_EMAIL, leadMailto } from "@/lib/site/own-site";
 
 interface InstallProps {
@@ -9,20 +11,25 @@ interface InstallProps {
 
 export function InstallPanel({ id, host, score, available }: InstallProps) {
   const contact = (
-    <p className="mt-3">
-      Rather have us do it? <a className="underline [overflow-wrap:anywhere]" href={leadMailto(host, score)}>Email {LEAD_EMAIL}</a>
-    </p>
+    <div className="fi-report-work-order">
+      <MonoLabel>Work order</MonoLabel>
+      <strong>Rather have us do it?</strong>
+      <a className="underline" href={leadMailto(host, score)}>Email {LEAD_EMAIL}</a>
+    </div>
   );
-  if (!available) return contact;
   return (
-    <section className="mt-10" aria-labelledby="install-heading">
-      <h2 id="install-heading" className="text-xl font-semibold">Put this agent on your site</h2>
-      <p className="mt-2">Download a copy that runs on your own website.</p>
-      <a className="mt-3 inline-block font-medium underline" href={`/p/${id}/bundle.zip`} download>Download the files</a>
-      <p className="mt-2 text-sm" style={{ color: "var(--color-muted)" }}>
-        For a site you own. Unzip, copy the contents of the <code>site</code> folder to your web root, then open <code>/assistant/</code>. The README has the details.
-      </p>
-      {contact}
+    <section id="report-install" tabIndex={-1} aria-labelledby={available ? "install-heading" : undefined} className="fi-report-section">
+      {available ? <h2 id="install-heading" className="fi-display fi-report-heading">Put this agent on your site</h2> : null}
+      <Panel raised className="fi-report-install-card">
+        {available ? (
+          <div className="fi-report-download">
+            <strong>Download a copy that runs on your own website.</strong>
+            <ButtonLink href={`/p/${id}/bundle.zip`} download display lift>Download the files</ButtonLink>
+            <p>For a site you own. Unzip, copy the contents of the <code>site</code> folder to your web root, then open <code>/assistant/</code>. The README has the details.</p>
+          </div>
+        ) : null}
+        {contact}
+      </Panel>
     </section>
   );
 }
