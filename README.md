@@ -4,6 +4,7 @@ Add an AI assistant to an existing website without rebuilding it.
 
 [![CI](https://github.com/juan294/retrofit/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/juan294/retrofit/actions/workflows/ci.yml)
 [![Apache 2.0 license](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![GitHub release](https://img.shields.io/github/v/release/juan294/retrofit)](https://github.com/juan294/retrofit/releases/latest)
 
 Give Retrofit a public URL. It shows how well AI agents can read the site, previews a browser-based assistant that answers from its pages, and produces files you can install on a site you own.
 
