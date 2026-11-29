@@ -25,6 +25,8 @@ export const HOME_TEXT = {
   installLabel: "Work order",
   installTitle: "We can also set it up for you.",
   installIntro: "Send us your address. We install the agent on your site and hand it over.",
+  publicReportTitle: "Is your site ready for agents?",
+  publicReportAction: "Score my site",
 } as const;
 
 export const HOME_EXAMPLE_CHECKS = [
