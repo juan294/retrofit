@@ -138,8 +138,11 @@ export function Preview({ originUrl, inference, onNotice, network }: PreviewProp
         mount.replaceChildren(root);
 
         const runtime = (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ RUNTIME_URL)) as RuntimeModule;
+        // The root manifest already uses a different module with the same filename.
+        const artifactPath = new URL(originUrl).pathname;
+        const hasFormArtifacts = /^\/[ps]\//.test(artifactPath) && manifest.actions?.module === "./site-actions.js";
         const formDialogUrl = `${originUrl}/form-dialog.js`;
-        const formDialog = manifest.actions?.module === "./site-actions.js"
+        const formDialog = hasFormArtifacts
           ? (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ formDialogUrl)) as FormDialogModule
           : null;
         const inventory = formDialog ? await formDialog.loadFormInventory() : null;
@@ -186,7 +189,7 @@ export function Preview({ originUrl, inference, onNotice, network }: PreviewProp
             return;
           }
           detachFormReview = detach;
-          if (new URL(originUrl).pathname.startsWith("/p/")) setSkippedForms(inventory.skipped);
+          if (artifactPath.startsWith("/p/")) setSkippedForms(inventory.skipped);
         }
       } catch (e) {
         if (!cancelled) setBootError(e instanceof VisitorError ? e.message : `Retrofit could not start this agent: ${e instanceof Error ? e.message : String(e)}`);
