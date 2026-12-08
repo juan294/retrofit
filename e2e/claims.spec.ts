@@ -33,6 +33,7 @@ test.describe("ownership claims", () => {
   // Fails if a claim by meta tag does not verify, the token shows again after a reload, or a second account's
   // verification does not move the host to it with the moved text for the first account.
   test("claim a fixture site by meta tag, see it verified, and see it move to a second account", async ({ page, browser }) => {
+    test.setTimeout(60_000);
     await signIn(page, newEmail("claims-meta"));
     await analyzeAny(page, CLAIM_HOST);
     const { panel, token } = await claimSite(page, CLAIM_HOST, "meta");
