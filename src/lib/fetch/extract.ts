@@ -239,11 +239,12 @@ function extractForms($: CheerioAPI, pageUrl: string, base: string): FormExtract
     const action = scrubUrlOrNull(resolved);
     const enctype = clip(($form.attr("enctype") ?? "application/x-www-form-urlencoded").toLowerCase(), 64);
     const controls = $form.find("input, select, textarea").toArray();
-    const submit = $form.find('button:not([type]),button[type="submit" i],input[type="submit" i]').first();
+    const submitters = $form.find('button:not([type="button" i],[type="reset" i]),input[type="submit" i]');
+    const submit = submitters.first();
     let unsupportedControls = controls.length > MAX_FORM_INPUTS ||
       externallyAssociated.has($form.attr("id") ?? "") ||
       $form.find("[form],[formaction],[formmethod],[formenctype],select[multiple],input[type=image i]").length > 0 ||
-      !!submit.attr("name");
+      submitters.filter("[name]").length > 0;
     const radios = new Map<string, FormInput>();
     const inputs: FormInput[] = controls.slice(0, MAX_FORM_INPUTS).map((field) => {
       const $field = $(field);
@@ -263,7 +264,9 @@ function extractForms($: CheerioAPI, pageUrl: string, base: string): FormExtract
       const input: FormInput = { name, type, label, hidden };
       if ($field.is("[disabled]") || $field.closest("fieldset[disabled]").length) input.disabled = true;
       if (hidden) return input;
-      if (name && !input.disabled && $field.closest('[hidden],[aria-hidden="true"],[inert]').length) unsupportedControls = true;
+      if (name && !input.disabled && ($field.is("[readonly]") || $field.closest('[hidden],[aria-hidden="true"],[inert]').length)) {
+        unsupportedControls = true;
+      }
       const ariaLabelledBy = ($field.attr("aria-labelledby") ?? "").trim().split(/\s+/).slice(0, 10)
         .map((id) => labelText(byId.get(id))).filter(Boolean).join(" ");
       const accessibleLabel = cleanText(`${$field.attr("aria-label") ?? ""} ${ariaLabelledBy}`, 2048);

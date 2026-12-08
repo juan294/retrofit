@@ -1,5 +1,7 @@
+import type { FormKind } from "@/lib/forms/classify";
+
 /** The caller supplies the generator's validated host and ISO date. */
-export function assistantHtml(host: string, date: string): string {
+export function assistantHtml(host: string, date: string, hasActions: boolean): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -16,7 +18,7 @@ export function assistantHtml(host: string, date: string): string {
 <body>
   <main id="assistant" class="assistant">
     <h1>Ask ${host}</h1>
-    <p>Answers come from the public pages of <a href="/">${host}</a>, saved on ${date}. Follow the source links to order, book or pay.</p>
+    <p>Answers come from the public pages of <a href="/">${host}</a>, saved on ${date}. ${hasActions ? "You review each form request and enter your personal details before your browser sends it." : "Follow the source links to order, book or pay."}</p>
     <p class="assistant-note">Your messages and the page data the assistant reads go to the AI provider you choose.</p>
     <p id="assistant-status" role="status">Connecting the assistant…</p>
     <div id="agent-app">
@@ -33,8 +35,19 @@ export function assistantHtml(host: string, date: string): string {
 `;
 }
 
-export function assistantScript(host: string, date: string): string {
+const formEffects: Record<FormKind, string> = {
+  booking: "request a booking",
+  order: "place an order",
+  contact: "send a message",
+  signup: "sign up",
+  other: "submit a form",
+};
+
+export function assistantScript(host: string, date: string, kinds: FormKind[]): string {
+  const opening = `I answer questions about ${host} from its public pages, saved on ${date}.`;
+  const actions = kinds.length ? ` I can also ${new Intl.ListFormat("en", { type: "disjunction" }).format(kinds.map(kind => formEffects[kind]))} after you confirm.` : "";
   return `import { watchEmoji } from "./runtime-icons.js";
+import { installFormReview } from "../form-dialog.js";
 
 const root = new URL("../", import.meta.url);
 const status = document.querySelector("#assistant-status");
@@ -46,12 +59,13 @@ try {
     originUrl: root.href,
     sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", root).href,
   });
+  await installFormReview(engine);
   if (!engine.byokKey || engine.byokKey === "demo") {
     status.textContent = "Assistant needs your AI provider key. Add it in AI model settings below.";
   } else {
     status.textContent = "Assistant connected to this page.";
     const greeting = document.querySelector("#ns-msgs .ns-msg.bot");
-    if (greeting) greeting.textContent = "I answer questions about ${host} from its public pages, saved on ${date}.";
+    if (greeting) greeting.textContent = ${JSON.stringify(opening + actions)};
   }
 } catch (error) {
   status.textContent = "The assistant could not load. You can still use the site directly.";

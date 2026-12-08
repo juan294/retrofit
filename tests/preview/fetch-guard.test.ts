@@ -140,6 +140,7 @@ describe("rule 2: same-origin agent artifacts", () => {
     "/p/abc123/agent-manifest.json",
     "/p/abc123/site_bakery_example.network.json",
     "/p/abc123/site-content.json",
+    "/p/abc123/site-forms.json",
     "/p/abc123/content-actions.js",
     "/p/abc123/links.json",
     "/agent-manifest.json",

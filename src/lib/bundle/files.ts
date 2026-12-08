@@ -16,10 +16,11 @@ function textEntries(files: Record<string, string>): BundleEntry[] {
   return Object.entries(files).map(([path, text]) => ({ path, bytes: Buffer.from(text) }));
 }
 
-/** Files for an owner's static installation. Only site-content.json carries fetched page data. */
+/** Static assistant, public page snapshots and form structure for the site owner. */
 export async function bundleFiles(snapshot: Snapshot, validate?: NetworkValidator) {
   const generated = generateNetwork({ snapshot, target: "bundle" }, { validate });
-  const { manifest, networkName } = generated;
+  const { manifest, networkName, siteForms } = generated;
+  const formKinds = [...new Set(siteForms.actions.map(({ kind }) => kind))];
   const host = validatedHost(snapshot.host);
   const date = snapshot.fetchedAt.slice(0, 10);
   // A colon cannot appear in a Windows filename. Leave room for "retrofit-", the date and ".zip" within 255 bytes.
@@ -33,8 +34,8 @@ export async function bundleFiles(snapshot: Snapshot, validate?: NetworkValidato
       "agent-mcp.json": agentMcp,
       ".well-known/nsdeploy.json": asJson(manifest.linking),
       ".well-known/nsdeploy-agent.json": agentMcp,
-      "assistant/index.html": assistantHtml(host, date),
-      "assistant/site.js": assistantScript(host, date),
+      "assistant/index.html": assistantHtml(host, date, formKinds.length > 0),
+      "assistant/site.js": assistantScript(host, date, formKinds),
     }),
   ];
   const entries = [

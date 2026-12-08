@@ -16,9 +16,17 @@ export interface Inference {
   readonly model: string;
 }
 
+interface RuntimeEngine {
+  requestConsent: (this: unknown, info: ConsentInfo) => unknown;
+}
 interface RuntimeHandle {
-  engine: { requestConsent: (this: unknown, info: ConsentInfo) => unknown };
+  engine: RuntimeEngine;
   trace: EventTarget;
+}
+type SkippedForm = { pageUrl: string; reason: string };
+interface FormDialogModule {
+  installFormReview(engine: RuntimeEngine, options: { signal: AbortSignal }): Promise<() => void>;
+  loadFormInventory(): Promise<{ skipped: SkippedForm[] }>;
 }
 interface RuntimeModule {
   boot(root: HTMLElement, opts: Record<string, unknown>): Promise<RuntimeHandle>;
@@ -59,6 +67,7 @@ export function Preview({ originUrl, inference, onNotice, network }: PreviewProp
   const mountRef = useRef<HTMLDivElement>(null);
   const [notices, setNotices] = useState<RuntimeNotice[]>([]);
   const [bootError, setBootError] = useState<string | null>(null);
+  const [skippedForms, setSkippedForms] = useState<SkippedForm[]>([]);
 
   // The runtime prints a router error as "<warning emoji> LLM HTTP 429: {json}". Show the JSON error's message
   // instead, after Retrofit's warning icon. Only that bubble changes; a non-JSON body (for example HTML) stays as
@@ -87,9 +96,12 @@ export function Preview({ originUrl, inference, onNotice, network }: PreviewProp
     if (!mount) return;
     let cancelled = false;
     let detachTrace = () => {};
+    let detachFormReview = () => {};
+    const formReview = new AbortController();
     const guard = installPageGuard();
     setNotices([]);
     setBootError(null);
+    setSkippedForms([]);
 
     (async () => {
       try {
@@ -104,7 +116,7 @@ export function Preview({ originUrl, inference, onNotice, network }: PreviewProp
           const body = (await res.json().catch(() => null)) as { message?: string } | null;
           throw new VisitorError(body?.message ?? `The agent manifest answered HTTP ${res.status}.`);
         }
-        const manifest = (await res.json()) as { allowed_peers?: unknown; networks: { name?: unknown }[] };
+        const manifest = (await res.json()) as { allowed_peers?: unknown; networks: { name?: unknown }[]; actions?: { module?: unknown } };
         const top = network ? withTopNetwork(manifest, network) : manifest;
         if (!top) throw new VisitorError(`This site's agent manifest does not list the network ${network}.`);
         // A cancelled boot must not write its peers into the guard the next preview uses.
@@ -126,6 +138,11 @@ export function Preview({ originUrl, inference, onNotice, network }: PreviewProp
         mount.replaceChildren(root);
 
         const runtime = (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ RUNTIME_URL)) as RuntimeModule;
+        const formDialogUrl = `${originUrl}/form-dialog.js`;
+        const formDialog = manifest.actions?.module === "./site-actions.js"
+          ? (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ formDialogUrl)) as FormDialogModule
+          : null;
+        const inventory = formDialog ? await formDialog.loadFormInventory() : null;
         if (cancelled) return;
         // boot fetches the manifest once (runtime/engine.js loadTop); the reordered copy answers only that fetch.
         const release = network ? serveTopManifest(window, `${originUrl}/agent-manifest.json`, top) : () => {};
@@ -162,6 +179,15 @@ export function Preview({ originUrl, inference, onNotice, network }: PreviewProp
         handle.trace.addEventListener("event", onTrace);
         // A retired runtime's trace (its refused calls) must not reach the next preview's notices.
         detachTrace = () => handle.trace.removeEventListener("event", onTrace);
+        if (formDialog && inventory) {
+          const detach = await formDialog.installFormReview(handle.engine, { signal: formReview.signal });
+          if (cancelled) {
+            detach();
+            return;
+          }
+          detachFormReview = detach;
+          if (new URL(originUrl).pathname.startsWith("/p/")) setSkippedForms(inventory.skipped);
+        }
       } catch (e) {
         if (!cancelled) setBootError(e instanceof VisitorError ? e.message : `Retrofit could not start this agent: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -170,6 +196,8 @@ export function Preview({ originUrl, inference, onNotice, network }: PreviewProp
     return () => {
       cancelled = true;
       detachTrace();
+      formReview.abort();
+      detachFormReview();
       mount.replaceChildren();
       liveHandle = undefined;
       closePreviewAccess(guard);
@@ -180,6 +208,16 @@ export function Preview({ originUrl, inference, onNotice, network }: PreviewProp
     <section className="fi-agent-runtime" aria-label="Agent">
       {bootError ? <Notice tone="action" role="alert">{bootError}</Notice> : null}
       <div ref={mountRef} className="runtime-surface" data-testid="preview-mount" hidden={bootError !== null} />
+      {skippedForms.length > 0 ? (
+        <details className="fi-runtime-notices">
+          <summary>Forms the preview could not use</summary>
+          <ul>
+            {skippedForms.map(({ pageUrl, reason }, index) => (
+              <li key={`${pageUrl}-${index}`}>{reason} <a href={pageUrl}>Open the source page</a></li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
       {notices.length ? (
         <ul data-testid="preview-notices" aria-live="polite" className="fi-runtime-notices">
           {notices.map((n) => <li key={n.text} data-kind={n.kind}>{n.text}</li>)}

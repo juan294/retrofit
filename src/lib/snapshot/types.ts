@@ -1,3 +1,4 @@
+import { isPrivatePath } from "@/lib/fetch/private-path";
 import { classifyForm } from "@/lib/forms/classify";
 
 // The Snapshot is Retrofit's saved, public-only copy of a website. It is a superset of the
@@ -66,6 +67,11 @@ export interface FormExtract {
   hasInlineHandler?: boolean;
   invalidAction?: boolean;
   unsupportedControls?: boolean;
+}
+
+export interface FormOmission {
+  pageUrl: string;
+  reason: string;
 }
 
 export interface LinkExtract {
@@ -196,7 +202,7 @@ export function toSiteContent(snapshot: AgentSnapshot): SiteContent {
  * The part of a snapshot that a published site keeps: nothing but what its files are generated from. Keeps eligible form
  * structure on indexable pages, alongside their public text. No raw page code or probe responses.
  */
-export function agentSnapshot(snapshot: AgentSnapshot): AgentSnapshot {
+export function agentSnapshot(snapshot: AgentSnapshot, onFormOmitted?: (omission: FormOmission) => void): AgentSnapshot {
   const origin = new URL(snapshot.source).origin;
   // Bound the publication growth even when a crawl has hundreds of large forms.
   let formBytes = 256 * 1024;
@@ -206,11 +212,19 @@ export function agentSnapshot(snapshot: AgentSnapshot): AgentSnapshot {
     fetchedAt: snapshot.fetchedAt,
     pages: snapshot.pages.filter((page) => !page.noindex).map(({ url, title, text, noindex, forms }) => {
       const kept: FormExtract[] = [];
-      if (new URL(url).origin === origin) {
+      const page = new URL(url);
+      if (page.origin === origin && !page.username && !page.password && !isPrivatePath(page.pathname)) {
         for (const entry of forms ?? []) {
-          if (!classifyForm(entry, origin).eligible) continue;
+          const classified = classifyForm(entry, origin);
+          if (!classified.eligible) {
+            onFormOmitted?.({ pageUrl: url, reason: classified.reason ?? "The assistant does not support this form." });
+            continue;
+          }
           const size = Buffer.byteLength(JSON.stringify(entry)) + 1;
-          if (size > formBytes) continue;
+          if (size > formBytes) {
+            onFormOmitted?.({ pageUrl: url, reason: "The saved form inventory is full." });
+            continue;
+          }
           formBytes -= size;
           kept.push(form(entry, "$.forms"));
         }

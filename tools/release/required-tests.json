@@ -13351,6 +13351,18 @@
       "suite": "db",
       "file": "tests/db/purge.db.test.ts",
       "title": "the adapter purges through the function, and checkReady passes with every migration"
+    },
+    {
+      "rule": "confirmed forms",
+      "suite": "playwright",
+      "file": "form-actions.spec.ts",
+      "title": "the bakery preview reviews the request without contacting the bakery"
+    },
+    {
+      "rule": "confirmed forms",
+      "suite": "playwright",
+      "file": "form-actions.spec.ts",
+      "title": "the installed bakery confirms, declines and recovers without sending personal details to the model"
     }
   ],
   "repairs": {

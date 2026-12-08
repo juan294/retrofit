@@ -168,3 +168,24 @@ describe("preview file allowlist", () => {
     expectPreviewHeaders(res);
   }, 30_000);
 });
+
+it("serves the form inventory and browser assets only to the preview owner", async () => {
+  const { get } = await ready();
+  const inventory = await get(["site-forms.json"]);
+  expect(inventory.status).toBe(200);
+  expectPreviewHeaders(inventory);
+  expect(await inventory.json()).toMatchObject({ mode: "dryRun", actions: expect.any(Array), skipped: expect.any(Array) });
+  for (const [file, type] of [
+    ["site-actions.js", "text/javascript; charset=utf-8"],
+    ["form-dialog.js", "text/javascript; charset=utf-8"],
+    ["form-submit.js", "text/javascript; charset=utf-8"],
+    ["form-dialog.css", "text/css; charset=utf-8"],
+  ] as const) {
+    const response = await get([file]);
+    expect(response.status, file).toBe(200);
+    expect(response.headers.get("content-type")).toBe(type);
+    expectPreviewHeaders(response);
+    expect((await get([file], null)).status).toBe(404);
+  }
+  expect((await get(["site-forms.json"], null)).status).toBe(404);
+});

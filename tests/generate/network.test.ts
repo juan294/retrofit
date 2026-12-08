@@ -68,7 +68,7 @@ describe("generateNetwork on every fixture snapshot", () => {
       return agents(get(name)).map((a) => [a.instructions, a.function.description].map((t) => t.replaceAll(s.host, "HOST").replaceAll(date, "DATE")));
     };
     // bakery and hostile both have records; spaOnly and noindexPage have none.
-    expect(normalize("hostile")).toEqual(normalize("bakery"));
+    expect(normalize("hostile")).not.toEqual(normalize("bakery"));
     expect(normalize("noindexPage")).toEqual(normalize("spaOnly"));
     expect(normalize("spaOnly")).not.toEqual(normalize("bakery"));
   });
@@ -105,10 +105,25 @@ describe("generateNetwork on every fixture snapshot", () => {
     expect(g.manifest.linking.exports).toEqual([{ network: g.networkName, front_man: "site_guide", aliases: [g.networkName], url: g.networkName }]);
     expect(g.manifest.actions).toEqual({
       version: 1,
-      module: "./content-actions.js",
+      module: "./site-actions.js",
       bridge: "./bridge/action-bridge.html",
-      agentTools: ["search_site_content", "get_site_records"],
+      agentTools: ["search_site_content", "get_site_records", "place_order", "send_message"],
     });
+  });
+
+  it("sets receipt grounding and tells action-enabled guides where details are entered", () => {
+    const guide = agents(get("bakery"))[0]!;
+    expect(guide.instructions).toMatch(/website_place_order.*website_send_message/i);
+    expect(guide.instructions).toContain("For factual questions, call website_search_site_content");
+    expect(guide.instructions).toContain("For a clear form request, use the action without searching first");
+    expect(agents(get("spaOnly"))[0]!.instructions).toContain("Call website_search_site_content once");
+    expect(guide.instructions).toMatch(/(never|do not) ask for.*name.*email.*phone.*address.*chat/i);
+    expect(guide.instructions).toMatch(/cancelled.*nothing was sent/i);
+    expect(guide.instructions).toMatch(/unknown.*may have gone through.*never retry/i);
+    expect(guide.instructions).toMatch(/ok: false.*reason.*page link/i);
+    expect(guide.instructions).toMatch(/dryRun.*nothing was sent/i);
+    expect(guide.instructions).not.toContain("I can't do this for you");
+    expect(agents(get("spaOnly"))[0]!.instructions).toContain("I can't do this for you");
   });
 
   // Fails if the network gains sly_data or allow rules, or the step limits change.
@@ -195,6 +210,7 @@ describe("bundle and preview targets", () => {
       expected.manifest.brand = `${snapshot.host} assistant`;
       expected.manifest.networks[0]!.description = `Answers questions about ${snapshot.host} from its public pages, saved on 2026-11-22.`;
       expected.manifest.llm_router.base_url = expected.manifest.llm_router.byok_router;
+      expected.siteForms.mode = "installed";
       const agent = expected.network.tools[0]!;
       agent.instructions = agent.instructions.replace("in this preview.", "here.");
       expect(generateNetwork({ snapshot, target: "bundle" })).toEqual(expected);

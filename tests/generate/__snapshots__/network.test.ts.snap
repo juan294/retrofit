@@ -1,13 +1,13 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`bundle and preview targets > agentified: keeps preview bytes and changes only install-specific fields 1`] = `"38e2e9aa1acb66926b4d6ef5d974d2283c3653e074645bea25f0925d034cefec"`;
+exports[`bundle and preview targets > agentified: keeps preview bytes and changes only install-specific fields 1`] = `"2137a108748562464a60cdd04f204e558498871191e29974db58d254ceae45eb"`;
 
-exports[`bundle and preview targets > bakery: keeps preview bytes and changes only install-specific fields 1`] = `"01e155abca3d6b2352ce6f2fc839041795cfbc142ff978b4338a0d0136df9652"`;
+exports[`bundle and preview targets > bakery: keeps preview bytes and changes only install-specific fields 1`] = `"6d112270ab400664bf0b90d881b41128a01d4adb62c2362389d3cd175304db26"`;
 
-exports[`bundle and preview targets > hostile: keeps preview bytes and changes only install-specific fields 1`] = `"0b468443ecb7fdefe68ad2f04a40077694e62134f275447cf1eb4ca94d2cbbd7"`;
+exports[`bundle and preview targets > hostile: keeps preview bytes and changes only install-specific fields 1`] = `"42af8f6b84e681dd605eedfa0b61516647c01efb8e86cca652391934ee615d58"`;
 
-exports[`bundle and preview targets > noindexPage: keeps preview bytes and changes only install-specific fields 1`] = `"38922ae57e7b0033153b2e6d3c86ffb416a0e0e7620f5f2dd6e2c9a3da4d9172"`;
+exports[`bundle and preview targets > noindexPage: keeps preview bytes and changes only install-specific fields 1`] = `"4f915970aeea1695a4ada04f31e600cf47d5c3744525df64295d6445335a2d6c"`;
 
-exports[`bundle and preview targets > personal: keeps preview bytes and changes only install-specific fields 1`] = `"05df1b31cb1b1e6055c34ac69d704292274a4c947046c3943c522922096d4209"`;
+exports[`bundle and preview targets > personal: keeps preview bytes and changes only install-specific fields 1`] = `"03d2663c009a5548a8cd16775f6aca4b1533753df9fa91c7c7b50553771a1642"`;
 
-exports[`bundle and preview targets > spaOnly: keeps preview bytes and changes only install-specific fields 1`] = `"2b4384623b1ad9d82d3ed67e0b7be7d001077c3c9388681ec627750ba50e57db"`;
+exports[`bundle and preview targets > spaOnly: keeps preview bytes and changes only install-specific fields 1`] = `"e373e8b7cf4152d32fbc0aa5ebeae3fd1e4fc47514a8fcc1ef259e2c4eeb0ebd"`;

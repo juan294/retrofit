@@ -39,8 +39,8 @@ Upstream specification repository: `a631ef9a6cd86f96fba31b368b74d7c0178260b7` re
 
 | Phase | Status | Candidate | Evidence |
 | --- | --- | --- | --- |
-| 1 | Bakery and form capture implemented | `feat(forms): capture eligible demo forms` | `phase-1` in the local agent-acts evidence archive |
-| 2 | Not started | | |
+| 1 | PASS, evidence accepted | `24cc6c773461cc386298e7a64e7bf4904a016f0d` | `.local/runs/2026-12-08-agent-acts/phase-1` |
+| 2 | Confirmed form actions implemented | `feat(forms): confirm site submissions in the browser` | `phase-2` in the local agent-acts evidence archive |
 | 3 | Not started | | |
 | 4 | Not started | | |
 | 5 | Not started | | |
@@ -52,9 +52,15 @@ Upstream specification repository: `a631ef9a6cd86f96fba31b368b74d7c0178260b7` re
 - Independent review found and the implementation resolved personal radio labels and accessibility cues, hidden controls, rewritten or private destinations, ambiguous HTML keywords, named submit buttons and hidden-name collisions. The simplify pass reuses the crawler's private-path policy and gathers form headings in one pass. Older snapshots still parse and require a new read before exposing a form action.
 - Bakery form receipts give a reference. They send no email and store no booking data. Headless checks covered desktop and mobile layouts. Juan's visual review remains part of demo acceptance.
 
+- Phase 2 defines the workflow in `docs/research/form-action-tool-contract.md`. A generated assistant can offer up to six form actions. Hosted previews and publications use the dry-run inventory. The installation checks the live form and sends a same-origin POST after one confirmation. Playwright checks decline, a changed form, an HTTP refusal, a timeout and an identical retry. The tests scan captured model requests for all synthetic personal details.
+- Phase 2 independent review covered routing, privacy, form semantics and model usability. Fixes preload the inventory and wrap the consent hook before asynchronous review setup, verify the live form's constraints, use vetted labels for model arguments, and retain identical executable definitions when publication storage reaches its form budget. The simplify pass shares asset names across all three delivery paths and uses one submission function for the installation and the planned peer window.
+
 ## Deviations
 
 - Intermediate phase files call for a merge into `develop` after individual phases. Juan asked for the merge after all phases. Each phase still has a separate candidate and verification boundary on the same local branch.
 - The Vercel functions keep shared handler modules under `demo-sites/bakery/lib/`. Vercel discovers modules in `api/` as function entry points, so that directory contains just the two public wrappers.
 - The demo scores 36 over local HTTP and 40 over HTTPS before installation. The local crawler confirms 35 passed weight of 97 checked. HTTPS adds the 4-point transport check. The earlier worksheets assumed HTTPS.
 - The stored form structure has a 256 KiB budget per snapshot within the existing publication size limit. This bounds the new data for sites that fill the per-page extraction limits.
+
+- Phase 2 model receipts use structured status, safe recovery text and the source page. The browser displays the site's receipt details locally because arbitrary merchant response text can repeat personal information or contain instructions. A bakery reference appears in that local display.
+- Forms with a read-only control, an unsupported input, a sensitive payment or security field, or a choice the model cannot map safely remain on their source page. The analysis lists why each of those forms was skipped.

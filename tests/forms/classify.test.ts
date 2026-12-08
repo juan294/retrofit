@@ -87,3 +87,13 @@ it("refuses ambiguous method or encoding keywords and hidden fields that collide
     expect(classifyForm(formFrom(html), new URL(url).origin).eligible).toBe(false);
   }
 });
+
+it("refuses forms with read-only controls or secondary named submit buttons", () => {
+  for (const html of [
+    '<form method="post"><input name="note" readonly></form>',
+    '<form method="post"><input name="note"><button>Send</button><button name="mode" value="alternate">Alternate</button></form>',
+    '<form method="post"><input name="note"><button type="unknown" name="mode">Send</button></form>',
+  ]) {
+    expect(classifyForm(formFrom(html), new URL(url).origin)).toMatchObject({ eligible: false, reason: expect.stringMatching(/unsupported controls/) });
+  }
+});

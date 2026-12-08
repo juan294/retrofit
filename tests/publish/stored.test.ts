@@ -53,12 +53,26 @@ describe("the stored snapshot", () => {
     expect(stored.pages.map((p) => p.text)).toEqual(["Public text"]);
   });
 
-  // Fails if the stored form loses anything the manifest, the network or the site content is made of.
+  // Fails if the stored form loses any executable action or any material in the other agent files.
   it.each(names)("%s: the manifest, the network and the site content are byte-identical to the full snapshot's", async (name) => {
     const full = snapshots.get(name)!;
     const fromStored = files(await storedAfterPublish(full));
-    expect(fromStored).toEqual(files(full));
-    expect(Object.keys(fromStored)).toHaveLength(5);
+    const fromFull = files(full);
+    // Publications keep eligible form structure, so full-snapshot-only skip details can differ.
+    const { "site-forms.json": storedForms, ...storedFiles } = fromStored;
+    const { "site-forms.json": fullForms, ...fullFiles } = fromFull;
+    const storedInventory = JSON.parse(storedForms!);
+    const fullInventory = JSON.parse(fullForms!);
+    expect(storedFiles).toEqual(fullFiles);
+    expect(storedInventory.mode).toBe(fullInventory.mode);
+    expect(storedInventory.actions).toEqual(fullInventory.actions);
+    if (name === "agentified") {
+      expect(storedInventory.skipped).toEqual([]);
+      expect(fullInventory.skipped).toEqual([{ pageUrl: expect.stringMatching(/\/book$/), reason: expect.stringMatching(/look-up/) }]);
+    } else {
+      expect(storedInventory.skipped).toEqual(fullInventory.skipped);
+    }
+    expect(Object.keys(fromStored)).toHaveLength(6);
   });
 
   // Fails if the size limit counts parts that are not stored.

@@ -98,12 +98,13 @@ function isArtifactPath(pathname: string): boolean {
  * An artifact load that the vendored code keeps for the whole page, across runtimes: the content
  * module caches its snapshot promise at module scope (public/preview-assets/content-actions.js:38-43),
  * and every later boot imports the same module URL (runtime/action-transport.js:19) and reuses it.
- * Aborting it when its runtime retires would reject that promise for every later runtime, so it is
+ * The form inventory also lives at module scope. Aborting either read when its runtime retires
+ * could affect a later runtime, so it is
  * never tied to a runtime. It is a read of the preview's own file and makes no model call.
  * The runtime's other artifact loads are per boot (engine and registry instances), so they stay tied.
  */
 function sharedAcrossRuntimes(pathname: string): boolean {
-  return pathname.toLowerCase().endsWith("/site-content.json");
+  return /\/site-(?:content|forms)\.json$/i.test(pathname);
 }
 
 /**

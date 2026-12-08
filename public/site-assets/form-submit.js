@@ -1,0 +1,324 @@
+// The same-origin submission path shared by the assistant and the site's confirmation window.
+const FORM_PAGE_TIMEOUT_MS = 5_000;
+const SUBMIT_TIMEOUT_MS = 8_000;
+const URL_ENCODED = "application/x-www-form-urlencoded";
+const ENCODINGS = new Set([URL_ENCODED, "multipart/form-data"]);
+const BUTTON_TYPES = new Set(["submit", "button", "reset", "image"]);
+const LENGTH_TYPES = new Set(["text", "textarea", "search", "url", "email", "tel"]);
+const INERT_LABEL_TAGS = new Set(["script", "style", "noscript", "template", "textarea", "select", "option", "datalist"]);
+const BLOCK_LABEL_TAGS = new Set("address article aside blockquote br dd details dialog div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section summary table tbody td tfoot th thead tr ul".split(" "));
+const EMAIL = /[A-Z0-9._%+-]{1,64}(?:@|%40)[A-Z0-9-]{1,63}(?:\.[A-Z0-9-]{1,63}){0,8}\.[A-Z]{2,24}/gi;
+
+const ownRequest = { mode: "same-origin", credentials: "same-origin", cache: "no-store", redirect: "error" };
+const stopAfter = (ms, signal) => signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
+
+export const changedForm = ({ pageUrl }) => `This form changed since Retrofit read the site. Use the page: ${pageUrl}`;
+export const formValueRefusal = ({ pageUrl }) => `The site cannot accept one of these form values. Check the fields and use the page: ${pageUrl}`;
+export const unknownSubmission = "Submission outcome unknown. Check the site before retrying.";
+export const repeatRefusal = "Your last request may have gone through. Check your email or the site before you try again.";
+
+let inventory;
+export function loadFormInventory() {
+  inventory ??= (async () => {
+    const response = await fetch(new URL("./site-forms.json", import.meta.url), ownRequest);
+    if (!response.ok) throw new Error("Retrofit could not load the site's form inventory.");
+    const data = await response.json();
+    if (!["installed", "dryRun"].includes(data.mode) || !Array.isArray(data.actions) || data.actions.length > 6) {
+      throw new Error("Retrofit could not read the site's form inventory.");
+    }
+    return data;
+  })().catch(error => {
+    inventory = undefined;
+    throw error;
+  });
+  return inventory;
+}
+
+function ownUrl(value, base = location.href) {
+  const url = new URL(value, base);
+  if (!["http:", "https:"].includes(url.protocol) || url.origin !== location.origin || url.username || url.password) {
+    throw new Error("The form is available only on the site's own origin.");
+  }
+  return url;
+}
+
+function cleanLabel(value, limit = 2048) {
+  const clean = value.replace(/\s+/g, " ").trim().replace(EMAIL, "[email removed]");
+  return clean.length <= limit ? clean : clean.slice(0, limit).replace(/[\uD800-\uDBFF]$/, "");
+}
+
+function labelContent(node) {
+  if (!node) return "";
+  if (node.nodeType === 3) return node.nodeValue;
+  if (INERT_LABEL_TAGS.has(node.localName)) return "";
+  const content = [...node.childNodes].map(labelContent).join("");
+  return BLOCK_LABEL_TAGS.has(node.localName) ? ` ${content} ` : content;
+}
+
+function templateContents(html) {
+  // Template contents remain inert and are never inserted into the page.
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  return template.content;
+}
+
+async function boundedText(response, limit) {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new globalThis.TextDecoder();
+  let length = 0;
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      length += value.byteLength;
+      if (length > limit) throw new Error("The form response exceeds the read limit.");
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+function findLabels(page) {
+  const labels = new Map(), ids = new Map();
+  for (const label of page.querySelectorAll("label[for]")) {
+    const key = label.getAttribute("for");
+    if (!labels.has(key)) labels.set(key, label);
+  }
+  for (const element of page.querySelectorAll("[id]")) {
+    const key = element.getAttribute("id");
+    if (!ids.has(key)) ids.set(key, element);
+  }
+  return { labels, ids };
+}
+
+function readLabels(control, { labels, ids }) {
+  const aria = control.getAttribute("aria-label") ?? "";
+  const referenced = (control.getAttribute("aria-labelledby") ?? "").trim().split(/\s+/).slice(0, 10)
+    .map(id => cleanLabel(labelContent(ids.get(id)))).filter(Boolean).join(" ");
+  const label = cleanLabel(labelContent(labels.get(control.getAttribute("id")))) ||
+    cleanLabel(labelContent(control.closest("label"))) || cleanLabel(aria);
+  const accessible = cleanLabel(`${aria} ${referenced}`);
+  return { label, accessibleLabel: accessible && accessible !== label ? accessible : undefined };
+}
+
+function readOptions(control) {
+  return Array.from(control.querySelectorAll("option:not([disabled])")).filter(option => !option.closest("optgroup[disabled]")).map(option => {
+    const text = option.textContent.trim().replace(/\s+/g, " ");
+    return { value: option.getAttribute("value") ?? text, label: cleanLabel(option.getAttribute("label") ?? text, 256) };
+  });
+}
+
+function readControls(form, labelMaps) {
+  const controls = Array.from(form.querySelectorAll("input,textarea,select,button"));
+  if (controls.length > 100) return null;
+  const fields = new Map();
+  const hidden = new Map();
+  const elements = new Map();
+  for (const control of controls) {
+    if (control.matches(":disabled") || control.closest("fieldset[disabled]")) continue;
+    const name = control.getAttribute("name");
+    const rawType = control.getAttribute("type")?.toLowerCase();
+    const type = control.localName === "input" ? rawType || "text"
+      : control.localName === "button" ? (rawType === "reset" || rawType === "button" ? rawType : "submit") : control.localName;
+    if (["file", "password", "image"].includes(type)) return null;
+    if (!name) continue;
+    if (BUTTON_TYPES.has(type)) {
+      if (type === "submit") return null;
+      continue;
+    }
+    if (type === "hidden") {
+      if (hidden.has(name)) return null;
+      hidden.set(name, control.getAttribute("value") ?? "");
+      continue;
+    }
+    if (control.closest('[hidden],[aria-hidden="true"],[inert]') || control.hasAttribute("readonly")) return null;
+    const first = fields.get(name);
+    if (first && (first.type !== "radio" || type !== "radio")) return null;
+    if (!elements.has(name)) elements.set(name, []);
+    elements.get(name).push(control);
+    const labels = readLabels(control, labelMaps);
+    const field = first ?? {
+      name, type, label: labels.label || labels.accessibleLabel || name,
+      accessibleLabel: labels.accessibleLabel, required: false,
+    };
+    field.required ||= control.hasAttribute("required");
+    if (!first) {
+      for (const key of ["min", "max", "autocomplete", "placeholder"]) {
+        const value = cleanLabel(control.getAttribute(key) ?? "", 256);
+        if (value) field[key] = value;
+      }
+      const maxLength = control.getAttribute("maxlength");
+      if (maxLength && /^\d+$/.test(maxLength) && Number.isSafeInteger(Number(maxLength))) field.maxLength = Number(maxLength);
+      if (type === "select") field.options = readOptions(control);
+    }
+    if (type === "radio") {
+      const value = control.getAttribute("value") ?? "on";
+      (field.options ??= []).push({ value, label: cleanLabel(labels.label || value, 256) });
+    }
+    fields.set(name, field);
+  }
+  return { fields, hidden, elements };
+}
+
+const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+
+function matchesFields(live, expected) {
+  if (!live || !same([...live.fields.keys()].sort(), expected.signature) ||
+    !same([...live.hidden.keys()].sort(), [...expected.hiddenFields].sort())) return false;
+  return [...expected.agentFields, ...expected.personalFields].every(field => {
+    const current = live.fields.get(field.name);
+    return current && ["type", "label", "required", "min", "max", "maxLength", "autocomplete", "placeholder", "accessibleLabel"]
+      .every(key => current[key] === field[key]) &&
+      same(current.options?.map(({ value, label }) => [value, label]), field.options?.map(({ value, label }) => [value, label]));
+  });
+}
+
+function readLiveForm(page, pageUrl, actionUrl, expected) {
+  const baseTag = Array.from(page.querySelectorAll("base[href]"))[0];
+  const base = ownUrl(baseTag?.getAttribute("href") || pageUrl, pageUrl);
+  const labels = findLabels(page);
+  const associatedIds = new Set(Array.from(page.querySelectorAll("[form]"), element => element.getAttribute("form")));
+  const matches = [];
+  for (const form of Array.from(page.querySelectorAll("form")).slice(0, 50)) {
+    if (form.hasAttribute("onsubmit") || form.closest("[data-nsdeploy-ignore],[data-nsdeploy-ui]")) continue;
+    if (form.querySelectorAll("[form],[formaction],[formmethod],[formenctype],select[multiple]").length) continue;
+    const id = form.getAttribute("id");
+    if (id && associatedIds.has(id)) continue;
+    const rawAction = (form.getAttribute("action") ?? "").trim();
+    let candidate;
+    try {
+      candidate = ownUrl(rawAction || pageUrl, base);
+    } catch {
+      continue;
+    }
+    const method = form.getAttribute("method")?.toLowerCase();
+    const encoding = form.getAttribute("enctype")?.toLowerCase() || URL_ENCODED;
+    if (candidate.href !== actionUrl.href || method !== "post" || encoding !== expected.enctype) continue;
+    const live = readControls(form, labels);
+    if (matchesFields(live, expected)) matches.push(live);
+  }
+  return matches.length === 1 ? matches[0] : null;
+}
+
+export async function inspectLiveForm(action, signal) {
+  const pageUrl = ownUrl(action.pageUrl);
+  const actionUrl = ownUrl(action.actionUrl);
+  if (action.method !== "post" || !ENCODINGS.has(action.enctype)) throw new Error(changedForm(action));
+  let live;
+  try {
+    const response = await fetch(pageUrl, { ...ownRequest, signal: stopAfter(FORM_PAGE_TIMEOUT_MS, signal) });
+    if (response.ok && response.headers.get("content-type")?.includes("text/html")) {
+      const page = templateContents(await boundedText(response, 1024 * 1024));
+      live = readLiveForm(page, pageUrl.href, actionUrl, action);
+    }
+  } catch {
+    // A GET failure happened before submission. No write can have started.
+  }
+  if (!live) throw new Error(changedForm(action));
+  return { actionUrl, hidden: live.hidden, elements: live.elements };
+}
+
+function lengthLimit(control, name, fallback) {
+  const value = control.getAttribute(name)?.trim();
+  return value && /^\d+$/.test(value) ? Number(value) : fallback;
+}
+
+function controlAccepts(field, controls, values) {
+  const given = Object.hasOwn(values, field.name);
+  const value = given ? String(values[field.name]) : "";
+  if (field.type === "radio") {
+    for (const control of controls) control.checked = given && control.value === value;
+    return given ? controls.some(control => control.checked) && controls.every(control => control.checkValidity()) : !field.required;
+  }
+  if (!value) return !field.required;
+  const [control] = controls;
+  control.value = value;
+  const normalized = field.type === "textarea" ? value.replace(/\r\n?/g, "\n") : value;
+  if (control.value !== normalized || !control.checkValidity()) return false;
+  // Programmatic assignment does not trigger native minlength and maxlength checks.
+  return !LENGTH_TYPES.has(field.type) || (
+    control.value.length >= lengthLimit(control, "minlength", 0) &&
+    control.value.length <= lengthLimit(control, "maxlength", Infinity)
+  );
+}
+
+export function acceptsFormValues(action, live, args, personal) {
+  return action.agentFields.every(field => controlAccepts(field, live.elements.get(field.name), args)) &&
+    (personal === undefined || action.personalFields.every(field => controlAccepts(field, live.elements.get(field.name), personal)));
+}
+
+function submitBody(action, args, personal, hidden) {
+  const body = action.enctype === URL_ENCODED ? new globalThis.URLSearchParams() : new globalThis.FormData();
+  for (const field of action.agentFields) {
+    if (Object.hasOwn(args, field.name)) body.append(field.name, String(args[field.name]));
+  }
+  for (const field of action.personalFields) {
+    if (Object.hasOwn(personal, field.name)) body.append(field.name, personal[field.name]);
+  }
+  for (const [name, value] of hidden) body.append(name, value);
+  return body;
+}
+
+async function localReceiptDetails(response, personal, hidden) {
+  if (!response.headers.get("content-type")?.includes("text/html")) return {};
+  try {
+    const page = templateContents(await boundedText(response, 32 * 1024));
+    if (response.ok) {
+      for (const paragraph of page.querySelectorAll("main p")) {
+        const found = /^Request received, reference (LL-[A-F0-9]{6})\.$/.exec(paragraph.textContent.trim());
+        if (found) return { reference: found[1] };
+      }
+    }
+    const privateValues = [...Object.values(personal), ...hidden.values()]
+      .map(value => value.trim()).filter(value => value && value.replace(EMAIL, "") === value).sort((a, b) => b.length - a.length);
+    const details = ["title", "h1", "p"].map(selector => {
+      const match = Array.from(page.querySelectorAll(selector))[0];
+      const text = cleanLabel(match?.textContent ?? "", 512);
+      return privateValues.reduce((safe, value) => safe.replaceAll(value, "[removed]"), text);
+    }).filter(Boolean);
+    return { details: [...new Set(details)] };
+  } catch {
+    // The site's HTTP status remains useful even when its optional receipt cannot be read.
+    return {};
+  }
+}
+
+export async function submitConfirmedForm(action, args, personal, { signal, onUnknown = () => {}, onReceipt = () => {} } = {}) {
+  let live;
+  try {
+    live = await inspectLiveForm(action, signal);
+  } catch {
+    return { ok: false, reason: changedForm(action), pageUrl: action.pageUrl };
+  }
+  if (signal?.aborted) return { ok: false, reason: "Confirmation closed before sending.", pageUrl: action.pageUrl };
+  if (!acceptsFormValues(action, live, args, personal)) {
+    return { ok: false, reason: formValueRefusal(action), pageUrl: action.pageUrl };
+  }
+
+  const body = submitBody(action, args, personal, live.hidden);
+  const sendSignal = stopAfter(SUBMIT_TIMEOUT_MS, signal);
+  sendSignal.addEventListener("abort", onUnknown, { once: true });
+  let response;
+  try {
+    response = await fetch(live.actionUrl, { ...ownRequest, method: "POST", body, signal: sendSignal });
+  } catch {
+    onUnknown();
+    throw new Error(unknownSubmission);
+  } finally {
+    sendSignal.removeEventListener("abort", onUnknown);
+  }
+
+  const { status, ok } = response;
+  const summary = ok ? "The site received the request." : `The site answered ${status}. Nothing is confirmed. Use the page: ${action.pageUrl}`;
+  const display = await localReceiptDetails(response, personal, live.hidden);
+  try {
+    if (!signal?.aborted) onReceipt({ summary, ...display });
+  } catch {
+    // A receipt display failure cannot change the site response.
+  }
+  return ok ? { ok, status, summary, pageUrl: action.pageUrl, businessOutcome: "unverified" }
+    : { ok, status, reason: summary, pageUrl: action.pageUrl };
+}

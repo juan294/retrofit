@@ -13,11 +13,12 @@ export const EMPTY_LINKS = { version: 1, networks: {} } as const;
 export const bridgeManifest = (networkName: string) => ({ networks: [{ name: networkName }], actions: { version: 1 } });
 
 /** The agent's JSON files by path. */
-export function agentJsonFiles({ network, manifest, networkName, siteContent }: GeneratedPreview): Record<string, string> {
+export function agentJsonFiles({ network, manifest, networkName, siteContent, siteForms }: GeneratedPreview): Record<string, string> {
   return {
     "agent-manifest.json": asJson(manifest),
     [networkName + ".network.json"]: asJson(network),
     "site-content.json": asJson(siteContent),
+    "site-forms.json": asJson(siteForms),
     "links.json": asJson(EMPTY_LINKS),
     "bridge/agent-manifest.json": asJson(bridgeManifest(networkName)),
   };

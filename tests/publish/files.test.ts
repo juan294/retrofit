@@ -1,6 +1,6 @@
 /**
  * The public agent files of a published site (src/lib/publish/files.ts): the exact file set and
- * headers, bytes equal to the install bundle, no Retrofit inference URL, and 404 for a host that is
+ * headers, shared bundle assets and dry-run form mode, no Retrofit inference URL, and 404 for a host that is
  * not public or not in its exact normalized form.
  */
 import { readFile } from "node:fs/promises";
@@ -45,14 +45,26 @@ describe("published agent files", () => {
   });
 
   // Fails if a published file differs from the install bundle's, names Retrofit's inference routes, or calls the agent a preview.
-  it.each(Object.keys(SITES) as SiteName[])("%s: the files are the install bundle's bytes, with the BYOK router and no /api/inference", async (name) => {
+  it.each(Object.keys(SITES) as SiteName[])("%s: the files use the installed BYOK router with a dry-run form inventory", async (name) => {
     const snapshot = snapshots.get(name)!;
     const { d } = await published(snapshot);
     const { entries, topFolder } = await bundleFiles(snapshot);
     const bundle = new Map(entries.map((e) => [e.path.slice(`${topFolder}/site/`.length), e.bytes]));
     for (const [file] of publishedFiles(snapshot.host)) {
       const bytes = Buffer.from(await (await get(d, snapshot.host, file)).arrayBuffer());
-      expect(bytes.equals(bundle.get(file)!), file).toBe(true);
+      if (file === "site-forms.json") {
+        const installed = JSON.parse(bundle.get(file)!.toString("utf8"));
+        const hosted = JSON.parse(bytes.toString("utf8"));
+        expect(hosted).toMatchObject({ mode: "dryRun", actions: installed.actions });
+        if (name === "agentified") {
+          expect(installed.skipped).toEqual([expect.objectContaining({ reason: "This is a search or look-up form." })]);
+          expect(hosted.skipped).toEqual([]);
+        } else {
+          expect(hosted.skipped).toEqual(installed.skipped);
+        }
+      } else {
+        expect(bytes.equals(bundle.get(file)!), file).toBe(true);
+      }
       expect(bytes.includes("/api/inference"), file).toBe(false);
     }
     const manifest = (await (await get(d, snapshot.host, "agent-manifest.json")).json()) as { llm_router: Record<string, unknown>; brand: string; networks: { description: string }[]; allowed_peers: unknown[] };
@@ -156,4 +168,17 @@ describe("exactHost", () => {
     expect(exactHost("bakery.fixture.test%3A3011")).toBe("bakery.fixture.test:3011");
     for (const bad of ["Shop.example.com", "bücher.example", "shop.example.com:443", "shop.example.com.", "shop%2Eexample.com", "a/b", "a b", "a%20b", "..", ".", "", "user@shop.example.com", "a:b:c", "x".repeat(300)]) expect(exactHost(bad), bad).toBeNull();
   });
+});
+
+it("serves a dry-run form inventory on a publication and an install inventory in the bundle", async () => {
+  const snapshot = snapshots.get("bakery")!;
+  const { d } = await published(snapshot);
+  const response = await get(d, snapshot.host, "site-forms.json");
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ mode: "dryRun", actions: expect.any(Array) });
+  expect((await get(d, snapshot.host, "form-dialog.css")).headers.get("content-type")).toBe("text/css; charset=utf-8");
+  const { entries, topFolder } = await bundleFiles(snapshot);
+  const files = new Map(entries.map(({ path, bytes }) => [path, bytes.toString("utf8")]));
+  expect(JSON.parse(files.get(`${topFolder}/site/site-forms.json`)!)).toMatchObject({ mode: "installed", actions: expect.any(Array) });
+  expect(files.get(`${topFolder}/site/assistant/site.js`)).toContain("installFormReview");
 });
