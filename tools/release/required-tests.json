@@ -3768,7 +3768,7 @@
       "rule": "production peer host",
       "suite": "unit",
       "file": "tests/routes/peer-host.test.ts",
-      "title": "peer route with fixturesEnabled false serves index.html with its own page CSP: no scripts, no framing, no connections"
+      "title": "peer route with fixturesEnabled false serves index.html with its own page CSP: own scripts only, no framing"
     },
     {
       "rule": "production peer host",
