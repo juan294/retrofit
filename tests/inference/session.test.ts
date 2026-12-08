@@ -133,6 +133,8 @@ describe("demo-origin free sessions", () => {
   const origin = "http://127.0.0.1:3012";
   const demo = { origin, fetchSite: "cross-site" };
   const enabled = { FREE_AI_DEMO_ORIGINS: origin };
+  const harbor = { origin: "https://demo-harbor.thecreativetoken.com", fetchSite: "cross-site" };
+  const bothDemos = { FREE_AI_DEMO_ORIGINS: [origin, harbor.origin].join(",") };
 
   it("issues an origin-bound public token for 15 minutes without setting or renewing a cookie", async () => {
     const { d, clock, claimsOf } = setup(enabled);
@@ -155,15 +157,40 @@ describe("demo-origin free sessions", () => {
     expect(await d.store.get(sessionKey(cookieClaim.sid))).toMatchObject({ version: 1 });
   });
 
-  it("shares the cookie path's new-session limit and keeps cap errors readable on the demo", async () => {
-    const { d } = setup({ ...enabled, FREE_SESSIONS_PER_CLIENT_HOUR: "1" });
-    const cookie = cookieFrom(await handleSession(sessionReq(), d));
+  it("starts eight demo sessions in one hour and still admits a first-party visitor", async () => {
+    const { d, clock } = setup(bothDemos);
+    const hourStart = Date.parse("2026-12-08T10:00:00Z");
+    for (let quarter = 0; quarter < 4; quarter++) {
+      clock.set(hourStart + quarter * 15 * 60_000);
+      expect((await handleSession(sessionReq(demo), d)).status).toBe(200);
+      expect((await handleSession(sessionReq(harbor), d)).status).toBe(200);
+    }
+    expect((await handleSession(sessionReq(), d)).status).toBe(200);
+  });
+
+  it("caps each demo origin and first-party session independently per network", async () => {
+    const harborAlt = { ...harbor, origin: harbor.origin + ":8443" };
+    const { d, clock } = setup({
+      FREE_AI_DEMO_ORIGINS: bothDemos.FREE_AI_DEMO_ORIGINS + "," + harborAlt.origin,
+      FREE_SESSIONS_PER_CLIENT_HOUR: "1",
+    });
+    clock.set(Date.parse("2026-12-08T10:59:00Z"));
+    expect((await handleSession(sessionReq(), d)).status).toBe(200);
+    expect((await handleSession(sessionReq(), d)).status).toBe(429);
+    expect((await handleSession(sessionReq(demo), d)).status).toBe(200);
     const limited = await handleSession(sessionReq(demo), d);
     expect(limited.status).toBe(429);
     expect(limited.headers.get("access-control-allow-origin")).toBe(origin);
     expect(limited.headers.get("set-cookie")).toBeNull();
-    expect(await limited.json()).toMatchObject({ error: "session_limit", message: sessionTexts.sessionLimit });
-    expect((await handleSession(sessionReq({ cookie }), d)).status).toBe(200);
+    expect(await limited.json()).toMatchObject({
+      error: "session_limit", message: sessionTexts.sessionLimit, retryAt: "2026-12-08T11:00:00.000Z",
+    });
+    expect((await handleSession(sessionReq(harbor), d)).status).toBe(200);
+    expect((await handleSession(sessionReq(harborAlt), d)).status).toBe(200);
+    expect((await handleSession(sessionReq(harborAlt), d)).status).toBe(429);
+    expect((await handleSession(sessionReq({ ...demo, ip: "198.51.100.20" }), d)).status).toBe(200);
+    clock.advance(60_000);
+    expect((await handleSession(sessionReq(demo), d)).status).toBe(200);
   });
 
   it("refuses contradictions and disallowed origins before looking up or creating a session", async () => {

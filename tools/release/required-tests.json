@@ -918,6 +918,18 @@
       "rule": "client limits",
       "suite": "unit",
       "file": "tests/inference/session.test.ts",
+      "title": "demo-origin free sessions starts eight demo sessions in one hour and still admits a first-party visitor"
+    },
+    {
+      "rule": "client limits",
+      "suite": "unit",
+      "file": "tests/inference/session.test.ts",
+      "title": "demo-origin free sessions caps each demo origin and first-party session independently per network"
+    },
+    {
+      "rule": "client limits",
+      "suite": "unit",
+      "file": "tests/inference/session.test.ts",
       "title": "judge code guessing refuses further codes after 10 attempts from one client in an hour, even the right one"
     },
     {

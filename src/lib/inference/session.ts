@@ -7,7 +7,7 @@ import { inferenceCaller, withDemoCors } from "./demo-access";
 import { JUDGE_UNAVAILABLE_MESSAGE } from "./errors";
 import { redactText } from "./redact";
 import { json } from "@/lib/api/json";
-import { clientIdFromRequest, clientWindow, nextUtcMidnight, ttlUntil, utcDay } from "@/lib/fetch/limits";
+import { clientIdFromRequest, clientWindow, countClientWindow, nextUtcMidnight, ttlUntil, utcDay } from "@/lib/fetch/limits";
 import type { ServerDeps } from "@/lib/server/runtime";
 import type { Store } from "@/lib/store/types";
 import { DEMO_SESSION_TTL_MS, JUDGE_SESSION_TTL_MS, judgeCodeTag, SESSION_TTL_MS, sessionTtlMs, signSession, verifySession, type SessionClaims, type SessionPool } from "./token";
@@ -58,7 +58,6 @@ export interface SessionState {
 }
 
 export const sessionKey = (sid: string) => `inference:session:${sid}`;
-const clientSessionsKey = (client: string, bucket: number) => `inference:client-sessions:${client}:${bucket}`;
 const judgeSessionsKey = (client: string, day: string) => `inference:judge-sessions:${client}:${day}`;
 const judgeAttemptsKey = (client: string, bucket: number) => `inference:judge-attempts:${client}:${bucket}`;
 /** Judge code attempts (right or wrong) allowed per client per hour; more answer 429 before the code is compared. */
@@ -159,8 +158,8 @@ const logFailure = (route: string, e: unknown) => console.error(`POST ${route} f
 
 /**
  * POST /api/inference/session -> 200 `{pool, expiresAt}` with the first-party cookie,
- * or `{pool, token, expiresAt}` for an allow-listed demo. New sessions share the
- * public per-client hourly cap. Only a first-party cookie can renew a session.
+ * or `{pool, token, expiresAt}` for an allow-listed demo. The first-party site and each
+ * demo origin have separate hourly caps per network. Only a first-party cookie can renew a session.
  */
 export async function handleSession(request: Request, deps: ServerDeps): Promise<Response> {
   const caller = inferenceCaller(request, deps.config);
@@ -180,10 +179,10 @@ async function startSession(request: Request, deps: ServerDeps, origin?: string)
 
     const now = deps.clock();
     const client = clientIdFromRequest(request, deps.config, now);
-    const { bucket, endsAt } = clientWindow(now);
-    const count = await deps.store.incrementWindow(clientSessionsKey(client, bucket), ttlUntil(endsAt, now));
-    if (count > deps.config.free.sessionsPerClientHour) {
-      return json(429, { error: "session_limit", message: sessionTexts.sessionLimit, retryAt: new Date(endsAt).toISOString() });
+    const scope = origin ? `inference:demo-client-sessions:${sha256Hex(origin)}` : "inference:client-sessions";
+    const limit = await countClientWindow(deps.store, scope, deps.config.free.sessionsPerClientHour, client, now);
+    if (!limit.ok) {
+      return json(429, { error: "session_limit", message: sessionTexts.sessionLimit, retryAt: new Date(limit.retryAt).toISOString() });
     }
     return await create(request, deps, client, { pool: "public" }, origin);
   } catch (e) {
