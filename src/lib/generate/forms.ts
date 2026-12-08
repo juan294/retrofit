@@ -24,7 +24,7 @@ export type ActionSchema = {
   additionalProperties: false;
 };
 
-export type ActionField = Pick<FormInput, "type" | "maxLength" | "min" | "max" | "options" | "autocomplete" | "placeholder" | "accessibleLabel"> & {
+export type ActionField = Pick<FormInput, "type" | "maxLength" | "min" | "max" | "options" | "autocomplete" | "placeholder" | "accessibleLabel" | "nativeConstraints"> & {
   name: string;
   label: string;
   required: boolean;
@@ -65,7 +65,7 @@ const descriptions: Record<FormKind, string> = {
 };
 
 const agentTypes = new Set(["text", "textarea", "search", "url", "date", "time", "datetime-local", "month", "week", "number", "select", "radio"]);
-const personalTypes = new Set(["text", "textarea", "search", "url", "email", "tel", "select", "radio"]);
+const personalTypes = new Set(["text", "textarea", "search", "url", "email", "tel", "date", "month", "number", "select", "radio"]);
 const safeName = /^[a-z\d_][a-z\d_.[\]-]{0,127}$/i;
 const genericFieldName = /^(?:custom|field|input|form|value|option|choice|select|q|f)[_-]*\d*$/i;
 const codedValue = /^[a-z\d_.-]{1,40}$/i;
@@ -98,7 +98,7 @@ function sensitive(field: ActionField): boolean {
     /(?:^|\s)(?:cc-\S+|transaction-\S+|one-time-code|username|(?:new|current)-password|webauthn)(?:\s|$)/i.test(field.autocomplete ?? "");
 }
 
-function actionField({ name, label, type, required, maxLength, min, max, options, autocomplete, placeholder, accessibleLabel }: FormInput & { name: string }): ActionField {
+function actionField({ name, label, type, required, maxLength, min, max, options, autocomplete, placeholder, accessibleLabel, nativeConstraints }: FormInput & { name: string }): ActionField {
   return {
     name, label: label || accessibleLabel || name, type, required: required === true,
     ...(maxLength === undefined ? {} : { maxLength }),
@@ -108,6 +108,7 @@ function actionField({ name, label, type, required, maxLength, min, max, options
     ...(autocomplete === undefined ? {} : { autocomplete }),
     ...(placeholder === undefined ? {} : { placeholder }),
     ...(accessibleLabel === undefined ? {} : { accessibleLabel }),
+    ...(nativeConstraints === undefined ? {} : { nativeConstraints }),
   };
 }
 
@@ -181,12 +182,40 @@ function baseName(kind: FormKind, heading: string): string {
   return `submit_${slug || "form"}`;
 }
 
+type FormCandidate = Omit<FormAction, "name"> & { base: string };
+
+function prioritizeForms(candidates: FormCandidate[]): FormCandidate[] {
+  const pagesByShape = new Map<string, Set<string>>();
+  const unique: FormCandidate[] = [];
+  const first: FormCandidate[] = [];
+  const repeated: FormCandidate[] = [];
+  for (const candidate of candidates) {
+    const { base, pageUrl, actionUrl, enctype, agentFields, personalFields, hiddenFields } = candidate;
+    const shape = JSON.stringify([base, actionUrl, enctype, agentFields, personalFields, hiddenFields]);
+    const pages = pagesByShape.get(shape);
+    if (pages?.has(pageUrl)) continue;
+    if (pages) {
+      pages.add(pageUrl);
+      repeated.push(candidate);
+    } else {
+      pagesByShape.set(shape, new Set([pageUrl]));
+      first.push(candidate);
+    }
+    unique.push(candidate);
+  }
+  return unique.length <= MAX_ACTIONS ? unique : [...first, ...repeated];
+}
+
+function toolSize(name: string, description: string, parameters: ActionSchema): number {
+  return Buffer.byteLength(JSON.stringify({ type: "function", function: { name: `website_${name}`, description, parameters } }));
+}
+
 /** Build only actions that the browser can confirm and submit with the captured field semantics. */
 export function formActions(snapshot: AgentSnapshot): ActionInventory {
   const origin = new URL(snapshot.source).origin;
   const actions: FormAction[] = [];
   const skipped: ActionInventory["skipped"] = [];
-  const used = new Set<string>();
+  const candidates: FormCandidate[] = [];
   if (!snapshot.pages.some(({ forms }) => forms?.length)) return { actions, skipped };
   const saved = agentSnapshot(snapshot, (omission) => skipped.push(omission));
   for (const page of saved.pages) {
@@ -209,15 +238,7 @@ export function formActions(snapshot: AgentSnapshot): ActionInventory {
         omit("This form has an unclear field or choice. Use the original page.");
         continue;
       }
-      if (actions.length === MAX_ACTIONS) {
-        omit("This site already has six form actions.");
-        continue;
-      }
-
       const base = baseName(kind, form.heading ?? "");
-      let name = base;
-      let index = 2;
-      while (used.has(name)) name = `${base}_${index++}`;
       const description = descriptions[kind];
       const inputSchema: ActionSchema = {
         type: "object",
@@ -225,21 +246,35 @@ export function formActions(snapshot: AgentSnapshot): ActionInventory {
         required: agentFields.filter(({ required }) => required).map(({ name }) => name),
         additionalProperties: false,
       };
-      const tool = { type: "function", function: { name: `website_${name}`, description, parameters: inputSchema } };
-      if (Buffer.byteLength(JSON.stringify(tool)) > MAX_TOOL_BYTES) {
+      if (toolSize(base, description, inputSchema) > MAX_TOOL_BYTES) {
         omit("This form is too large to offer as an assistant tool.");
         continue;
       }
       const hiddenFields = form.inputs.flatMap(({ name, hidden, disabled }) => name && hidden && !disabled ? [name] : []);
-      used.add(name);
-      actions.push({
-        name, kind, description, pageUrl: page.url, actionUrl: form.action, method: "post",
+      candidates.push({
+        base, kind, description, pageUrl: page.url, actionUrl: form.action, method: "post",
         enctype: form.enctype === MULTIPART ? MULTIPART : URLENCODED,
         inputSchema, agentFields, personalFields,
         hiddenFields: [...new Set(hiddenFields)],
         signature: visible.map(({ name }) => name).sort(),
       });
     }
+  }
+  const used = new Set<string>();
+  for (const { base, ...action } of prioritizeForms(candidates)) {
+    if (actions.length === MAX_ACTIONS) {
+      skipped.push({ pageUrl: action.pageUrl, reason: "This site already has six form actions." });
+      continue;
+    }
+    let name = base;
+    let index = 2;
+    while (used.has(name)) name = `${base}_${index++}`;
+    if (name !== base && toolSize(name, action.description, action.inputSchema) > MAX_TOOL_BYTES) {
+      skipped.push({ pageUrl: action.pageUrl, reason: "This form is too large to offer as an assistant tool." });
+      continue;
+    }
+    used.add(name);
+    actions.push({ name, ...action });
   }
   return { actions, skipped };
 }

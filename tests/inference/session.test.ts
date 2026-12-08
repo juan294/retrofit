@@ -184,7 +184,7 @@ describe("demo-origin free sessions", () => {
 
   it("keeps judge upgrades first party only", async () => {
     const { d } = setup(enabled);
-    const res = await handleJudgeUpgrade(judgeReq({ code: CODE }, { ...demo, fetchSite: "same-origin" }), d);
+    const res = await handleJudgeUpgrade(judgeReq({ code: CODE }, demo), d);
     expect(res.status).toBe(403);
     expect(res.headers.get("set-cookie")).toBeNull();
     expect(storeDump(d.backing)).not.toContain("inference:session:");

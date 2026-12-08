@@ -39,7 +39,8 @@ test("Harbor asks permission, reads from the bakery bridge, and confirms a priva
     await expect(page.locator("#ns-msgs")).toContainText(HARBOR_READ_ANSWER);
     expect(bakeryContacts).toContain(`${BAKERY_ORIGIN}/bridge/action-bridge.html`);
 
-    const book = await askHarbor(page, "book");
+    const date = bookingArgs().date;
+    const book = await askHarbor(page, "book", date);
     await book.getByRole("button", { name: "Allow", exact: true }).click();
     const prompt = page.locator(".ns-action-window").last();
     await expect(prompt).toContainText("127.0.0.1:3012");
@@ -49,7 +50,7 @@ test("Harbor asks permission, reads from the bakery bridge, and confirms a priva
     await dialog.getByRole("button", { name: "Request a table" }).click();
     await closed;
     await expect(page.locator("#ns-msgs")).toContainText(HARBOR_BOOK_ANSWER);
-    expect(bakery.posts.map(fields => Object.fromEntries(fields))).toEqual([{ ...bookingArgs(), party: "2", ...visitor }]);
+    expect(bakery.posts.map(fields => Object.fromEntries(fields))).toEqual([{ ...bookingArgs(date), party: "2", ...visitor }]);
     const bodies = await modelBodies();
     expect(bodies.some(body => toolNames(body).includes("website_request_booking"))).toBe(true);
     expectPrivateDetails(bodies);
@@ -63,7 +64,16 @@ test("Harbor can reopen a blocked bakery window and the visitor can cancel witho
   await resetUpstreamLog();
   const bakery = await installPartnerBakery(page, testInfo);
   try {
+    let sessionStarts = 0;
+    page.on("request", outgoing => {
+      if (new URL(outgoing.url()).pathname === "/api/inference/session" && outgoing.method() === "POST") sessionStarts++;
+    });
     await openHarbor(page);
+    for (let reload = 0; reload < 7; reload++) {
+      await page.reload();
+      await expect(page.locator("#harbor-status")).toHaveText("Using Retrofit's free AI.");
+    }
+    expect(sessionStarts).toBe(1);
     const book = await askHarbor(page, "book");
     await book.getByRole("button", { name: "Allow", exact: true }).click();
     const prompt = page.locator(".ns-action-window").last();

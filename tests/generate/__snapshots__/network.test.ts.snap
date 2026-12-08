@@ -2,7 +2,7 @@
 
 exports[`bundle and preview targets > agentified: keeps preview bytes and changes only install-specific fields 1`] = `"2137a108748562464a60cdd04f204e558498871191e29974db58d254ceae45eb"`;
 
-exports[`bundle and preview targets > bakery: keeps preview bytes and changes only install-specific fields 1`] = `"6d112270ab400664bf0b90d881b41128a01d4adb62c2362389d3cd175304db26"`;
+exports[`bundle and preview targets > bakery: keeps preview bytes and changes only install-specific fields 1`] = `"3c7ec53ada38a80a68eb989cf6022abafd13dc0effbde1ac3316ad4b22dec631"`;
 
 exports[`bundle and preview targets > hostile: keeps preview bytes and changes only install-specific fields 1`] = `"42af8f6b84e681dd605eedfa0b61516647c01efb8e86cca652391934ee615d58"`;
 

@@ -23,7 +23,6 @@ import {
 const exec = promisify(execFile);
 const host = new URL(BAKERY_ORIGIN).host;
 const ownerRereadMs = (OWNER_REREAD_S + 60) * 1000;
-const expectedBooking = () => ({ ...bookingArgs(), party: "2", ...visitor });
 const installChecks = ["aw.manifest", "aw.network-valid", "aw.cors"];
 
 // Request traces can include signed demo headers. The screenshots contain no typed details.
@@ -31,6 +30,8 @@ test.use({ trace: "off", viewport: { width: 1440, height: 980 } });
 
 test("the bakery demo scores, reviews, installs, publishes and confirms two private bookings", async ({ page, request }, testInfo) => {
   test.setTimeout(150_000);
+  const date = bookingArgs().date;
+  const expectedBooking = { ...bookingArgs(date), party: "2", ...visitor };
   await resetUpstreamLog();
   const project = await mkdtemp(path.join(tmpdir(), "retrofit-bakery-rehearsal-"));
   const publicDir = path.join(project, "public");
@@ -70,7 +71,7 @@ test("the bakery demo scores, reviews, installs, publishes and confirms two priv
         const beforeReport = new URL(page.url()).pathname;
         await snap("02-before-score");
 
-        await askForBooking(page);
+        await askForBooking(page, date);
         const preview = page.getByRole("dialog");
         await expect(preview.getByRole("heading")).toHaveText("Preview only: nothing will be sent");
         await snap("03-dry-run");
@@ -140,7 +141,7 @@ test("the bakery demo scores, reviews, installs, publishes and confirms two priv
           await page.goto(`${BAKERY_ORIGIN}/assistant/`);
           await expect(page.locator("#assistant-status")).toHaveText("Using Retrofit's free AI.");
           await expect(page.getByPlaceholder("Paste your API key")).toBeHidden();
-          await askForBooking(page);
+          await askForBooking(page, date);
           const dialog = page.getByRole("dialog");
           await expect(dialog.getByRole("heading")).toHaveText("Review your booking request");
           await snap("07-installed-confirmation");
@@ -148,7 +149,7 @@ test("the bakery demo scores, reviews, installs, publishes and confirms two priv
           await dialog.getByRole("button", { name: "Request a table" }).click();
           await expect(page.locator("[data-retrofit-form-receipt]")).toContainText(/Reference LL-[A-F0-9]{6}/);
           await expect(page.locator("#ns-msgs")).toContainText("The bakery received your request.");
-          expect(installed.posts.map(Object.fromEntries)).toEqual([expectedBooking()]);
+          expect(installed.posts.map(Object.fromEntries)).toEqual([expectedBooking]);
         });
 
         await test.step("Get Harbor consent, read and confirm a booking in the bakery window", async () => {
@@ -164,7 +165,7 @@ test("the bakery demo scores, reviews, installs, publishes and confirms two priv
           await read.getByRole("button", { name: "Allow", exact: true }).click();
           await expect(page.locator("#ns-msgs")).toContainText(HARBOR_READ_ANSWER);
 
-          const book = await askHarbor(page, "book");
+          const book = await askHarbor(page, "book", date);
           await book.getByRole("button", { name: "Allow", exact: true }).click();
           const prompt = page.locator(".ns-action-window").last();
           const { popup, dialog } = await openBakeryWindow(page, prompt);
@@ -172,7 +173,7 @@ test("the bakery demo scores, reviews, installs, publishes and confirms two priv
           await enterBookingDetails(dialog);
           await dialog.getByRole("button", { name: "Request a table" }).click();
           await expect(page.locator("#ns-msgs")).toContainText(HARBOR_BOOK_ANSWER);
-          expect(installed.posts.map(Object.fromEntries)).toEqual([expectedBooking(), expectedBooking()]);
+          expect(installed.posts.map(Object.fromEntries)).toEqual([expectedBooking, expectedBooking]);
         });
 
         const requests = (await upstreamLog()).flatMap(({ body }) => body ? [body] : []);

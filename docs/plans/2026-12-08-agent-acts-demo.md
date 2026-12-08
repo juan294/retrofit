@@ -61,7 +61,7 @@ Manual (Juan):
 | A demo origin's free-AI token expires or the pool cap is reached | The assistant status line shows the free path's existing visitor text and offers the AI model settings | A new token is fetched on the next boot; caps reset by the existing rules | Phase 3 token expiry and cap cases |
 | An origin outside the allow-list asks for a token | 403 with "Open Retrofit at its own address to use the free AI." (existing text); the bundle then shows the key panel | The owner adds a key or the origin is allow-listed by Juan | Phase 3 cross-origin refusal case |
 | A partner not listed in `bridge/partners.json` asks for a booking | The partner's agent gets no booking tool, only shared reads, and its instructions say to give the bakery's link | The owner lists the partner's origin | Phase 4 bridge catalog case |
-| The browser blocks the booking window | The runtime's own chat message with an Open button (`ui.js`, `setActionWindowPrompt`) | The visitor presses Open; after 3 minutes the call ends `unknown` | Phase 4 e2e popup case |
+| The browser blocks the booking window | The runtime's own chat message with an Open button (`ui.js`, `setActionWindowPrompt`) | The visitor can retry Open before the 120-second bridge handshake deadline. If the prompt is still open when that deadline expires, a late Open closes without sending the action. The 180-second execution timeout applies only after the handshake | Phase 4 e2e popup case |
 | The visitor cancels in the booking window | The partner agent gets `ok: false` with "The visitor cancelled. Nothing was booked." | Ends at once | Phase 4 e2e cancel case |
 
 ## Consumer sweep

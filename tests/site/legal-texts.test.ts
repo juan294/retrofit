@@ -59,6 +59,7 @@ describe("privacy notice accuracy", () => {
     expect(privacy).not.toContain("number of tokens");
     expect(privacy).toContain("usage and cost counts");
     expect(privacy).toContain("never stores the conversation");
+    expect(privacy).toContain("keeps this token in the current browser tab so a reload can reuse it");
   });
 
   // P2-R3. Fails if the notice hides the sign-in email (sent through Supabase Auth with Amazon SES) or says other email is sent.

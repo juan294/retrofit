@@ -4,6 +4,9 @@ const SUBMIT_TIMEOUT_MS = 8_000;
 const URL_ENCODED = "application/x-www-form-urlencoded";
 const ENCODINGS = new Set([URL_ENCODED, "multipart/form-data"]);
 const BUTTON_TYPES = new Set(["submit", "button", "reset", "image"]);
+// Match the optional native constraints stored with newly captured form fields.
+const FORM_NATIVE_CONSTRAINTS = ["minlength", "pattern", "step", "multiple", "size"];
+const SUBMISSION_ATTRIBUTES = [...FORM_NATIVE_CONSTRAINTS, "type", "required", "min", "max", "maxlength", "value"];
 const LENGTH_TYPES = new Set(["text", "textarea", "search", "url", "email", "tel"]);
 const INERT_LABEL_TAGS = new Set(["script", "style", "noscript", "template", "textarea", "select", "option", "datalist"]);
 const BLOCK_LABEL_TAGS = new Set("address article aside blockquote br dd details dialog div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section summary table tbody td tfoot th thead tr ul".split(" "));
@@ -35,10 +38,12 @@ export function loadFormInventory({ signal } = {}) {
   return inventory;
 }
 
+class FormOriginError extends Error {}
+
 function ownUrl(value, base = location.href) {
   const url = new URL(value, base);
   if (!["http:", "https:"].includes(url.protocol) || url.origin !== location.origin || url.username || url.password) {
-    throw new Error("The form is available only on the site's own origin.");
+    throw new FormOriginError();
   }
   return url;
 }
@@ -173,8 +178,17 @@ function matchesFields(live, expected) {
     const current = live.fields.get(field.name);
     return current && ["type", "label", "required", "min", "max", "maxLength", "autocomplete", "placeholder", "accessibleLabel"]
       .every(key => current[key] === field[key]) &&
+      (field.nativeConstraints === undefined || FORM_NATIVE_CONSTRAINTS.every(key =>
+        live.elements.get(field.name)[0].getAttribute(key) === (field.nativeConstraints[key] ?? null))) &&
       same(current.options?.map(({ value, label }) => [value, label]), field.options?.map(({ value, label }) => [value, label]));
   });
+}
+
+function submissionRules({ hidden, elements }) {
+  // Field order, hidden values and default step bases can affect the request.
+  return [[...hidden], [...elements].map(([name, controls]) => [name,
+    controls.map(control => SUBMISSION_ATTRIBUTES.map(key => control.getAttribute(key))),
+  ])];
 }
 
 function readLiveForm(page, pageUrl, actionUrl, expected) {
@@ -185,7 +199,7 @@ function readLiveForm(page, pageUrl, actionUrl, expected) {
   const matches = [];
   for (const form of Array.from(page.querySelectorAll("form")).slice(0, 50)) {
     if (form.hasAttribute("onsubmit") || form.closest("[data-nsdeploy-ignore],[data-nsdeploy-ui]")) continue;
-    if (form.querySelectorAll("[form],[formaction],[formmethod],[formenctype],select[multiple]").length) continue;
+    if (form.querySelectorAll("[form],[formaction],[formmethod],[formenctype],[dirname],select[multiple]").length) continue;
     const id = form.getAttribute("id");
     if (id && associatedIds.has(id)) continue;
     const rawAction = (form.getAttribute("action") ?? "").trim();
@@ -201,12 +215,26 @@ function readLiveForm(page, pageUrl, actionUrl, expected) {
     const live = readControls(form, labels);
     if (matchesFields(live, expected)) matches.push(live);
   }
-  return matches.length === 1 ? matches[0] : null;
+  const [first, ...others] = matches;
+  if (!first) return null;
+  if (others.length) {
+    const rules = submissionRules(first);
+    if (!others.every(match => same(submissionRules(match), rules))) return null;
+  }
+  return first;
 }
 
 export async function inspectLiveForm(action, signal) {
-  const pageUrl = ownUrl(action.pageUrl);
-  const actionUrl = ownUrl(action.actionUrl);
+  let pageUrl, actionUrl;
+  try {
+    pageUrl = ownUrl(action.pageUrl);
+    actionUrl = ownUrl(action.actionUrl);
+  } catch (error) {
+    if (error instanceof FormOriginError) {
+      throw new FormOriginError(`This form can be submitted only on the site's own origin. Use the page: ${action.pageUrl}`);
+    }
+    throw new Error(changedForm(action));
+  }
   if (action.method !== "post" || !ENCODINGS.has(action.enctype)) throw new Error(changedForm(action));
   let live;
   try {
@@ -291,8 +319,9 @@ export async function submitConfirmedForm(action, args, personal, { signal, onUn
   let live;
   try {
     live = await inspectLiveForm(action, signal);
-  } catch {
-    return { ok: false, reason: changedForm(action), pageUrl: action.pageUrl };
+  } catch (error) {
+    const reason = error instanceof FormOriginError ? error.message : changedForm(action);
+    return { ok: false, reason, pageUrl: action.pageUrl };
   }
   if (signal?.aborted) return { ok: false, reason: "Confirmation closed before sending.", pageUrl: action.pageUrl };
   if (!acceptsFormValues(action, live, args, personal)) {

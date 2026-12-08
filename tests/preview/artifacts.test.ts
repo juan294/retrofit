@@ -176,7 +176,9 @@ it("serves the form inventory and browser assets only to the preview owner", asy
   const inventory = await get(["site-forms.json"]);
   expect(inventory.status).toBe(200);
   expectPreviewHeaders(inventory);
-  expect(await inventory.json()).toMatchObject({ mode: "dryRun", actions: expect.any(Array), skipped: expect.any(Array) });
+  expect(await inventory.json()).toMatchObject({ mode: "dryRun", actions: expect.arrayContaining([
+    expect.objectContaining({ kind: "order" }), expect.objectContaining({ kind: "contact" }),
+  ]), skipped: [] });
   for (const [file, type] of [
     ["site-actions.js", "text/javascript; charset=utf-8"],
     ["form-dialog.js", "text/javascript; charset=utf-8"],

@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { load, type CheerioAPI } from "cheerio";
 import {
+  FORM_NATIVE_CONSTRAINTS,
   KEPT_HEADERS,
   MAX_FORMS,
   MAX_FORM_INPUTS,
@@ -202,6 +203,8 @@ function extractLinks($: CheerioAPI, base: string, host: string): LinkExtract[] 
   return [...links.values()];
 }
 
+const STEP_BASE_TYPES = new Set(["number", "date", "datetime-local", "time", "month", "week"]);
+
 function extractForms($: CheerioAPI, pageUrl: string, base: string): FormExtract[] {
   const labelText = (el: unknown): string | null => {
     if (!el) return null;
@@ -243,8 +246,9 @@ function extractForms($: CheerioAPI, pageUrl: string, base: string): FormExtract
     const submit = submitters.first();
     let unsupportedControls = controls.length > MAX_FORM_INPUTS ||
       externallyAssociated.has($form.attr("id") ?? "") ||
-      $form.find("[form],[formaction],[formmethod],[formenctype],select[multiple],input[type=image i]").length > 0 ||
+      $form.find("[form],[formaction],[formmethod],[formenctype],[dirname],select[multiple],input[type=image i]").length > 0 ||
       submitters.filter("[name]").length > 0;
+    let hasStepBaseValue = false;
     const radios = new Map<string, FormInput>();
     const inputs: FormInput[] = controls.slice(0, MAX_FORM_INPUTS).map((field) => {
       const $field = $(field);
@@ -264,6 +268,9 @@ function extractForms($: CheerioAPI, pageUrl: string, base: string): FormExtract
       const input: FormInput = { name, type, label, hidden };
       if ($field.is("[disabled]") || $field.closest("fieldset[disabled]").length) input.disabled = true;
       if (hidden) return input;
+      if (name && !input.disabled && STEP_BASE_TYPES.has(type) && $field.attr("value") !== undefined) {
+        hasStepBaseValue = true;
+      }
       if (name && !input.disabled && ($field.is("[readonly]") || $field.closest('[hidden],[aria-hidden="true"],[inert]').length)) {
         unsupportedControls = true;
       }
@@ -275,6 +282,13 @@ function extractForms($: CheerioAPI, pageUrl: string, base: string): FormExtract
       for (const key of ["min", "max", "autocomplete", "placeholder"] as const) {
         const value = cleanText($field.attr(key) ?? "", 256);
         if (value) input[key] = value;
+      }
+      input.nativeConstraints = {};
+      for (const key of FORM_NATIVE_CONSTRAINTS) {
+        const value = $field.attr(key);
+        if (value === undefined) continue;
+        if (value.length > 256 || scrubEmails(value) !== value) unsupportedControls = true;
+        else input.nativeConstraints[key] = value;
       }
       const maxLength = $field.attr("maxlength");
       if (maxLength && /^\d+$/.test(maxLength) && Number.isSafeInteger(Number(maxLength))) input.maxLength = Number(maxLength);
@@ -311,6 +325,7 @@ function extractForms($: CheerioAPI, pageUrl: string, base: string): FormExtract
       hasInlineHandler: $form.attr("onsubmit") !== undefined,
       ...(action && action === resolved?.href && !resolved.username && !resolved.password ? {} : { invalidAction: true }),
       ...(unsupportedControls ? { unsupportedControls } : {}),
+      ...(hasStepBaseValue ? { hasStepBaseValue } : {}),
     };
   });
 }

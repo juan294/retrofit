@@ -118,8 +118,93 @@ describe("generated form tools", () => {
   ])("excludes unsafe or unsupported controls: %s", (controls) => {
     const { actions, skipped } = formActions(snapshot(makeForm("/book", controls)));
     expect(actions).toEqual([]);
-    expect(skipped).toHaveLength(1);
-    expect(skipped[0]!.reason).toMatch(/sensitive|unsupported/i);
+    const reason = controls.includes('type="checkbox"') ? "This form uses unsupported controls." : "This form requests sensitive payment, identity or security information.";
+    expect(skipped).toEqual([{ pageUrl: origin + "/", reason }]);
+  });
+
+  it("keeps address and birth dates in the confirmation form and out of model arguments", () => {
+    const { actions, skipped } = formActions(snapshot(makeForm("/book", `<label>Birthday<input type="date" name="dob"></label>
+      <label>City<input name="city"></label><label>ZIP<input name="postal_code" type="number"></label>
+      <label>Birth month<input name="birth_month" type="month"></label>
+      <label>Booking date<input type="date" name="booking_date"></label>`)));
+    expect(skipped).toEqual([]);
+    expect(Object.keys(actions[0]!.inputSchema.properties)).toEqual(["booking_date"]);
+    expect(actions[0]!.personalFields.map(({ name, type }) => [name, type])).toEqual([
+      ["dob", "date"], ["city", "text"], ["postal_code", "number"], ["birth_month", "month"],
+    ]);
+  });
+
+  it("uses one action for an equivalent footer across pages before reserving room for booking", () => {
+    const footer = makeForm("/newsletter", '<input name="email" type="email" required>', "Newsletter");
+    const recurring = snapshot(footer).pages[0]!;
+    const booking = snapshot(makeForm("/book", '<label>Guests<input name="party" type="number" required></label>')).pages[0]!;
+    const full = {
+      ...snapshot(""),
+      pages: [...Array.from({ length: 8 }, (_, i) => ({ ...recurring, url: `${origin}/page-${i}` })), { ...booking, url: origin + "/booking" }],
+    };
+    const { actions, skipped } = formActions(full);
+    expect(actions.map(({ name, pageUrl }) => ({ name, pageUrl }))).toEqual([
+      { name: "sign_up", pageUrl: origin + "/page-0" },
+      { name: "request_booking", pageUrl: origin + "/booking" },
+    ]);
+    expect(formActions(agentSnapshot(full)).actions).toEqual(actions);
+    expect(skipped).toEqual([]);
+  });
+
+  it.each(["hidden controls", "legacy metadata"])("reserves action slots for distinct forms ahead of repeats with %s", (source) => {
+    const booking = snapshot(makeForm("/book", '<label>Guests<input name="party" type="number" required></label>')).pages[0]!;
+    const copies = Array.from({ length: 8 }, (_, i) => {
+      const hidden = source === "hidden controls" ? `<input type="hidden" name="csrf" value="token-${i}">` : "";
+      const page = snapshot(makeForm("/newsletter", '<input name="email" type="email" required>' + hidden, "Newsletter")).pages[0]!;
+      if (source === "legacy metadata") {
+        for (const field of page.forms?.[0]?.inputs ?? []) delete field.nativeConstraints;
+      }
+      return { ...page, url: `${origin}/page-${i}` };
+    });
+    const full = { ...snapshot(""), pages: [...copies, { ...booking, url: origin + "/booking" }] };
+    const { actions, skipped } = formActions(full);
+    expect(actions.map(({ name }) => name)).toEqual([
+      "sign_up", "request_booking", "sign_up_2", "sign_up_3", "sign_up_4", "sign_up_5",
+    ]);
+    expect(actions[0]!.pageUrl).toBe(origin + "/page-0");
+    expect(skipped).toEqual(copies.slice(5).map(({ url }) => ({ pageUrl: url, reason: "This site already has six form actions." })));
+    expect(formActions(agentSnapshot(full)).actions).toEqual(actions);
+  });
+
+  it("keeps forms with opaque step bases separate across pages without storing their defaults", () => {
+    const controls = (value: string) => `<label>Guests<input name="party" type="number" required step="1" value="${value}"></label>`;
+    const before = snapshot(makeForm("/book", controls("1.234567")));
+    const after = snapshot(makeForm("/book", controls("1.765432")));
+    const full = { ...before, pages: [{ ...before.pages[0]!, url: origin + "/a" }, { ...after.pages[0]!, url: origin + "/b" }] };
+    const sanitized = agentSnapshot(full);
+    expect(formActions(sanitized).actions.map(({ pageUrl }) => pageUrl)).toEqual([origin + "/a", origin + "/b"]);
+    expect(JSON.stringify(sanitized)).not.toMatch(/1\.234567|1\.765432/);
+  });
+
+  it("offers one action when same-page forms only differ in an opaque step base", () => {
+    const control = (value: string) => `<label>Guests<input name="party" type="number" step="1"${value}></label>`;
+    const full = snapshot(makeForm("/book", control("")) + makeForm("/book", control(' value="1.5"')));
+    expect(formActions(full).actions.map(({ name }) => name)).toEqual(["request_booking"]);
+    expect(formActions(agentSnapshot(full)).actions).toEqual(formActions(full).actions);
+  });
+
+  it("keeps same-endpoint forms with different native rules as distinct actions", () => {
+    const control = (step: string) => `<label>Guests<input name="party" type="number" required step="${step}"></label>`;
+    const { actions, skipped } = formActions(snapshot(makeForm("/book", control("1")) + makeForm("/book", control("0.5"))));
+    expect(actions.map(({ name }) => name)).toEqual(["request_booking", "request_booking_2"]);
+    expect(actions.map(({ agentFields }) => agentFields[0])).toMatchObject([
+      { name: "party", nativeConstraints: { step: "1" } },
+      { name: "party", nativeConstraints: { step: "0.5" } },
+    ]);
+    expect(skipped).toEqual([]);
+  });
+
+  it("keeps cross-page same-signature forms with opaque hidden controls separate", () => {
+    const repeated = snapshot(makeForm("/book", '<input name="note"><input name="product_id" type="hidden" value="10">'));
+    const page = repeated.pages[0]!;
+    const other = snapshot(makeForm("/book", '<input name="note"><input name="product_id" type="hidden" value="11">')).pages[0]!;
+    const { actions } = formActions({ ...repeated, pages: [{ ...page, url: origin + "/offer-a" }, { ...other, url: origin + "/offer-b" }] });
+    expect(actions.map(({ pageUrl }) => pageUrl)).toEqual([origin + "/offer-a", origin + "/offer-b"]);
   });
 
   it("leaves out a tool schema that exceeds the default router size limit", () => {
@@ -162,6 +247,24 @@ describe("generated form tools", () => {
     ]);
     expect(direct.skipped).toEqual([{ pageUrl: origin + "/", reason: expect.stringMatching(/inventory is full/) }]);
     expect(published.skipped).toEqual([]);
+  });
+
+  it("directs visitors to the source page when a form has no action", () => {
+    const unsupported = '<form method="get" action="/search"><input name="query"></form>';
+    const withActions = generateNetwork({
+      snapshot: snapshot(makeForm("/book", '<input name="note">') + unsupported),
+      publicOrigin: "https://retrofit.example",
+    });
+    expect(withActions.siteForms.skipped).toEqual([
+      { pageUrl: origin + "/", reason: "This is a search or look-up form." },
+    ]);
+    expect(withActions.network.tools[0]!.instructions).toContain(
+      "For tasks with no corresponding action, give the source page link and explain what the visitor can do there.",
+    );
+    const withoutActions = generateNetwork({ snapshot: snapshot(unsupported), publicOrigin: "https://retrofit.example" });
+    expect(withoutActions.network.tools[0]!.instructions).toContain(
+      'For an order, booking or purchase, give the page link and say "I can\'t do this for you in this preview."',
+    );
   });
 
   it("writes the exact form artifact for preview, published and installed targets", () => {

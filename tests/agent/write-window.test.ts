@@ -97,7 +97,7 @@ describe("partner write confirmation", () => {
       const ask = vi.fn(answers);
       vi.stubGlobal("fetch", fetch);
       const context = { callerOrigin: harbor };
-      expect(await module.executeWriteWindow(action, [harbor], { party: "2", email: privateEmail }, context, { ask })).toEqual({
+      expect(await module.executeWriteWindow(action, [harbor], { party: "2" }, context, { ask })).toEqual({
         ok: false, reason: expect.stringContaining("Check the form arguments"),
       });
       expect(fetch).not.toHaveBeenCalled();

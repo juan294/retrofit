@@ -4,11 +4,14 @@ import { ActionRegistry } from "../../tools/agentic-web/runtime/actions.js";
 import { websiteToolRefusal } from "../../tools/agentic-web/runtime/runner.js";
 import { registerFormActions } from "../../public/site-assets/site-actions.js";
 import { reviewFormAction } from "../../public/site-assets/form-dialog.js";
+import { submitConfirmedForm } from "../../public/site-assets/form-submit.js";
+import { extractPage } from "@/lib/fetch/extract";
+import { formActions, type FormAction } from "@/lib/generate/forms";
 
 const origin = "https://bakery.example";
 const pageUrl = `${origin}/book`;
 const actionUrl = `${origin}/api/book`;
-const form = {
+const form: FormAction = {
   name: "request_booking",
   description: "Request a table.",
   kind: "booking",
@@ -16,7 +19,7 @@ const form = {
   actionUrl,
   method: "post",
   enctype: "application/x-www-form-urlencoded",
-  inputSchema: { type: "object", properties: { party: { type: "number", minimum: 1 } }, required: ["party"], additionalProperties: false },
+  inputSchema: { type: "object", properties: { party: { type: "number", minimum: 1, description: "Party size." } }, required: ["party"], additionalProperties: false },
   agentFields: [{ name: "party", label: "Party size", type: "number", required: true, min: "1" }],
   personalFields: [{ name: "email", label: "Email", type: "email", required: true, autocomplete: "email" }],
   hiddenFields: ["csrf"],
@@ -35,9 +38,9 @@ const html = (body: string, status = 200) => new Response(body, {
   status, headers: { "content-type": "text/html; charset=utf-8" },
 });
 
-function setup(mode: "installed" | "dryRun" = "installed", onReceipt = vi.fn(), localOrigin = mode === "installed" ? origin : "https://retrofit.example", payload = args) {
+function setup(mode: "installed" | "dryRun" = "installed", onReceipt = vi.fn(), localOrigin = mode === "installed" ? origin : "https://retrofit.example", payload = args, action = form) {
   vi.stubGlobal("location", new URL(localOrigin));
-  const catalog = { actions: [{ ...form }], mode, skipped: [] };
+  const catalog = { actions: [{ ...action }], mode, skipped: [] };
   const registry = new ActionRegistry();
   registerFormActions({ register: (definition: unknown) => registry.register({ base: localOrigin, network: "test" }, definition) }, catalog);
   const entry = [...registry.entries.values()][0]!;
@@ -141,14 +144,84 @@ describe("confirmed form actions", () => {
     expect(onReceipt).toHaveBeenCalledWith(expect.objectContaining({ reference: "LL-A1B2C3" }));
   });
 
+  it("sends one POST when same-page forms have identical controls, rules and hidden values", async () => {
+    mockDocument();
+    const fetch = vi.fn(async (_url: URL, init: RequestInit) => init.method === "POST" ? html("<p>Received.</p>") : html(live + live));
+    vi.stubGlobal("fetch", fetch);
+    const { run } = setup();
+    expect(await run()).toMatchObject({ status: "succeeded", result: { ok: true, status: 200 } });
+    expect(fetch.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(1);
+  });
+
   it.each([
-    live.replace('name="party"', 'name="guests"'),
-    live.replace('method="POST"', 'method="get"'),
-    live.replace('action="/api/book"', 'action="https://another.example/collect"'),
-    live.replace('type="number"', 'type="password"'),
-    live.replace('type="number"', 'type="number" readonly'),
-    live.replace('<button type="submit">', '<button type="submit" name="operation">'),
-  ])("closes a changed form before showing the visitor inputs", async (changed) => {
+    ["hidden value", live.replace("fresh-token", "other-token")],
+    ["number step", live.replace('min="1"', 'min="1" step="0.5"')],
+    ["email pattern", live.replace('autocomplete="email"', 'autocomplete="email" pattern=".+@example.test"')],
+    ["numeric default", live.replace('type="number"', 'type="number" value="0.5"')],
+  ])("refuses ambiguous live duplicates when the %s differs", async (_reason, second) => {
+    mockDocument();
+    const fetch = vi.fn(async (_url: URL, _init: RequestInit) => html(live + second));
+    vi.stubGlobal("fetch", fetch);
+    const { registry, plan, catalog } = setup();
+    const ask = vi.fn(answers);
+    await expect(registry.execute(plan, (items: unknown[]) => reviewFormAction(items, catalog, { ask }), "ambiguous"))
+      .rejects.toThrow("This form changed since Retrofit read the site.");
+    expect(ask).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.some(([, init]) => init.method === "POST")).toBe(false);
+  });
+
+  it("selects the same-page form whose native rules match the captured action", async () => {
+    mockDocument();
+    const original = live.replace('min="1"', 'min="1" step="1"');
+    const alternative = live.replace('min="1"', 'min="1" step="0.5"').replace("fresh-token", "selected-token");
+    const document = original + alternative;
+    const extracted = extractPage({ url: pageUrl, html: document, headers: {} });
+    const { actions } = formActions({
+      source: origin, host: "bakery.example", fetchedAt: "2026-12-08T00:00:00Z", pages: [extracted], records: {},
+    });
+    const selected = actions[1]!;
+    const fetch = vi.fn(async (_url: URL, init: RequestInit) => init.method === "POST" ? html("<p>Received.</p>") : html(document));
+    vi.stubGlobal("fetch", fetch);
+    const { run } = setup("installed", vi.fn(), origin, args, selected);
+    expect(await run()).toMatchObject({ status: "succeeded", result: { ok: true, status: 200 } });
+    expect(String(fetch.mock.calls.at(-1)?.[1].body)).toBe("party=2&email=never-forward%40example.test&csrf=selected-token");
+  });
+
+  it("preserves multipart form data and lets the browser choose the boundary", async () => {
+    mockDocument();
+    const multipart = live.replace('method="POST"', 'method="POST" enctype="multipart/form-data"');
+    const fetch = vi.fn(async (_url: URL, init: RequestInit) => init.method === "POST" ? html("<p>Received.</p>") : html(multipart));
+    vi.stubGlobal("fetch", fetch);
+    const { run } = setup("installed", vi.fn(), origin, args, { ...form, enctype: "multipart/form-data" });
+    expect(await run()).toMatchObject({ status: "succeeded", result: { ok: true, status: 200 } });
+    const posts = fetch.mock.calls.filter(([, init]) => init.method === "POST");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]![1].body).toBeInstanceOf(FormData);
+    expect(Object.fromEntries(posts[0]![1].body as FormData)).toEqual({ party: "2", email, csrf: "fresh-token" });
+    expect(new Headers(posts[0]![1].headers).has("content-type")).toBe(false);
+  });
+
+  it("explains an installed origin mismatch without fetching another origin", async () => {
+    vi.stubGlobal("location", new URL("https://www.bakery.example"));
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const reason = `This form can be submitted only on the site's own origin. Use the page: ${pageUrl}`;
+    await expect(submitConfirmedForm(form, args, { email })).resolves.toEqual({ ok: false, reason, pageUrl });
+    const ask = vi.fn(answers);
+    const item = { action: form.name, origin: location.origin, effect: "irreversible", arguments: args };
+    await expect(reviewFormAction([item], { mode: "installed", actions: [form] }, { ask })).rejects.toThrow(reason);
+    expect(ask).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["field name", live.replace('name="party"', 'name="guests"')],
+    ["method", live.replace('method="POST"', 'method="get"')],
+    ["action origin", live.replace('action="/api/book"', 'action="https://another.example/collect"')],
+    ["input type", live.replace('type="number"', 'type="password"')],
+    ["read-only rule", live.replace('type="number"', 'type="number" readonly')],
+    ["submit button name", live.replace('<button type="submit">', '<button type="submit" name="operation">')],
+  ])("closes a form before showing the visitor inputs when the %s changes", async (_reason, changed) => {
     mockDocument();
     const fetch = vi.fn(async (_url: URL, _init: RequestInit) => html(changed));
     vi.stubGlobal("fetch", fetch);
@@ -172,7 +245,10 @@ describe("confirmed form actions", () => {
     expect(fetch.mock.calls.some(([, init]) => init.method === "POST")).toBe(false);
   });
 
-  it.each(["", "short@example.test"])("refuses a required or too-short personal value before POST", async value => {
+  it.each([
+    ["missing required", ""],
+    ["too-short", "short@example.test"],
+  ])("refuses a %s personal value before POST", async (_reason, value) => {
     mockDocument();
     const constrained = live.replace('autocomplete="email"', 'autocomplete="email" minlength="25"');
     const fetch = vi.fn(async (_url: URL, _init: RequestInit) => html(constrained));

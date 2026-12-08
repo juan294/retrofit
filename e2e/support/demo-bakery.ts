@@ -12,8 +12,8 @@ import { lastToolResult, toolNames, type ChatBody, type Script } from "./mock-ro
 export const BAKERY_ORIGIN = "http://127.0.0.1:3012";
 export const BAKERY_POST = BAKERY_ORIGIN + "/api/book";
 export const visitor = { name: "Rosa Demo", email: "rosa-demo@example.test", phone: "+1 555 010 3012" };
-export function bookingArgs() {
-  return { date: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10), time: "12:30", party: 2, seating: "inside" };
+export function bookingArgs(date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)) {
+  return { date, time: "12:30", party: 2, seating: "inside" };
 }
 
 export const bookingScript: Script = (body) => {
@@ -28,8 +28,9 @@ export const bookingScript: Script = (body) => {
     if (result.includes('"ok":true')) return { text: "The bakery received your request." };
     return { text: "The request was refused." };
   }
-  if (toolNames(body).includes("website_request_booking")) {
-    return { call: [{ name: "website_request_booking", args: bookingArgs() }] };
+  const date = body.messages.findLast(message => message.role === "user")?.content?.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
+  if (date && toolNames(body).includes("website_request_booking")) {
+    return { call: [{ name: "website_request_booking", args: bookingArgs(date) }] };
   }
   return { text: "The bakery booking action was unavailable." };
 };
@@ -84,10 +85,10 @@ export async function downloadBakeryBundle(page: Page, testInfo: TestInfo) {
   }
 }
 
-export async function askForBooking(page: Page) {
+export async function askForBooking(page: Page, date = bookingArgs().date) {
   const input = page.locator("#ns-input");
   await expect(input).toBeEnabled();
-  await input.fill(`Request a table for two inside on ${bookingArgs().date} at 12:30.`);
+  await input.fill(`Request a table for two inside on ${date} at 12:30.`);
   await input.press("Enter");
 }
 

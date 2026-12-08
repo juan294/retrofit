@@ -24,10 +24,11 @@ async function registerBridge(
   partners: unknown,
   assertEntries: (registry: InstanceType<typeof ActionRegistry>, fetch: ReturnType<typeof mockBridgeFetch>) => Promise<void>,
   abortInventory = false,
+  ownerOrigin = owner,
 ) {
   await withBridgeAssets(mode === "installed" ? "write" : "read", async assetUrl => {
     const fetch = mockBridgeFetch(mode, partners, abortInventory);
-    vi.stubGlobal("location", new URL(owner));
+    vi.stubGlobal("location", new URL(ownerOrigin));
     vi.stubGlobal("fetch", fetch);
     const module = await import(/* @vite-ignore */ assetUrl("bridge-actions.js")) as {
       registerActions: (actions: { register: (definition: object) => string }) => Promise<void>;
@@ -89,10 +90,20 @@ describe("generated site bridges", () => {
     { bookingPartners: [harbor + "/"] },
     { bookingPartners: ["https://secrets@harbor.example"] },
     { bookingPartners: ["data:text/plain,wrong"] },
+    { bookingPartners: ["http://harbor.example"] },
+    { bookingPartners: ["http://127.0.0.1:3010"] },
+    { bookingPartners: ["http://demo-harbor.fixture.test:3010"] },
   ])("retains reads without writes when the owner list is empty, missing or malformed (%j)", async partners => {
     await registerBridge("installed", partners, async registry => {
       expect([...registry.entries.values()].map(entry => entry.name)).toEqual(["search_site_content", "get_site_records"]);
     });
+  });
+
+  it("accepts the exact named Harbor fixture only from the loopback bakery fixture", async () => {
+    const fixture = "http://demo-harbor.fixture.test:3010";
+    await registerBridge("installed", { bookingPartners: [fixture] }, async registry => {
+      expect([...registry.entries.values()].find(entry => entry.name === "request_booking")?.callerOrigins).toEqual([fixture]);
+    }, false, "http://127.0.0.1:3012");
   });
 
   it("offers only booking, order and contact to an exact allow-listed origin", async () => {
@@ -104,10 +115,9 @@ describe("generated site bridges", () => {
         expect(write).toMatchObject({ availability: "bridge", callerOrigins: [harbor], confirmsInWindow: true, inputSchema });
       }
       const manifest = { actions: { agentTools: ["request_booking"] } };
-      const bookingFor = (caller: string) => writes.find(entry => entry.name === "request_booking" && entry.callerOrigins.includes(caller));
-      expect(websiteToolRefusal({ isTop: false, manifest }, bookingFor(harbor))).toBe("");
-      expect(websiteToolRefusal({ isTop: false, manifest }, bookingFor(outsider))).toBe("no such action is registered for this network");
-      expect(await bookingFor(harbor)!.execute({ party: 2 }, { callerOrigin: outsider })).toEqual({
+      const bookingEntry = writes.find(entry => entry.name === "request_booking")!;
+      expect(websiteToolRefusal({ isTop: false, manifest }, bookingEntry)).toBe("");
+      expect(await bookingEntry.execute({ party: 2 }, { callerOrigin: outsider })).toEqual({
         ok: false, reason: "This site did not allow the requesting origin to submit forms.",
       });
     });

@@ -1,12 +1,21 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readFile, readdir, realpath, rm, rmdir, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { bundleFiles } from "@/lib/bundle/files";
 import { installBundle } from "../../tools/demo/install-bundle.mjs";
 import { snapshotOf } from "../helpers/agent-snapshot";
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...fs, link: vi.fn(fs.link) };
+});
+
+const { link: realLink } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+afterEach(() => vi.mocked(link).mockReset());
 
 const install = new URL("../../tools/demo/install-bundle.mjs", import.meta.url);
 const build = async () => bundleFiles(snapshotOf("bakery.example", "2026-12-08T00:00:00Z"));
@@ -47,6 +56,14 @@ async function unchanged(bakery: string, publicDir: string, expectedConfig: unkn
   expect(JSON.parse(await readFile(join(bakery, "vercel.json"), "utf8"))).toEqual(expectedConfig);
   expect((await readdir(publicDir)).sort()).toEqual([".well-known", "index.html", ...additional].sort());
   expect(await readFile(join(publicDir, "index.html"), "utf8")).toBe("before bakery HTML");
+}
+
+async function rolledBack(bakery: string, publicDir: string, config: string, additional: string[] = []) {
+  await unchanged(bakery, publicDir, JSON.parse(config), additional);
+  expect(await readFile(join(bakery, "vercel.json"), "utf8")).toBe(config);
+  expect(await readdir(join(publicDir, ".well-known"))).toEqual(["keep.txt"]);
+  expect(await readFile(join(publicDir, ".well-known", "keep.txt"), "utf8")).toBe("existing discovery record");
+  expect((await readdir(bakery)).sort()).toEqual(["public", "vercel.json"]);
 }
 
 describe("install the actual Retrofit download into a disposable bakery copy", () => {
@@ -111,10 +128,95 @@ describe("install the actual Retrofit download into a disposable bakery copy", (
     });
   });
 
-  it("admits only one of two concurrent installations and keeps a complete installation", async () => {
+  it("refuses the original bakery even when it is reached through a symbolic link", async () => {
+    const root = await mkdtemp(join(tmpdir(), "retrofit-demo-install-guard-"));
+    try {
+      const originalBakery = fileURLToPath(new URL("../../demo-sites/bakery", import.meta.url));
+      const bakeryAlias = join(root, "bakery");
+      const emptyBundle = join(root, "bundle");
+      await symlink(originalBakery, bakeryAlias);
+      // An incomplete extraction keeps the checked-in bakery safe even if the guard fails.
+      await mkdir(emptyBundle);
+      for (const bakery of [originalBakery, bakeryAlias]) {
+        await expect(installBundle(emptyBundle, bakery)).rejects.toMatchObject({
+          message: "Use a separate temporary bakery copy and extracted bundle.",
+        });
+      }
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("rolls back installed files when the Vercel configuration changes and permits a retry", async () => {
     await withCopies(async ({ bundle, bakery, publicDir }) => {
-      const outcomes = await Promise.allSettled([installBundle(bundle, bakery), installBundle(bundle, bakery)]);
-      expect(outcomes.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+      const updatedConfig = JSON.stringify({ ...existingConfig, cleanUrls: false }, null, 2);
+      vi.mocked(link).mockImplementationOnce(async (source, target) => {
+        await realLink(source, target);
+        await writeFile(join(bakery, "vercel.json"), updatedConfig);
+      });
+
+      await expect(installBundle(bundle, bakery)).rejects.toMatchObject({
+        message: "The bakery's Vercel configuration changed during installation.",
+      });
+      await rolledBack(bakery, publicDir, updatedConfig);
+      await installBundle(bundle, bakery);
+      expect(await readFile(join(publicDir, "agent-manifest.json"))).toEqual(await readFile(join(bundle, "site/agent-manifest.json")));
+      expect(JSON.parse(await readFile(join(bakery, "vercel.json"), "utf8")).cleanUrls).toBe(false);
+    });
+  }, 20_000);
+
+  it("reports a rollback failure while preserving a concurrently added file and other bakery data", async () => {
+    await withCopies(async ({ bundle, bakery, publicDir }) => {
+      const assistant = join(await realpath(publicDir), "assistant");
+      const addedFile = join(assistant, "concurrent.html");
+      const updatedConfig = JSON.stringify({ ...existingConfig, cleanUrls: false }, null, 2);
+      vi.mocked(link).mockImplementationOnce(async (source, target) => {
+        await realLink(source, target);
+        await writeFile(addedFile, "added during installation");
+        await writeFile(join(bakery, "vercel.json"), updatedConfig);
+      });
+
+      await expect(installBundle(bundle, bakery)).rejects.toMatchObject({
+        name: "AggregateError",
+        message: "Installation failed and could not remove every installed entry.",
+        errors: [
+          expect.objectContaining({ message: "The bakery's Vercel configuration changed during installation." }),
+          expect.objectContaining({ code: "ENOTEMPTY", path: assistant }),
+        ],
+      });
+      await rolledBack(bakery, publicDir, updatedConfig, ["assistant"]);
+      expect(await readdir(assistant)).toEqual(["concurrent.html"]);
+      expect(await readFile(addedFile, "utf8")).toBe("added during installation");
+
+      await rm(addedFile);
+      await rmdir(assistant);
+      await installBundle(bundle, bakery);
+      expect(await readFile(join(publicDir, "assistant/index.html"))).toEqual(await readFile(join(bundle, "site/assistant/index.html")));
+    });
+  }, 20_000);
+
+  it("rejects a second concurrent installation at the exclusive lock and keeps a complete installation", async () => {
+    await withCopies(async ({ bundle, bakery, publicDir }) => {
+      const firstLink = Promise.withResolvers<void>();
+      const finish = Promise.withResolvers<void>();
+      vi.mocked(link).mockImplementationOnce(async (source, target) => {
+        await realLink(source, target);
+        firstLink.resolve();
+        await finish.promise;
+      });
+
+      const first = installBundle(bundle, bakery);
+      try {
+        await Promise.race([firstLink.promise, first]);
+        await expect(installBundle(bundle, bakery)).rejects.toMatchObject({
+          code: "EEXIST",
+          syscall: "open",
+          path: join(await realpath(bakery), ".retrofit-install.lock"),
+        });
+      } finally {
+        finish.resolve();
+        await first;
+      }
       const config = JSON.parse(await readFile(join(bakery, "vercel.json"), "utf8"));
       expect(config.headers.filter(({ source }: { source: string }) => source === "/agent-manifest.json")).toHaveLength(1);
       expect(await readFile(join(publicDir, "agent-manifest.json"), "utf8")).toBe(await readFile(join(bundle, "site/agent-manifest.json"), "utf8"));

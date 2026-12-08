@@ -173,7 +173,11 @@ describe("Harbor chat and bakery link", () => {
     const csp = page.headers["content-security-policy"]!;
     expect(csp).toMatch(/(?:^|; )script-src 'self'(?:;|$)/);
     expect(csp).toMatch(/(?:^|; )frame-src http:\/\/127\.0\.0\.1:3012(?:;|$)/);
-    expect(csp).toContain("connect-src 'self' http://127.0.0.1:3010 http://127.0.0.1:3012");
+    expect(csp.split("; ").find(directive => directive.startsWith("connect-src "))).toBe(
+      "connect-src 'self' http://127.0.0.1:3010 http://127.0.0.1:3012 " +
+      "https://api.otari.ai https://eu.api.otari.ai https://generativelanguage.googleapis.com " +
+      "https://api.groq.com https://openrouter.ai https://api.openai.com https://api.anthropic.com",
+    );
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toContain("unsafe-eval");
   });

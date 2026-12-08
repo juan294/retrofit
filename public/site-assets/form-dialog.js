@@ -10,7 +10,8 @@ const presentation = {
   signup: ["Review your sign-up", "Sign up"],
   other: ["Review the form", "Send form"],
 };
-const personalTypes = new Set(["text", "email", "tel", "url", "search"]);
+const boundedTypes = new Set(["date", "month", "number"]);
+const personalTypes = new Set(["text", "email", "tel", "url", "search", ...boundedTypes]);
 
 const states = new WeakMap();
 export function formReviewState(inventory) {
@@ -62,6 +63,13 @@ function createInput(field) {
   if (field.type === "textarea") return element("textarea");
   const input = element("input");
   input.type = personalTypes.has(field.type) ? field.type : "text";
+  if (boundedTypes.has(field.type)) {
+    if (field.min !== undefined) input.min = field.min;
+    if (field.max !== undefined) input.max = field.max;
+    // The live form still checks the exact step and its original base after review.
+    input.step = "any";
+  }
+  if (input.type === "email" && Object.hasOwn(field.nativeConstraints ?? {}, "multiple")) input.multiple = true;
   return input;
 }
 

@@ -175,10 +175,13 @@ it("serves a dry-run form inventory on a publication and an install inventory in
   const { d } = await published(snapshot);
   const response = await get(d, snapshot.host, "site-forms.json");
   expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({ mode: "dryRun", actions: expect.any(Array) });
+  const dryRun = await response.json();
+  expect(dryRun).toMatchObject({ mode: "dryRun", actions: expect.arrayContaining([
+    expect.objectContaining({ kind: "order" }), expect.objectContaining({ kind: "contact" }),
+  ]) });
   expect((await get(d, snapshot.host, "form-dialog.css")).headers.get("content-type")).toBe("text/css; charset=utf-8");
   const { entries, topFolder } = await bundleFiles(snapshot);
   const files = new Map(entries.map(({ path, bytes }) => [path, bytes.toString("utf8")]));
-  expect(JSON.parse(files.get(`${topFolder}/site/site-forms.json`)!)).toMatchObject({ mode: "installed", actions: expect.any(Array) });
+  expect(JSON.parse(files.get(`${topFolder}/site/site-forms.json`)!)).toMatchObject({ mode: "installed", actions: dryRun.actions });
   expect(files.get(`${topFolder}/site/assistant/site.js`)).toContain("installFormReview");
 });

@@ -72,7 +72,7 @@ export const PRIVACY: LegalDocument = {
       body: [
         "With your own AI key, your browser sends the conversation straight to the provider you chose. The key stays in your browser and never reaches Retrofit's servers.",
         "With Retrofit's free AI, Retrofit passes the conversation to its AI provider, Otari. Retrofit keeps usage and cost counts (calls per session and money spent) and never stores the conversation.",
-        "A demo site that offers Retrofit's free AI uses a short-lived access token tied to that site. It uses the same service and free limits.",
+        "A demo site that offers Retrofit's free AI uses a short-lived access token tied to that site. It keeps this token in the current browser tab so a reload can reuse it. The same service and free limits apply.",
       ],
     },
     {

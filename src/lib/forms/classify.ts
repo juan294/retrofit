@@ -11,7 +11,15 @@ const kinds = {
 const kindWords = Object.entries(kinds).map(([kind, words]) => [kind as keyof typeof kinds, words.split(" ")] as const);
 export type FormKind = keyof typeof kinds | "other";
 
-const personalWords = new Set("name firstname lastname fullname surname forename email mail phone telephone mobile street address postcode zipcode nombre apellido apellidos correo telefono movil direccion domicilio nom prenom courriel adresse vorname nachname telefon mobil strasse anschrift postleitzahl nome sobrenome telefone celular endereco morada cep cognome telefono cellulare indirizzo".split(" "));
+const personalWords = new Set([
+  "name firstname lastname fullname surname forename email mail phone telephone mobile street address",
+  "postal postcode zip zipcode city town county region state province country birth birthday birthdate dateofbirth dob bday",
+  "nombre apellido apellidos correo telefono movil direccion domicilio ciudad pueblo municipio comarca estado provincia pais nacimiento",
+  "nom prenom courriel adresse ville commune departement etat pays naissance",
+  "vorname nachname telefon mobil strasse anschrift postleitzahl stadt ort gemeinde landkreis bundesland land geburtsdatum geburt",
+  "nome sobrenome telefone celular endereco morada cep cidade concelho distrito regiao nascimento",
+  "cognome telefono cellulare indirizzo postale citta comune paese regione stato nazione nascita",
+].join(" ").split(" "));
 const controlTypes = new Set(["submit", "reset", "button", "image"]);
 const encodeTypes = new Set(["application/x-www-form-urlencoded", "multipart/form-data"]);
 
@@ -21,7 +29,7 @@ function words(text: string): string[] {
 
 export function personalField(field: FormInput): boolean {
   return field.type === "email" || field.type === "tel" ||
-    /(?:^|\s)(?:name|honorific-\S+|(?:given|additional|family)-name|email|tel\S*|(?:street-)?address\S*|postal-code|country(?:-name)?)(?:\s|$)/i.test(field.autocomplete ?? "") ||
+    /(?:^|\s)(?:name|honorific-\S+|(?:given|additional|family)-name|email|tel\S*|(?:street-)?address\S*|postal-code|country(?:-name)?|bday(?:-day|-month|-year)?)(?:\s|$)/i.test(field.autocomplete ?? "") ||
     words([field.name, field.label, field.accessibleLabel, field.placeholder].join(" ")).some((word) => personalWords.has(word));
 }
 

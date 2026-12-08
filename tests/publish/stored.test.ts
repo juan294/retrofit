@@ -39,7 +39,11 @@ describe("the stored snapshot", () => {
     expect(stored.pages.length).toBeGreaterThan(0);
     for (const p of stored.pages) {
       expect(Object.keys(p).filter((key) => key !== "forms").sort()).toEqual(["noindex", "text", "title", "url"]);
-      expect(p.forms?.every((form) => form.method === "post")).not.toBe(false);
+      expect((p.forms ?? []).every((form) => form.method === "post")).toBe(true);
+    }
+    if (name === "bakery") {
+      const forms = stored.pages.flatMap(page => page.forms ?? []);
+      expect(forms.map(form => new URL(form.action, stored.source).pathname).sort()).toEqual(["/contact", "/order"]);
     }
     expect(stored.records).toEqual(snapshots.get(name)!.records);
   });

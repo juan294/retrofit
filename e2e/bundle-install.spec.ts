@@ -108,8 +108,17 @@ test("the allow-listed bakery assistant uses Retrofit free AI without a visitor 
   try {
     const bakery = await serveDemoBakery({ installed: bundle.installed });
     try {
+      let sessionStarts = 0;
+      page.on("request", request => {
+        if (new URL(request.url()).pathname === "/api/inference/session" && request.method() === "POST") sessionStarts++;
+      });
       await page.goto(BAKERY_ORIGIN + "/assistant/");
       await expect(page.locator("#assistant-status")).toHaveText("Using Retrofit's free AI.");
+      for (let reload = 0; reload < 7; reload++) {
+        await page.reload();
+        await expect(page.locator("#assistant-status")).toHaveText("Using Retrofit's free AI.");
+      }
+      expect(sessionStarts).toBe(1);
       await expect(page.getByPlaceholder("Paste your API key")).toBeHidden();
       await askForBooking(page);
       const dialog = page.getByRole("dialog");

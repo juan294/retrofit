@@ -97,3 +97,46 @@ it("refuses forms with read-only controls or secondary named submit buttons", ()
     expect(classifyForm(formFrom(html), new URL(url).origin)).toMatchObject({ eligible: false, reason: expect.stringMatching(/unsupported controls/) });
   }
 });
+
+it.each([
+  ["English", ["Postal code", "ZIP", "City", "Town", "County", "Region", "State", "Province", "Country", "Date of birth"]],
+  ["Spanish", ["Código postal", "Ciudad", "Pueblo", "Municipio", "Comarca", "Región", "Estado", "Provincia", "País", "Fecha de nacimiento"]],
+  ["French", ["Code postal", "Ville", "Commune", "Département", "Région", "État", "Province", "Pays", "Date de naissance"]],
+  ["German", ["Postleitzahl", "Stadt", "Ort", "Gemeinde", "Landkreis", "Region", "Bundesland", "Land", "Geburtsdatum"]],
+  ["Portuguese", ["Código postal", "Cidade", "Município", "Concelho", "Distrito", "Região", "Estado", "Província", "País", "Data de nascimento"]],
+  ["Italian", ["Codice postale", "Città", "Comune", "Paese", "Provincia", "Regione", "Stato", "Nazione", "Data di nascita"]],
+])("keeps %s address parts and birth dates personal", (_language, labels) => {
+  const personalNames = labels.map((_, i) => `detail_${i}`);
+  const personal = labels.map((label, i) => `<label>${label}<input name="${personalNames[i]}"></label>`).join("");
+  const form = formFrom(`<form method="post">${personal}<label>Booking date <input name="booking_date" type="date"></label></form>`);
+  const result = classifyForm(form, new URL(url).origin);
+  expect(result.personalFields.map(({ name }) => name)).toEqual(personalNames);
+  expect(result.agentFields.map(({ name }) => name)).toEqual(["booking_date"]);
+});
+
+it("uses private address and birth-date names and autocomplete even without a label", () => {
+  const result = classifyForm(formFrom(`<form method="post">
+    <input name="postal_code"><input name="dob" type="date"><input name="birthDate" type="date">
+    <input name="q1" autocomplete="shipping address-level2">
+    <input name="q2" autocomplete="section-person bday"><input name="q3" autocomplete="bday-month">
+    <input name="q4" autocomplete="bday-day"><input name="q5" autocomplete="bday-year">
+    <input name="booking_date" type="date"></form>`), new URL(url).origin);
+  expect(result.personalFields.map(({ name }) => name)).toEqual(["postal_code", "dob", "birthDate", "q1", "q2", "q3", "q4", "q5"]);
+  expect(result.agentFields.map(({ name }) => name)).toEqual(["booking_date"]);
+});
+
+it.each([
+  ['<input name="note"><input name="note">', "This form submits repeated field names."],
+  ['<input name="__proto__">', "This form uses an unsupported field name."],
+])("reports the specific reason when a form uses %s", (fields, reason) => {
+  const result = classifyForm(formFrom(`<form method="post">${fields}</form>`), new URL(url).origin);
+  expect(result).toMatchObject({ eligible: false, reason, agentFields: [], personalFields: [] });
+});
+
+it("asks to read again when the snapshot has no submit-handler finding", () => {
+  const old = formFrom('<form method="post"><input name="note"></form>');
+  delete old.hasInlineHandler;
+  expect(classifyForm(old, new URL(url).origin)).toMatchObject({
+    eligible: false, reason: "Read this site again to check how the form submits.", agentFields: [], personalFields: [],
+  });
+});
