@@ -77,7 +77,7 @@ export function showFormDialog(action, args, { mode = "installed", signal, calle
   return new Promise(resolve => {
     const [title, confirm] = presentation[action.kind] ?? presentation.other;
     const dialog = element("dialog");
-    dialog.className = "retrofit-form-dialog";
+    dialog.className = callerOrigin ? "retrofit-form-dialog retrofit-form-dialog-partner" : "retrofit-form-dialog";
     const heading = element("h2", mode === "dryRun" ? PREVIEW_TITLE : title);
     heading.id = "retrofit-form-title";
     heading.tabIndex = -1;

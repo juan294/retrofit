@@ -66,6 +66,13 @@ export async function openBakeryWindow(page: Page, prompt: Locator) {
   const dialog = popup.getByRole("dialog");
   await expect(dialog.getByRole("heading")).toHaveText("Review your booking request");
   await expect(dialog).toContainText(new URL(HARBOR_ORIGIN).host);
+  for (const name of ["Cancel", "Request a table"]) {
+    const button = dialog.getByRole("button", { name, exact: true });
+    await expect.poll(() => button.evaluate(element => {
+      const { x, width, bottom } = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(x + width / 2, bottom - 2));
+    }), { message: `${name} is reachable when the bakery popup opens` }).toBe(true);
+  }
   return { popup, dialog };
 }
 

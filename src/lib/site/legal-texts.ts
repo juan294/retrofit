@@ -68,10 +68,18 @@ export const PRIVACY: LegalDocument = {
       ],
     },
     {
-      heading: "AI for the preview agent",
+      heading: "AI for assistants",
       body: [
         "With your own AI key, your browser sends the conversation straight to the provider you chose. The key stays in your browser and never reaches Retrofit's servers.",
         "With Retrofit's free AI, Retrofit passes the conversation to its AI provider, Otari. Retrofit keeps usage and cost counts (calls per session and money spent) and never stores the conversation.",
+        "A demo site that offers Retrofit's free AI uses a short-lived access token tied to that site. It uses the same service and free limits.",
+      ],
+    },
+    {
+      heading: "Forms you confirm",
+      body: [
+        "Use the confirmation dialog for personal details, such as your name, email or phone number. An installed assistant sends the details directly to the website that owns the form when you confirm. Retrofit's analysis and AI services, the AI provider and the requesting partner site do not receive what you type in the dialog.",
+        "The dialog in a Retrofit preview or published page is a dry run. It sends nothing to the website. Anything you enter in chat is part of the conversation and follows the AI rules above.",
       ],
     },
     {
@@ -91,7 +99,7 @@ export const PRIVACY: LegalDocument = {
           ` A browser that signed in is remembered for that address with the same keyed hash and a hash of its ${VISITOR_COOKIE} cookie for ${days(VISITOR_MAX_AGE_S)} days, also after the account is deleted, so it keeps one sign-in email an hour that other browsers cannot use up.`,
         "A report you save is kept until you delete your account.",
         "If you claim a site, Retrofit stores the host, the method (a meta tag or a DNS record), a hash of the verification token and the results of its checks.",
-        "If you publish a site's agent on Retrofit, Retrofit keeps a copy: the host, the time of the read, the address, title and text of each page (pages marked noindex are left out), the structured records, and the score with its checks, with the dates of the publish and the latest refresh and the result code of a failed refresh. It keeps no links, forms or other page code. These are public: the score and its checks, the agent, and the text, titles, addresses and structured records of the pages Retrofit read. Anyone can open them, and search engines can list the page. It does not show your email address or account.",
+        "If you publish a site's agent on Retrofit, Retrofit keeps a copy: the host, the time of the read, the address, title and text of each page (pages marked noindex are left out), the structured records, the eligible forms' field names, labels, choices and rules, and the score with its checks. Retrofit also keeps the dates of publication and the latest refresh and the result code of a failed refresh. The saved form structure contains no filled-in values, hidden field values or page code. These are public: the score and its checks, the agent, and the text, titles, addresses and structured records of the pages Retrofit read. The eligible form structure is also public. Anyone can open them, and search engines can list the page. It does not show your email address or account.",
         `Unpublish on your account page deletes the published copy and ends the page, its files and the badge. Other sites and search engines may keep their own copies, and a badge image can stay in a browser's cache for up to ${hours(BADGE_MAX_AGE_S)} hour.`,
         `After ${CLAIM_LAPSE_AFTER} failed daily checks of your claim, the page, its files and the badge are hidden until a check passes; the copy is kept. If you remove the claim, or another account verifies the site, the copy is deleted.`,
         "A published agent works only with the visitor's own AI key, never with Retrofit's free AI. A published page and a badge set no cookie.",

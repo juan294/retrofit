@@ -4,6 +4,16 @@ All notable changes to Retrofit are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- Assistants can fill eligible website forms for bookings, orders, messages and sign-ups. Visitors review the request and enter personal details in a separate dialog. On an installed assistant, confirmation sends the form directly to the website. Private previews and published Retrofit pages run the same dialog as a dry run.
+- Installed assistants can offer confirmed forms to partner sites their owner lists. The request opens a confirmation window on the form owner's site.
+- Retrofit-owned demo origins on an allow-list can use Retrofit's free AI within the public limits. The Harbor tours demo can ask Larch & Loaf Bakery for information and open its booking window after consent.
+
+### Fixed
+
+- Published and installed assistants now share their public content search and structured records with peer agents (AS-M1).
+
 ## [0.5.0] - 2026-11-29
 
 ### Added

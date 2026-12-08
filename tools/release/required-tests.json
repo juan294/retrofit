@@ -13387,6 +13387,24 @@
       "suite": "playwright",
       "file": "partner-booking.spec.ts",
       "title": "Harbor can reopen a blocked bakery window and the visitor can cancel without a POST"
+    },
+    {
+      "rule": "demo rehearsal",
+      "suite": "unit",
+      "file": "tests/tools/demo-install.test.ts",
+      "title": "install the actual Retrofit download into a disposable bakery copy copies every site entry and appends the exact hosting rules while preserving the original site"
+    },
+    {
+      "rule": "demo rehearsal",
+      "suite": "unit",
+      "file": "tests/site/legal-texts.test.ts",
+      "title": "publishing in the privacy notice and the terms explains where details typed in the form confirmation dialog go"
+    },
+    {
+      "rule": "demo rehearsal",
+      "suite": "playwright",
+      "file": "demo-arc.spec.ts",
+      "title": "the bakery demo scores, reviews, installs, publishes and confirms two private bookings"
     }
   ],
   "repairs": {

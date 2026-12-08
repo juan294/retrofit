@@ -30,9 +30,9 @@ Upstream specification repository: `a631ef9a6cd86f96fba31b368b74d7c0178260b7` re
 
 ## Evidence limits
 
-- The score values for the bakery (40 before, 71 after) are INFERRED from the score/v2 table; Phase 1 and Phase 5 tests confirm them.
+- The local HTTP bakery scored 36 before installation and 67 after. The projected HTTPS scores are 40 and 71. Verify the HTTPS scores on the authorized deployment before recording.
 - That `data.business` and `data.offers` count as checked (and fail) for a site with no JSON-LD is INFERRED from the agent report; Phase 1's golden test settles it.
-- The Devpost video rules (under 2 minutes, entrant explaining, no third-party trademarks) come from the 2026-11-13 reading in the brief; they were not re-read on 2026-12-08. Re-read all official pages in Chrome before recording (memory note on reading whole pages).
+- The official Devpost overview and rules were checked on 2026-12-08. The submission deadline is 11 January 2027 at 17:00 Madrid time. Judging ends 19 January 2027 at 02:00 Madrid time. The runbook gives the video and entry requirements and the steps that still need authorization.
 - No live cross-site call has been run against production for published agents.
 
 ## Phase status
@@ -42,8 +42,8 @@ Upstream specification repository: `a631ef9a6cd86f96fba31b368b74d7c0178260b7` re
 | 1 | PASS, evidence accepted | `24cc6c773461cc386298e7a64e7bf4904a016f0d` | `.local/runs/2026-12-08-agent-acts/phase-1` |
 | 2 | PASS, evidence accepted | `15440bd1535fddcbbd17953876b7d6441491bda9` | `.local/runs/2026-12-08-agent-acts/phase-2` |
 | 3 | PASS, evidence accepted | `c2c10ba692d69b05ddcaebf1579ab790d7f754f1` | `.local/runs/2026-12-08-agent-acts/phase-3` |
-| 4 | Implemented, verification in progress | | `.local/runs/2026-12-08-agent-acts/phase-4` |
-| 5 | Not started | | |
+| 4 | PASS, evidence accepted | `8ad9b691a8bba55919dc5aad521fc7ac895494a5` | `.local/runs/2026-12-08-agent-acts/phase-4` |
+| 5 | Rehearsal passed. Full gate status is in the sealed evidence. | See `analysis.txt` | `.local/runs/2026-12-08-agent-acts/phase-5` |
 
 ## Implementation handoff
 
@@ -63,6 +63,9 @@ Upstream specification repository: `a631ef9a6cd86f96fba31b368b74d7c0178260b7` re
 - The organizers' `check_partner.mjs` reported “Its bridge loads” and “can be called from other sites” for the local published bakery fixture and the installed demo bakery. The outputs are in `.local/runs/2026-12-08-agent-acts/phase-4/published-partner-check.txt` and `.local/runs/2026-12-08-agent-acts/phase-4/installed-partner-check.txt`. The Chromium test verified that the Harbor consent card appears before the first bakery request. It read the bakery’s hours, submitted one confirmed booking, and recovered from a blocked popup before cancelling without a POST. Typed details reached only the bakery endpoint.
 - The first Phase 4 gate on `e4c67d4fe5c5c67d369bea1531d05a821f20749b` passed all 218 Chromium tests. Unit and coverage runs failed the same proxy boundary test because the new Harbor matcher came before the generic matcher inspected by the test. The generic matcher now stays first. The failed candidate evidence is in `.local/runs/2026-12-08-agent-acts/phase-4-matcher-order`. All 75 focused proxy, peer and CSP tests passed after the repair.
 - All 15 checks passed on `5bf5ca8edde1b64ab70f5be91696f02efc1f952f`. The analyzer rejected that run because the required-test list still named Harbor's old no-script CSP test. The updated title requires the case that checks the current same-origin script and anti-framing policy. The sealed run and rejection are in `.local/runs/2026-12-08-agent-acts/phase-4-inventory-mismatch`.
+
+- Phase 5 adds `pnpm demo:rehearse`. It runs the whole journey in Chromium using the local bakery, the test mailbox and a scripted model. The user verifies ownership with a meta tag in a temporary bakery copy. The installer copies the actual ZIP files into that copy and merges the Vercel headers. The test clock advances past the owner reread interval. The score rises from 36 to 67 with only the three agentic-web outcomes changed. The published report and badge show 67. The local and Harbor assistants each make one confirmed bakery POST. The model scan checks the synthetic personal details in plain, URL-encoded and form-encoded representations and checks normalized phone digits.
+- Phase 5 independent review covered the staging, collision and rollback path of the installer, the rehearsal and privacy observations, the production approvals and the draft retention path. The first rehearsal timed out because the account form lists the newly attached result as a recent analysis. The corrected test selects that entry. A screenshot and a hit-test also showed that the default 700 × 650 partner popup clipped the buttons. Compact spacing at short heights keeps the controls reachable, including their 44 px hit targets. The final one-command run passed, and the screenshots, installer tests and review evidence are in the Phase 5 archive.
 
 ## Deviations
 

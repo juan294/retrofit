@@ -103,6 +103,18 @@
   background: var(--fi-accent, #26efe9);
 }
 
+@media (max-height: 720px) {
+  .retrofit-form-dialog-partner { padding: 1rem; }
+  .retrofit-form-dialog-partner p { margin: .45rem 0 .65rem; }
+  .retrofit-form-dialog-partner .retrofit-form-values {
+    gap: .25rem .8rem;
+    margin-bottom: .65rem;
+    padding: .6rem;
+  }
+  .retrofit-form-dialog-partner label { margin-bottom: .45rem; }
+  .retrofit-form-dialog-partner .retrofit-form-buttons { margin-top: .6rem; }
+}
+
 .retrofit-form-receipt {
   margin: .25rem 0;
   padding: .65rem .8rem;

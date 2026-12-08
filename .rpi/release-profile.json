@@ -27,7 +27,7 @@
     "hosting-and-domain-decision"
   ],
   "current_gaps": [
-    "Accepted known issues of v0.3.0 (S3 AS-M1, S3 PE-M1, S3 BE-L3, S4 the owner's refused new read) and v0.3.1 (S3 R-1, S4 R-2 to R-6 and R-8; docs/release/2026-11-28-v0.3.1-notes.md) are open for a later release.",
+    "Accepted known issues of v0.3.0 (S3 PE-M1, S3 BE-L3, S4 the owner's refused new read) and v0.3.1 (S3 R-1, S4 R-2 to R-6 and R-8; docs/release/2026-11-28-v0.3.1-notes.md) are open for a later release.",
     "Stripe is not configured in production; its setup is a separate authorized release.",
     "Field Inspection owner visual review remains open for the desktop and phone screens and the two phone journeys (analysis and sign-in through publishing)."
   ],

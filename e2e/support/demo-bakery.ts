@@ -100,5 +100,12 @@ export async function enterBookingDetails(dialog: Locator) {
 export function expectPrivateDetails(bodies: ChatBody[]) {
   expect(bodies.some(body => lastToolResult(body) !== null)).toBe(true);
   const modelPayloads = JSON.stringify(bodies);
-  for (const value of Object.values(visitor)) expect(modelPayloads).not.toContain(value);
+  for (const value of Object.values(visitor)) {
+    const formEncoded = new URLSearchParams({ value }).toString().slice("value=".length);
+    for (const privateValue of new Set([value, encodeURIComponent(value), formEncoded])) {
+      expect(modelPayloads).not.toContain(privateValue);
+    }
+  }
+  const phoneDigits = visitor.phone.replace(/\D/g, "");
+  expect(modelPayloads).not.toMatch(new RegExp([...phoneDigits].join("[ .()+-]*")));
 }
