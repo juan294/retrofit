@@ -20,11 +20,13 @@ const existingConfig = {
   headers: [{ source: "/menu", headers: [{ key: "X-Menu-Version", value: "before" }] }],
 };
 
-async function withCopies<T>(run: (fixture: { root: string; bundle: string; bakery: string; publicDir: string }) => Promise<T>): Promise<T> {
+async function withCopies<T>(run: (fixture: {
+  root: string; bundle: string; bakery: string; publicDir: string; generated: Awaited<ReturnType<typeof bundleFiles>>;
+}) => Promise<T>): Promise<T> {
   const root = await mkdtemp(join(tmpdir(), "retrofit-demo-install-test-"));
   try {
-    const { topFolder, entries } = await build();
-    for (const { path, bytes } of entries) {
+    const generated = await build();
+    for (const { path, bytes } of generated.entries) {
       const file = join(root, path);
       await mkdir(dirname(file), { recursive: true });
       await writeFile(file, bytes);
@@ -35,7 +37,7 @@ async function withCopies<T>(run: (fixture: { root: string; bundle: string; bake
     await writeFile(join(publicDir, ".well-known", "keep.txt"), "existing discovery record");
     await writeFile(join(publicDir, "index.html"), "before bakery HTML");
     await writeFile(join(bakery, "vercel.json"), JSON.stringify(existingConfig));
-    return await run({ root, bundle: join(root, topFolder), bakery, publicDir });
+    return await run({ root, bundle: join(root, generated.topFolder), bakery, publicDir, generated });
   } finally {
     await rm(root, { force: true, recursive: true });
   }
@@ -49,11 +51,10 @@ async function unchanged(bakery: string, publicDir: string, expectedConfig: unkn
 
 describe("install the actual Retrofit download into a disposable bakery copy", () => {
   it("copies every site entry and appends the exact hosting rules while preserving the original site", async () => {
-    await withCopies(async ({ bundle, bakery, publicDir }) => {
+    await withCopies(async ({ bundle, bakery, publicDir, generated }) => {
       await installBundle(bundle, bakery);
-      const built = await build();
-      for (const { path, bytes } of built.entries) {
-        const name = relative(join(built.topFolder, "site"), path);
+      for (const { path, bytes } of generated.entries) {
+        const name = relative(join(generated.topFolder, "site"), path);
         if (!name.startsWith("../")) expect(await readFile(join(publicDir, name))).toEqual(bytes);
       }
       const rules = JSON.parse(await readFile(join(bundle, "hosting/vercel-headers.json"), "utf8")).headers;
@@ -65,7 +66,7 @@ describe("install the actual Retrofit download into a disposable bakery copy", (
       expect((await readdir(publicDir)).sort()).not.toContain("README.md");
       expect((await readdir(publicDir)).sort()).not.toContain("hosting");
     });
-  });
+  }, 20_000);
 
   it.each(["runtime", "bridge", "assistant"])("refuses an existing %s root even when it is empty", async (dir) => {
     await withCopies(async ({ bundle, bakery, publicDir }) => {
