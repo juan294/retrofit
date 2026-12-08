@@ -19,8 +19,11 @@ export interface SessionClaims {
   /** Hashed client id at creation (`clientIdFor`), never the raw IP. */
   readonly client: string;
   readonly pool: SessionPool;
+  /** Public demo bearer only. Cookie tokens have no origin claim. */
+  readonly origin?: string;
 }
 
+export const DEMO_SESSION_TTL_MS = 15 * 60 * 1000;
 export const SESSION_TTL_MS = 2 * 3600 * 1000;
 /** A judge enters the code once and keeps access through judging, over a break of weeks: 60 days from the last visit. */
 export const JUDGE_SESSION_TTL_MS = 60 * 86_400 * 1000;
@@ -37,8 +40,8 @@ function signature(payload: string, secret: string): string {
 }
 
 export function signSession(claims: SessionClaims, secret: string): string {
-  const { sid, iat, exp, client, pool } = claims;
-  const payload = Buffer.from(JSON.stringify({ sid, iat, exp, client, pool }), "utf8").toString("base64url");
+  const { sid, iat, exp, client, pool, origin } = claims;
+  const payload = Buffer.from(JSON.stringify({ sid, iat, exp, client, pool, origin }), "utf8").toString("base64url");
   return `${payload}.${signature(payload, secret)}`;
 }
 
@@ -50,7 +53,18 @@ function asClaims(value: unknown): SessionClaims | null {
   if (typeof v.exp !== "number" || !Number.isFinite(v.exp)) return null;
   if (typeof v.client !== "string" || v.client === "") return null;
   if (v.pool !== "public" && v.pool !== "judge") return null;
-  return { sid: v.sid, iat: v.iat, exp: v.exp, client: v.client, pool: v.pool };
+  const claims: SessionClaims = { sid: v.sid, iat: v.iat, exp: v.exp, client: v.client, pool: v.pool };
+  if (v.origin === undefined) return claims;
+  if (v.pool !== "public" || typeof v.origin !== "string") return null;
+  try {
+    const origin = new URL(v.origin);
+    if ((origin.protocol === "https:" || origin.protocol === "http:") && origin.origin === v.origin) {
+      return { ...claims, origin: v.origin };
+    }
+  } catch {
+    // Reject invalid signed claims without disclosing their contents.
+  }
+  return null;
 }
 
 /** The claims of a valid, unexpired token; null when tampered, expired, signed with another secret or malformed. */

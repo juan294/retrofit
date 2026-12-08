@@ -37,3 +37,8 @@ export function bundleAssets() {
     throw error;
   });
 }
+
+export function bundleDemoAiAsset() {
+  const name = "demo-ai.js";
+  return asset(name, path.join(process.cwd(), "public", FORM_ASSET_DIR, name));
+}

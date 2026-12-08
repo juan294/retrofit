@@ -40,8 +40,8 @@ Upstream specification repository: `a631ef9a6cd86f96fba31b368b74d7c0178260b7` re
 | Phase | Status | Candidate | Evidence |
 | --- | --- | --- | --- |
 | 1 | PASS, evidence accepted | `24cc6c773461cc386298e7a64e7bf4904a016f0d` | `.local/runs/2026-12-08-agent-acts/phase-1` |
-| 2 | Confirmed form actions implemented | `feat(forms): confirm site submissions in the browser` | `phase-2` in the local agent-acts evidence archive |
-| 3 | Not started | | |
+| 2 | PASS, evidence accepted | `15440bd1535fddcbbd17953876b7d6441491bda9` | `.local/runs/2026-12-08-agent-acts/phase-2` |
+| 3 | Implemented, verification in progress | | `.local/runs/2026-12-08-agent-acts/phase-3` |
 | 4 | Not started | | |
 | 5 | Not started | | |
 
@@ -54,6 +54,9 @@ Upstream specification repository: `a631ef9a6cd86f96fba31b368b74d7c0178260b7` re
 
 - Phase 2 defines the workflow in `docs/research/form-action-tool-contract.md`. A generated assistant can offer up to six form actions. Hosted previews and publications use the dry-run inventory. The installation checks the live form and sends a same-origin POST after one confirmation. Playwright checks decline, a changed form, an HTTP refusal, a timeout and an identical retry. The tests scan captured model requests for all synthetic personal details.
 - Phase 2 independent review covered routing, privacy, form semantics and model usability. Fixes preload the inventory and wrap the consent hook before asynchronous review setup, verify the live form's constraints, use vetted labels for model arguments, and retain identical executable definitions when publication storage reaches its form budget. The simplify pass shares asset names across all three delivery paths and uses one submission function for the installation and the planned peer window. The first full run on `9fb054818754fd6ed00b948e79b227fedfe0c58a` exposed a module-name collision with Retrofit’s own home and conformance agents. The repaired preview limits the form hook to `/p/` and `/s/`. The first run evidence is preserved in `.local/runs/2026-12-08-agent-acts/phase-2-failed`. The next full run passed 214 browser tests. In the two-account ownership test, both claims verified and the final reload waited about 17 seconds for static JavaScript before the test exceeded 30 seconds. That journey now has 60 seconds. Its assertions and app behavior are unchanged. The trace is in `.local/runs/2026-12-08-agent-acts/phase-2-static-timeout`. The third run on `788ee4e` passed all 15 checks. The evidence analyzer found five outdated publication test titles in its required-test list. The correction keeps those same five required cases and matches their new dry-run assertions. The rejected run is in `.local/runs/2026-12-08-agent-acts/phase-2-inventory-mismatch`.
+
+- Phase 3 issues 15-minute, exact-origin public tokens and shares the existing public limits and overrun hold. Independent review covered CORS and origin binding, key and token handling, quota reuse, and judge isolation. It found a regression in the first-party path for a same-origin deployment alias. The repair accepts the alias only when the request URL's origin matches the explicit Origin header and Fetch Metadata says `same-origin`. Focused regression tests cover both the alias and contradictory foreign origins.
+- Phase 3 keeps the signed token in the installed assistant's request wrapper and passes a fixed marker to the runtime. The runtime can display a credential suffix, so the wrapper substitutes the actual bearer only for Retrofit's exact models and chat URLs. It fetches the configured free model before boot. Chromium caught a keyless Otari model-list request made by the settings panel. The repair uses only the verified free model for keyless lookups while a free session is active, including after a visitor clears a draft personal key. An existing personal key goes to its direct provider. If its saved router points at Retrofit, settings open and the visitor can choose the provider. The demo browser test disables traces that could record the signed header.
 
 ## Deviations
 

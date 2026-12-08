@@ -13363,6 +13363,12 @@
       "suite": "playwright",
       "file": "form-actions.spec.ts",
       "title": "the installed bakery confirms, declines and recovers without sending personal details to the model"
+    },
+    {
+      "rule": "demo inference",
+      "suite": "playwright",
+      "file": "bundle-install.spec.ts",
+      "title": "the allow-listed bakery assistant uses Retrofit free AI without a visitor key"
     }
   ],
   "repairs": {

@@ -53,6 +53,7 @@ export default defineConfig({
       OTARI_API_KEY: "otk_server_e2e_only",
       JUDGE_CODE: "judge-code-e2e",
       FREE_CALLS_PER_SESSION: "12",
+      FREE_AI_DEMO_ORIGINS: "http://127.0.0.1:3012,http://demo-harbor.fixture.test:3010",
       FREE_SESSIONS_PER_CLIENT_HOUR: "1000",
       BILLING_START: E2E_BILLING_START,
       // Fixtures mode uses the fixtures gateway and never contacts Stripe; these are placeholders in the required form.

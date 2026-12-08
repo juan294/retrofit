@@ -75,7 +75,7 @@ export async function handlePreviewFile(request: Request, deps: PreviewDeps, id:
     if (view.status !== "ready" || !snapshot) return jsonResponse(404, { error: "not_ready", message: visitorTexts.generationFailed });
     try {
       if (segments.length === 1 && segments[0] === "bundle.zip") {
-        const { topFolder, entries } = await bundleFiles(snapshot, deps.validate);
+        const { topFolder, entries } = await bundleFiles(snapshot, deps.validate, deps.config);
         const response = respond(200, writeZip(entries), "application/zip");
         response.headers.set("content-disposition", `attachment; filename="${topFolder}.zip"`);
         return response;

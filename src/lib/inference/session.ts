@@ -1,15 +1,16 @@
 import { randomBytes } from "node:crypto";
-import { isSameOrigin } from "@/lib/analysis/run";
 import { formatDate, hhmmUtc } from "@/lib/analysis/texts";
 import { isSecureRequest, sameHash } from "@/lib/analysis/visitor";
 import { buildCookie, cookieValues } from "@/lib/security/cookies";
 import { sha256Hex } from "@/lib/security/tokens";
+import { inferenceCaller, withDemoCors } from "./demo-access";
 import { JUDGE_UNAVAILABLE_MESSAGE } from "./errors";
+import { redactText } from "./redact";
 import { json } from "@/lib/api/json";
 import { clientIdFromRequest, clientWindow, nextUtcMidnight, ttlUntil, utcDay } from "@/lib/fetch/limits";
 import type { ServerDeps } from "@/lib/server/runtime";
 import type { Store } from "@/lib/store/types";
-import { JUDGE_SESSION_TTL_MS, judgeCodeTag, SESSION_TTL_MS, sessionTtlMs, signSession, verifySession, type SessionClaims, type SessionPool } from "./token";
+import { DEMO_SESSION_TTL_MS, JUDGE_SESSION_TTL_MS, judgeCodeTag, SESSION_TTL_MS, sessionTtlMs, signSession, verifySession, type SessionClaims, type SessionPool } from "./token";
 
 /**
  * Free-path sessions (phase-6.md "Sessions"). The cookie carries a signed token;
@@ -32,6 +33,8 @@ export const SESSION_COOKIE_PATH = "/api/inference";
 export const SESSION_TTL_S = SESSION_TTL_MS / 1000;
 export const JUDGE_SESSION_TTL_S = JUDGE_SESSION_TTL_MS / 1000;
 const MAX_BODY_BYTES = 1024;
+export const DEMO_BEARER_PREFIX = "Bearer rf.";
+const MAX_DEMO_TOKEN_LEN = 1024;
 
 export const sessionTexts = {
   crossOrigin: "Open Retrofit at its own address to use the free AI.",
@@ -83,7 +86,7 @@ function signedSessions(request: Request, deps: Pick<ServerDeps, "config" | "clo
   const bySid = new Map<string, SessionClaims>();
   for (const token of cookieValues(request.headers.get("cookie"), SESSION_COOKIE)) {
     const claims = verifySession(token, deps.config.sessionSecret, deps.clock());
-    if (claims && !bySid.has(claims.sid)) bySid.set(claims.sid, claims);
+    if (claims && claims.origin === undefined && !bySid.has(claims.sid)) bySid.set(claims.sid, claims);
   }
   return [...bySid.values()].sort((a, b) => Number(b.pool === "judge") - Number(a.pool === "judge") || b.iat - a.iat);
 }
@@ -99,6 +102,21 @@ export async function readSession(request: Request, deps: Pick<ServerDeps, "conf
     if (state && (state.pool !== "judge" || state.judgeTag === currentJudgeTag(deps.config))) return { claims: { ...claims, pool: state.pool } };
   }
   return null;
+}
+
+/** Reads a demo bearer without consulting cookies or accepting an ordinary public session token. */
+export async function readDemoSession(
+  request: Request,
+  deps: Pick<ServerDeps, "config" | "store" | "clock">,
+  origin: string,
+): Promise<SessionClaims | "cross_origin" | null> {
+  const auth = request.headers.get("authorization");
+  if (!auth?.startsWith(DEMO_BEARER_PREFIX) || auth.length > MAX_DEMO_TOKEN_LEN + DEMO_BEARER_PREFIX.length) return null;
+  const claims = verifySession(auth.slice(DEMO_BEARER_PREFIX.length), deps.config.sessionSecret, deps.clock());
+  if (!claims?.origin) return null;
+  if (claims.origin !== origin) return "cross_origin";
+  const state = await deps.store.get<SessionState>(sessionKey(claims.sid));
+  return state?.pool === "public" ? claims : null;
 }
 
 /** Extends the record's life; its content stays. Null when it is gone. */
@@ -118,36 +136,47 @@ async function renew(request: Request, deps: ServerDeps, { sid, client }: Sessio
   return state && issue(request, deps, { sid, client, pool: state.pool });
 }
 
-function issue(request: Request, deps: ServerDeps, c: Pick<SessionClaims, "sid" | "client" | "pool">): Response {
+function issue(request: Request, deps: ServerDeps, c: Pick<SessionClaims, "sid" | "client" | "pool" | "origin">): Response {
   const iat = deps.clock();
-  const claims: SessionClaims = { ...c, iat, exp: iat + sessionTtlMs(c.pool) };
+  const claims: SessionClaims = { ...c, iat, exp: iat + (c.origin ? DEMO_SESSION_TTL_MS : sessionTtlMs(c.pool)) };
   const token = signSession(claims, deps.config.sessionSecret);
-  return json(200, { pool: claims.pool, expiresAt: new Date(claims.exp).toISOString() }, sessionSetCookie(token, claims.pool, isSecureRequest(request, deps.config)));
+  const body = { pool: claims.pool, expiresAt: new Date(claims.exp).toISOString() };
+  return c.origin
+    ? json(200, { ...body, token })
+    : json(200, body, sessionSetCookie(token, claims.pool, isSecureRequest(request, deps.config)));
 }
 
-/** A new session: its Store record and its cookie. */
-async function create(request: Request, deps: ServerDeps, client: string, state: Pick<SessionState, "pool" | "judgeTag">): Promise<Response> {
+/** A new session: its Store record and its cookie or origin-bound bearer. */
+async function create(request: Request, deps: ServerDeps, client: string, state: Pick<SessionState, "pool" | "judgeTag">, origin?: string): Promise<Response> {
   const sid = randomBytes(16).toString("hex");
-  await deps.store.putIfAbsent<SessionState>(sessionKey(sid), { version: 1, createdAt: deps.clock(), ...state }, recordTtlS(state.pool));
-  return issue(request, deps, { sid, client, pool: state.pool });
+  await deps.store.putIfAbsent<SessionState>(sessionKey(sid), { version: 1, createdAt: deps.clock(), ...state }, origin ? DEMO_SESSION_TTL_MS / 1000 : recordTtlS(state.pool));
+  return issue(request, deps, { sid, client, pool: state.pool, origin });
 }
 
 const crossOrigin = () => json(403, { error: "cross_origin", message: sessionTexts.crossOrigin });
 const unavailable = (message: string) => json(503, { error: "unavailable", message });
-const logFailure = (route: string, e: unknown) => console.error(`POST ${route} failed:`, e instanceof Error ? e.message : String(e));
+const logFailure = (route: string, e: unknown) => console.error(`POST ${route} failed:`, redactText(e instanceof Error ? e.message : String(e)));
 
 /**
- * POST /api/inference/session -> 200 `{pool, expiresAt}` with the session cookie.
- * Same-origin only (403). A valid cookie is renewed with the same sid, pool and
- * client; otherwise a new public session is created under the per-client hourly
- * cap (429 session_limit), the same with or without an account and a plan. 503 when the Store cannot be read.
+ * POST /api/inference/session -> 200 `{pool, expiresAt}` with the first-party cookie,
+ * or `{pool, token, expiresAt}` for an allow-listed demo. New sessions share the
+ * public per-client hourly cap. Only a first-party cookie can renew a session.
  */
 export async function handleSession(request: Request, deps: ServerDeps): Promise<Response> {
-  if (!isSameOrigin(request, deps.config)) return crossOrigin();
+  const caller = inferenceCaller(request, deps.config);
+  if (caller.type === "denied") return crossOrigin();
+  const origin = caller.type === "demo" ? caller.origin : undefined;
+  const answer = await startSession(request, deps, origin);
+  return origin ? withDemoCors(answer, origin) : answer;
+}
+
+async function startSession(request: Request, deps: ServerDeps, origin?: string): Promise<Response> {
   try {
-    const existing = await readSession(request, deps);
-    const renewed = existing && (await renew(request, deps, existing.claims));
-    if (renewed) return renewed;
+    if (!origin) {
+      const existing = await readSession(request, deps);
+      const renewed = existing && (await renew(request, deps, existing.claims));
+      if (renewed) return renewed;
+    }
 
     const now = deps.clock();
     const client = clientIdFromRequest(request, deps.config, now);
@@ -156,11 +185,11 @@ export async function handleSession(request: Request, deps: ServerDeps): Promise
     if (count > deps.config.free.sessionsPerClientHour) {
       return json(429, { error: "session_limit", message: sessionTexts.sessionLimit, retryAt: new Date(endsAt).toISOString() });
     }
-    return await create(request, deps, client, { pool: "public" });
+    return await create(request, deps, client, { pool: "public" }, origin);
   } catch (e) {
     logFailure("/api/inference/session", e);
-    // The signed token names the pool also while the Store cannot be read: no judge is told to bring a key.
-    const judge = signedSessions(request, deps)[0]?.pool === "judge";
+    // The signed cookie names the pool also while the Store cannot be read.
+    const judge = !origin && signedSessions(request, deps)[0]?.pool === "judge";
     return unavailable(judge ? sessionTexts.judgeUnavailable : sessionTexts.unavailable);
   }
 }
@@ -201,7 +230,7 @@ async function readCode(request: Request): Promise<string | null> {
  * constant time (equal-length digests) and never logged or echoed.
  */
 export async function handleJudgeUpgrade(request: Request, deps: ServerDeps): Promise<Response> {
-  if (!isSameOrigin(request, deps.config)) return crossOrigin();
+  if (inferenceCaller(request, deps.config).type !== "firstParty") return crossOrigin();
   const expected = deps.config.free.judgeCode;
   if (expected === null) return json(503, { error: "not_configured", message: sessionTexts.notConfigured });
   try {

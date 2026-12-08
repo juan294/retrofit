@@ -5,6 +5,9 @@ import {
   enterBookingDetails, expectPrivateDetails, serveDemoBakery, visitor,
 } from "./support/demo-bakery";
 
+// The installed assistant deliberately starts a demo inference session before the BYOK test.
+test.use({ trace: "off" });
+
 test("the bakery preview reviews the request without contacting the bakery", async ({ page }) => {
   const bakery = await serveDemoBakery();
   try {
@@ -47,6 +50,8 @@ test("the installed bakery confirms, declines and recovers without sending perso
     try {
       const router = await mockOtari(page, bookingScript);
       await page.goto(BAKERY_ORIGIN + "/assistant/");
+      await expect(page.locator("#assistant-status")).toHaveText("Using Retrofit's free AI.");
+      await page.locator(".ns-settings > summary").click();
       await page.getByPlaceholder("Paste your API key").fill(OTARI.key);
       await page.getByRole("button", { name: "Save and start" }).click();
       await expect(page.locator("#assistant-status")).toHaveText("Assistant connected to this page.");

@@ -7,6 +7,7 @@
 // supplies validated action names and fixed descriptions for the tools it exposes.
 
 import { createHash } from "node:crypto";
+import type { Config } from "@/lib/config";
 import { normalizeHost } from "@/lib/fetch/url";
 import { PROVIDERS } from "@/lib/keys/providers";
 import { toSiteContent, type AgentSnapshot, type RecordCollections, type SiteContent } from "@/lib/snapshot/types";
@@ -71,6 +72,7 @@ export interface GeneratedPreview {
   manifest: PreviewManifest;
   siteContent: SiteContent;
   siteForms: SiteForms;
+  demoRouter?: string;
 }
 
 /** Returns the validator's error messages; empty means valid. */
@@ -171,14 +173,23 @@ function siteGuide(host: string, date: string, withRecords: boolean, preview: bo
  * The network, manifest and site content for a ready analysis. Pure apart from hashing.
  * Throws GenerationFailed when the host is unusable or the vendored validator reports an error.
  */
-export function generateNetwork(input: { snapshot: AgentSnapshot } & ({ target: "bundle" | "published" } | { target?: "preview"; publicOrigin: string }), options: { validate?: NetworkValidator } = {}): GeneratedPreview {
+export type DemoInferenceConfig = Pick<Config, "publicOrigin" | "freeAiDemoOrigins">;
+type GenerationTarget =
+  | { target: "bundle"; inference?: DemoInferenceConfig }
+  | { target: "published" }
+  | { target?: "preview"; publicOrigin: string };
+
+export function generateNetwork(input: { snapshot: AgentSnapshot } & GenerationTarget, options: { validate?: NetworkValidator } = {}): GeneratedPreview {
   const { snapshot } = input;
   const host = validatedHost(snapshot.host);
   const networkName = networkNameFor(host);
   const date = snapshot.fetchedAt.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new GenerationFailed("The snapshot date is not valid.");
   const preview = input.target === undefined || input.target === "preview";
-  const router = preview ? `${new URL(input.publicOrigin).origin}/api/inference/v1` : BYOK_ROUTER;
+  const demoRouter = input.target === "bundle" && input.inference?.freeAiDemoOrigins.includes(new URL(snapshot.source).origin)
+    ? `${input.inference.publicOrigin}/api/inference/v1`
+    : undefined;
+  const router = preview ? `${new URL(input.publicOrigin).origin}/api/inference/v1` : demoRouter ?? BYOK_ROUTER;
   const siteForms: SiteForms = { mode: input.target === "bundle" ? "installed" : "dryRun", ...formActions(snapshot) };
 
   const siteContent = toSiteContent(snapshot);
@@ -221,5 +232,5 @@ export function generateNetwork(input: { snapshot: AgentSnapshot } & ({ target: 
       ],
     },
   };
-  return { networkName, network, manifest, siteContent, siteForms };
+  return { networkName, network, manifest, siteContent, siteForms, ...(demoRouter ? { demoRouter } : {}) };
 }

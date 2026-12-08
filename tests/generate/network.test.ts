@@ -217,3 +217,14 @@ describe("bundle and preview targets", () => {
     });
   }
 });
+
+it("uses the demo free router only in an install bundle for an allow-listed origin", () => {
+  const snapshot = snapshots.get("bakery")!;
+  const publicOrigin = "https://retrofit.thecreativetoken.com";
+  const inference = { publicOrigin, freeAiDemoOrigins: [new URL(snapshot.source).origin] };
+  expect(generateNetwork({ snapshot, target: "bundle", inference }).manifest.llm_router).toMatchObject({
+    base_url: publicOrigin + "/api/inference/v1", byok_router: "https://api.otari.ai/api/v1",
+  });
+  expect(generateNetwork({ snapshot: snapshots.get("hostile")!, target: "bundle", inference }).manifest.llm_router.base_url).toBe("https://api.otari.ai/api/v1");
+  expect(generateNetwork({ snapshot, target: "published" }).manifest.llm_router.base_url).toBe("https://api.otari.ai/api/v1");
+});

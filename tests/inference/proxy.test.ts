@@ -586,11 +586,115 @@ describe("chat: overrun hold", () => {
   });
 });
 
+describe("demo-origin inference", () => {
+  const origin = "http://127.0.0.1:3012";
+  const other = "http://demo-harbor.fixture.test:3010";
+  const demo = { origin, fetchSite: "cross-site" };
+  const enabled = { FREE_AI_DEMO_ORIGINS: [origin, other].join(",") };
+
+  async function demoSession(d: TestDeps) {
+    const res = await handleSession(postRequest("/api/inference/session", undefined, demo), d);
+    expect(res.status).toBe(200);
+    const { token } = (await res.json()) as { token: string };
+    tokens.push(token);
+    return { token, auth: `Bearer rf.${token}` };
+  }
+
+  it("charges the existing public ledger and call cap, and never forwards the inbound token", async () => {
+    const { d, ledger } = setup({ ...enabled, FREE_CALLS_PER_SESSION: "1" });
+    const cookie = await session(d);
+    const { auth } = await demoSession(d);
+    expect((await handleChat(chat(BODY, { cookie }), d)).status).toBe(200);
+    const res = await handleChat(chat(BODY, { ...demo, auth }), d);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("access-control-allow-origin")).toBe(origin);
+    expect(res.headers.get("access-control-allow-credentials")).toBeNull();
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(readLikeRuntime(await res.text()).content).toBe(ANSWER);
+    expect(await ledger.budgets()).toMatchObject({
+      publicSpentTodayMicro: 2 * usageCharge({ promptTokens: 120, completionTokens: 20 }, d.config.free),
+    });
+    const limited = await handleChat(chat(BODY, { ...demo, auth }), d);
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("access-control-allow-origin")).toBe(origin);
+    expect((await errorOf(limited)).code).toBe("session_calls");
+    expect(upstream).toHaveLength(2);
+    expect(upstream[1]!.headers.get("authorization")).toBe(`Bearer ${KEY_PUBLIC}`);
+    expect(upstream[1]!.headers.get("cookie")).toBeNull();
+    expect(upstream[1]!.headers.get("origin")).toBeNull();
+  });
+
+  it("refuses bearer replay on other origins and prevents either session transport taking the other's cookie", async () => {
+    const { d } = setup(enabled);
+    const { auth, token } = await demoSession(d);
+    const cookie = await session(d);
+    const wrong = await handleChat(chat(BODY, { fetchSite: "same-site", origin: other, auth }), d);
+    expect(wrong.status).toBe(403);
+    expect((await errorOf(wrong)).code).toBe("cross_origin");
+    for (const options of [
+      { ...demo, fetchSite: "same-origin", auth, cookie },
+      { ...demo, origin: "https://unlisted.example", auth, cookie },
+      { ...demo, origin: null, auth },
+    ]) {
+      const response = await handleChat(chat(BODY, options), d);
+      expect(response.status).toBe(403);
+      expect(response.headers.get("access-control-allow-origin")).toBeNull();
+    }
+    expect((await handleChat(chat(BODY, { auth, cookie }), d)).status).toBe(401);
+    expect((await handleChat(chat(BODY, { ...demo, cookie }), d)).status).toBe(401);
+    expect((await handleChat(chat(BODY, { ...demo, auth: `Bearer rf.${cookie.slice(cookie.indexOf("=") + 1)}` }), d)).status).toBe(401);
+    expect((await handleChat(chat(BODY, { cookie: `retrofit_session=${token}` }), d)).status).toBe(401);
+    expect(upstream).toHaveLength(0);
+  });
+
+  it("expires with the same actionable message and a readable demo response", async () => {
+    const { d, clock } = setup(enabled);
+    const { auth } = await demoSession(d);
+    clock.advance(15 * 60_000);
+    const expired = await handleChat(chat(BODY, { ...demo, auth }), d);
+    expect(expired.status).toBe(401);
+    expect((await errorOf(expired))).toMatchObject({ code: "session_expired", message: sessionTexts.expired });
+    expect(expired.headers.get("access-control-allow-origin")).toBe(origin);
+    expect(upstream).toHaveLength(0);
+  });
+
+  it("a demo overrun holds the same public pool and leaves judge inference available", async () => {
+    const { d } = setup(enabled);
+    const cookie = await session(d);
+    const judge = await session(d, true);
+    const { auth } = await demoSession(d);
+    script = async () => streamed([complete(usageEvent(500_000, 10))]);
+    expect((await handleChat(chat(BODY, { ...demo, auth }), d)).status).toBe(200);
+    script = async () => streamed([complete()]);
+    const fromDemo = await handleChat(chat(BODY, { ...demo, auth }), d);
+    expect(fromDemo.status).toBe(429);
+    expect(fromDemo.headers.get("access-control-allow-origin")).toBe(origin);
+    expect((await errorOf(fromDemo)).message).toBe(HOLD_MESSAGE);
+    expect((await handleChat(chat(BODY, { cookie }), d)).status).toBe(429);
+    expect((await handleChat(chat(BODY, { cookie: judge }), d)).status).toBe(200);
+    expect(upstream).toHaveLength(2);
+  });
+
+  it("requires the same scoped bearer for the demo model list", async () => {
+    const { d } = setup(enabled);
+    const { auth } = await demoSession(d);
+    const models = (headers: Record<string, string>) => handleModels(new Request(`${PUBLIC_ORIGIN}/api/inference/v1/models`, { headers }), d);
+    const res = await models({ origin, authorization: auth });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("access-control-allow-origin")).toBe(origin);
+    expect(await res.json()).toMatchObject({ object: "list", data: [{ id: d.config.free.model }] });
+    expect((await models({ origin })).status).toBe(401);
+    expect((await models({ origin: other, authorization: auth })).status).toBe(403);
+    expect((await models({ authorization: auth })).status).toBe(401);
+    expect((await models({})).status).toBe(200);
+  });
+});
+
 describe("GET /api/inference/v1/models and /api/inference/status", () => {
   // Fails if /models needs credentials (the runtime sends none) or lists any other model.
   it("/models lists only the free model without credentials", async () => {
     const { d } = setup();
-    const res = handleModels(d);
+    const res = await handleModels(new Request(`${PUBLIC_ORIGIN}/api/inference/v1/models`), d);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ object: "list", data: [{ id: d.config.free.model, object: "model", created: 0, owned_by: "retrofit" }] });
   });

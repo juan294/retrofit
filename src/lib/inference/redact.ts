@@ -25,8 +25,8 @@ const PATTERNS: readonly RegExp[] = [
   /\bBearer\s+[^\s"'`,;]+/gi,
   /retrofit_session=[^\s;"',]*/g,
   /retrofit-free/g,
-  // A signed session token (`<base64url payload>.<base64url signature>`, signature 43 characters).
-  /[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{40,}/g,
+  // A signed session token, including the demo transport prefix when present.
+  /(?:rf\.)?[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{40,}/g,
 ];
 
 /** Redacts credentials inside one string. `secrets` are exact values to remove (server keys, tokens). */

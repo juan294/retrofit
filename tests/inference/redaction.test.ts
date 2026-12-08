@@ -49,6 +49,16 @@ describe("redact", () => {
     expect(leaks(line, token)).toBe(false);
   });
 
+  it("redacts a whole demo token with or without the Authorization scheme", () => {
+    const raw = signSession({
+      sid: "abcdef0123456789abcdef0123456789", iat: 1, exp: 2, client: "c", pool: "public",
+      origin: "https://bakery.thecreativetoken.com",
+    }, "s".repeat(32));
+    expect(redactText(`connect rf.${raw}`)).toBe(`connect ${REDACTED}`);
+    expect(redactText(`auth Bearer rf.${raw}`)).toBe(`auth Bearer ${REDACTED}`);
+    expect(redactText(`token ${raw}`)).toBe(`token ${REDACTED}`);
+  });
+
   // Fails if configured secrets (server keys without a known prefix) are not redacted.
   it("redacts exact configured secrets", () => {
     const secret = "plain-secret-value-0123456789";

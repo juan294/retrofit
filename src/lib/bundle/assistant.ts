@@ -43,27 +43,40 @@ const formEffects: Record<FormKind, string> = {
   other: "submit a form",
 };
 
-export function assistantScript(host: string, date: string, kinds: FormKind[]): string {
+export function assistantScript(host: string, date: string, kinds: FormKind[], demo?: { router: string; byok: string }): string {
   const opening = `I answer questions about ${host} from its public pages, saved on ${date}.`;
   const actions = kinds.length ? ` I can also ${new Intl.ListFormat("en", { type: "disjunction" }).format(kinds.map(kind => formEffects[kind]))} after you confirm.` : "";
+  const demoImports = demo ? `import { demoBootOptions, demoSignInPending, setDemoProviderFallback } from "../demo-ai.js";
+import { loadTabByokSetup } from "../runtime/byok.js";
+import { OpenRouterConnect } from "../runtime/openrouter-connect.js";
+` : "";
+  const demoSetup = demo ? `  const free = await demoBootOptions(
+    ${JSON.stringify(demo.router)}, ${JSON.stringify(demo.byok)}, status, loadTabByokSetup(), demoSignInPending(OpenRouterConnect.PENDING_ITEM),
+  );
+` : "";
+  const demoFallback = demo ? `  setDemoProviderFallback(document, ${JSON.stringify(demo.router)}, ${JSON.stringify(demo.byok)}, Boolean(free.model));
+` : "";
   return `import { watchEmoji } from "./runtime-icons.js";
 import { installFormReview } from "../form-dialog.js";
-
+${demoImports}
 const root = new URL("../", import.meta.url);
 const status = document.querySelector("#assistant-status");
 // The runtime writes emoji as icons; runtime-icons.js shows line icons in their place.
 watchEmoji(document.querySelector("#agent-app"));
 try {
   const { boot } = await import("../runtime/index.js");
-  const { engine } = await boot("#agent-app", {
+${demoSetup}  const { engine } = await boot("#agent-app", {
     originUrl: root.href,
     sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", root).href,
-  });
+${demo ? "    ...free,\n" : ""}  });
   await installFormReview(engine);
-  if (!engine.byokKey || engine.byokKey === "demo") {
-    status.textContent = "Assistant needs your AI provider key. Add it in AI model settings below.";
-  } else {
-    status.textContent = "Assistant connected to this page.";
+${demoFallback}  const connected = engine.byokKey && engine.byokKey !== "demo";
+  if (status.textContent === "Connecting the assistant…") {
+    status.textContent = connected
+      ? "Assistant connected to this page."
+      : "Assistant needs your AI provider key. Add it in AI model settings below.";
+  }
+  if (connected) {
     const greeting = document.querySelector("#ns-msgs .ns-msg.bot");
     if (greeting) greeting.textContent = ${JSON.stringify(opening + actions)};
   }
