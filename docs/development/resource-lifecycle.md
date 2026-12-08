@@ -11,7 +11,7 @@ The canonical workspace is `/Users/juan/code/retrofit`. Parallel code tasks use 
 | 3009 | `next dev` | `pnpm dev` | Ctrl-C, or stop the recorded pid | The developer task that started it |
 | 3010 | `next start` for Playwright | Started and stopped by `pnpm test:e2e` (`playwright.config.ts` `webServer`, `reuseExistingServer: false`) | Playwright stops it at the end of the run | The gate run |
 | 3011, 3013 | Loopback fixture servers (test peer origins) | Started inside the test that needs them | Closed by the same test | The test |
-| 3012 | Phase 5 merchant spike server | Record the pid before start | Stop that pid at the end of the spike | The spike task |
+| 3012 | Demo bakery fixture | Started by the tests that use it, or `node tools/demo/bakery-server.mjs` for a manual run | The owning test stops it. For a manual run, record the displayed PID and stop that process when finished. | The test or developer task that started it |
 | 3014 | `next start` for `pnpm test:perf` | Vitest `perf` global setup, from the existing build | The same setup stops its recorded pid at teardown | The gate run |
 | 3015 | Installed assistant fixture on loopback | Started by `e2e/bundle-install.spec.ts` from its extracted ZIP | The test stops its child and removes its temporary directory | The bundle install test |
 

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Larch &amp; Loaf bakes sourdough and pastries on Juniper Lane in Alderwick. Read the menu or request a table.">
+  <title>Larch &amp; Loaf Bakery</title>
+  <link rel="stylesheet" href="/bakery.css">
+</head>
+<body>
+  <header class="masthead">
+    <a class="wordmark" href="/">Larch &amp; Loaf <span>Bakery</span></a>
+    <nav aria-label="Main">
+      <a href="/menu">Menu</a>
+      <a href="#visit">Visit</a>
+      <a href="#book">Book a table</a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="welcome">
+      <div class="hero-copy">
+        <h1 id="welcome">Bread, coffee &amp; a place to sit.</h1>
+        <p>We bake slow-fermented sourdough and fold our own pastries on Juniper Lane. Stop by for a loaf, or stay for coffee and lunch at one of our twelve tables.</p>
+        <div class="hero-links">
+          <a class="button" href="#book">Book a table</a>
+          <a href="/menu">Read the menu</a>
+        </div>
+      </div>
+      <img src="/counter.webp" alt="Flour-dusted sourdough loaves and croissants on the bakery counter" fetchpriority="high">
+    </section>
+
+    <section id="visit" class="visit" aria-labelledby="visit-heading">
+      <h2 id="visit-heading">Visit the bakery</h2>
+      <div><p>27 Juniper Lane<br>Alderwick</p><a href="mailto:hello@larchandloaf.example">Email the bakery</a></div>
+      <p>Tuesday to Friday, 08:00 to 17:00<br>Saturday and Sunday, 09:00 to 16:00<br>Closed Monday</p>
+    </section>
+
+    <section id="book" class="section-grid" aria-labelledby="booking-heading">
+      <div>
+        <h2 id="booking-heading">Book a table</h2>
+        <p>Choose a time for breakfast or lunch. Outside tables are on the courtyard terrace. For parties larger than twelve, send us a message.</p>
+      </div>
+      <form method="post" action="/api/book" class="form-grid">
+        <label>Date <input name="date" type="date" required></label>
+        <label>Time
+          <select name="time" required>
+            <option value="">Choose a time</option>
+            <option value="09:00">09:00</option>
+            <option value="10:30">10:30</option>
+            <option value="12:30">12:30</option>
+            <option value="14:00">14:00</option>
+            <option value="15:30">15:30</option>
+          </select>
+        </label>
+        <label>Party size <input name="party" type="number" min="1" max="12" required></label>
+        <label>Seating
+          <select name="seating" required>
+            <option value="">Choose seating</option>
+            <option value="inside">Inside</option>
+            <option value="outside">Outside</option>
+          </select>
+        </label>
+        <label>Name <input name="name" autocomplete="name" maxlength="120" required></label>
+        <label>Email <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+        <label>Phone (optional) <input name="phone" type="tel" autocomplete="tel" maxlength="40"></label>
+        <label class="wide">Note (optional) <textarea name="note" rows="3" maxlength="400"></textarea></label>
+        <button type="submit">Request a table</button>
+      </form>
+    </section>
+
+    <div class="secondary-forms">
+      <section aria-labelledby="contact-heading">
+        <h2 id="contact-heading">Contact the bakery</h2>
+        <form method="post" action="/api/contact">
+          <label>Name <input name="name" autocomplete="name" maxlength="120" required></label>
+          <label>Email <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+          <label>Message <textarea name="message" rows="4" maxlength="800" required></textarea></label>
+          <button type="submit">Send message</button>
+        </form>
+      </section>
+      <section aria-labelledby="newsletter-heading">
+        <h2 id="newsletter-heading">Bakery newsletter</h2>
+        <p>Get the seasonal menu and details of upcoming pop-ups by email.</p>
+        <form method="post" action="/api/newsletter">
+          <label>Email <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+          <button type="submit">Sign up</button>
+        </form>
+      </section>
+    </div>
+  </main>
+  <footer><span>Larch &amp; Loaf Bakery</span><p>A fictional bakery for the Retrofit demo.</p></footer>
+</body>
+</html>

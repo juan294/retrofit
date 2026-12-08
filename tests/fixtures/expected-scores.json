@@ -1,6 +1,31 @@
 {
   "scoreVersion": "score/v2",
   "note": "Derived by hand from the score/v2 table and the fixture markup. Hostile gains four points of passing weight for the Checkout link, giving 40/92. Personal earns 48/86 from robots access, declared XML, body text, title and description, language, JSON-LD, the site owner and contact links. Its Person has no offers, LocalBusiness or forms. Bakery and agentified serve the XML they declare. The other existing check outcomes stay the same. All fixture origins use HTTP.",
+  "demoBakery": {
+    "note": "The missing robots file still permits crawling. Readable content, title and description, language, form labels and task links also pass. No LocalBusiness check applies. Passing weight is 35 of 97 on local HTTP, 39 of 97 on HTTPS.",
+    "http": 36,
+    "https": 40,
+    "checked": 15,
+    "passed": 6,
+    "checks": {
+      "aw.manifest": "fail",
+      "aw.network-valid": "fail",
+      "aw.cors": "fail",
+      "disc.robots-agents": "pass",
+      "disc.sitemap": "fail",
+      "disc.llms-txt": "fail",
+      "read.server-text": "pass",
+      "read.title-description": "pass",
+      "read.lang": "pass",
+      "data.jsonld": "fail",
+      "data.business": "fail",
+      "data.offers": "fail",
+      "data.hours": "not-checked",
+      "act.form-labels": "pass",
+      "act.task-links": "pass",
+      "sec.https": "fail"
+    }
+  },
   "sites": {
     "bakery": {
       "score": 62,

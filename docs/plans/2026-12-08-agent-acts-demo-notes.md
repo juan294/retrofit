@@ -39,8 +39,22 @@ Upstream specification repository: `a631ef9a6cd86f96fba31b368b74d7c0178260b7` re
 
 | Phase | Status | Candidate | Evidence |
 | --- | --- | --- | --- |
-| 1 | Not started | | |
+| 1 | Bakery and form capture implemented | `feat(forms): capture eligible demo forms` | `phase-1` in the local agent-acts evidence archive |
 | 2 | Not started | | |
 | 3 | Not started | | |
 | 4 | Not started | | |
 | 5 | Not started | | |
+
+## Implementation handoff
+
+- Juan authorized every implementation phase, continuation after each passing local gate, a final merge into local `develop` and removal of the owned worktree. The base is `655e619`, worktree `/Users/juan/code/retrofit-worktrees/agent-acts`, branch `work/agent-acts`. The implementation overlay `.rpi/project/rpi-implement.md` is absent. No override applies.
+- Phase 1 adds the bakery fixture, validates and classifies forms from its real crawl, and retains bounded eligible form structure in the publication snapshot. Form-label scoring uses the same visible inputs and labels. Test records, gate logs and teardown evidence are kept in the local agent-acts archive.
+- Independent review found and the implementation resolved personal radio labels and accessibility cues, hidden controls, rewritten or private destinations, ambiguous HTML keywords, named submit buttons and hidden-name collisions. The simplify pass reuses the crawler's private-path policy and gathers form headings in one pass. Older snapshots still parse and require a new read before exposing a form action.
+- Bakery form receipts give a reference. They send no email and store no booking data. Headless checks covered desktop and mobile layouts. Juan's visual review remains part of demo acceptance.
+
+## Deviations
+
+- Intermediate phase files call for a merge into `develop` after individual phases. Juan asked for the merge after all phases. Each phase still has a separate candidate and verification boundary on the same local branch.
+- The Vercel functions keep shared handler modules under `demo-sites/bakery/lib/`. Vercel discovers modules in `api/` as function entry points, so that directory contains just the two public wrappers.
+- The demo scores 36 over local HTTP and 40 over HTTPS before installation. The local crawler confirms 35 passed weight of 97 checked. HTTPS adds the 4-point transport check. The earlier worksheets assumed HTTPS.
+- The stored form structure has a 256 KiB budget per snapshot within the existing publication size limit. This bounds the new data for sites that fill the per-page extraction limits.

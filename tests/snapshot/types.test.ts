@@ -164,3 +164,13 @@ describe("toSiteContent", () => {
     expect(products.records[0].name).toBe("Rye loaf");
   });
 });
+
+it("round-trips form constraints and accepts older form records", () => {
+  const snapshot = buildSnapshot();
+  const legacy = { method: "post", action: origin, inputs: [{ name: "message", type: "textarea", label: "Message", hidden: false }] };
+  snapshot.pages[0]!.forms = [
+    legacy,
+    ...snapPage("/", '<form method="post" aria-label="Book"><select required name="time"><option value="noon">Noon</option></select></form>').forms,
+  ];
+  expect(validateSnapshot(JSON.parse(JSON.stringify(snapshot))).pages[0]!.forms).toEqual(snapshot.pages[0]!.forms);
+});
