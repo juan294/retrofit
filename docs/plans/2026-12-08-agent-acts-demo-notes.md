@@ -41,8 +41,8 @@ Upstream specification repository: `a631ef9a6cd86f96fba31b368b74d7c0178260b7` re
 | --- | --- | --- | --- |
 | 1 | PASS, evidence accepted | `24cc6c773461cc386298e7a64e7bf4904a016f0d` | `.local/runs/2026-12-08-agent-acts/phase-1` |
 | 2 | PASS, evidence accepted | `15440bd1535fddcbbd17953876b7d6441491bda9` | `.local/runs/2026-12-08-agent-acts/phase-2` |
-| 3 | Implemented, verification in progress | | `.local/runs/2026-12-08-agent-acts/phase-3` |
-| 4 | Not started | | |
+| 3 | PASS, evidence accepted | `c2c10ba692d69b05ddcaebf1579ab790d7f754f1` | `.local/runs/2026-12-08-agent-acts/phase-3` |
+| 4 | Implemented, verification in progress | | `.local/runs/2026-12-08-agent-acts/phase-4` |
 | 5 | Not started | | |
 
 ## Implementation handoff
@@ -58,6 +58,10 @@ Upstream specification repository: `a631ef9a6cd86f96fba31b368b74d7c0178260b7` re
 - Phase 3 issues 15-minute, exact-origin public tokens and shares the existing public limits and overrun hold. Independent review covered CORS and origin binding, key and token handling, quota reuse, and judge isolation. It found a regression in the first-party path for a same-origin deployment alias. The repair accepts the alias only when the request URL's origin matches the explicit Origin header and Fetch Metadata says `same-origin`. Focused regression tests cover both the alias and contradictory foreign origins.
 - Phase 3 keeps the signed token in the installed assistant's request wrapper and passes a fixed marker to the runtime. The runtime can display a credential suffix, so the wrapper substitutes the actual bearer only for Retrofit's exact models and chat URLs. It fetches the configured free model before boot. Chromium caught a keyless Otari model-list request made by the settings panel. The repair uses only the verified free model for keyless lookups while a free session is active, including after a visitor clears a draft personal key. An existing personal key goes to its direct provider. If its saved router points at Retrofit, settings open and the visitor can choose the provider. The demo browser test disables traces that could record the signed header.
 
+- Phase 4 uses the same content data and validated read definitions for local and bridge calls. Only the installed bridge loads the owner’s partner file and write adapter. A listed partner receives the non-personal form schema. The bakery window checks its top-level window and caller origin, validates the live form and asks the visitor to review and confirm there. The static Harbor site boots the vendored runtime. Its configured bakery link uses the normal peer consent prompt. Both conformance fixture networks retain their original definitions.
+- Phase 4 independent review covered bridge routing, caller authorization, popup-only writes, post-confirmation submission, safe receipts, and Harbor's limited peer and model destinations. It found that optional form metadata could block public read registration. The bridge now bounds that fetch to three seconds and keeps both reads when it fails. The first Chromium run also showed the named HTTP fixture lacks `crypto.randomUUID`. The fix reuses the project’s test-only UUID helper on the exact Harbor fixture origin. The production page uses its normal HTTPS context.
+- The organizers' `check_partner.mjs` reported “Its bridge loads” and “can be called from other sites” for the local published bakery fixture and the installed demo bakery. The outputs are in `.local/runs/2026-12-08-agent-acts/phase-4/published-partner-check.txt` and `.local/runs/2026-12-08-agent-acts/phase-4/installed-partner-check.txt`. The Chromium test verified that the Harbor consent card appears before the first bakery request. It read the bakery’s hours, submitted one confirmed booking, and recovered from a blocked popup before cancelling without a POST. Typed details reached only the bakery endpoint.
+
 ## Deviations
 
 - Intermediate phase files call for a merge into `develop` after individual phases. Juan asked for the merge after all phases. Each phase still has a separate candidate and verification boundary on the same local branch.
@@ -67,3 +71,5 @@ Upstream specification repository: `a631ef9a6cd86f96fba31b368b74d7c0178260b7` re
 
 - Phase 2 model receipts use structured status, safe recovery text and the source page. The browser displays the site's receipt details locally because arbitrary merchant response text can repeat personal information or contain instructions. A bakery reference appears in that local display.
 - Forms with a read-only control, an unsupported input, a sensitive payment or security field, or a choice the model cannot map safely remain on their source page. The analysis lists why each of those forms was skipped.
+- The plan says private previews keep an empty bridge manifest. The prior route served the bridge page but returned 404 for its manifest, and also served unused vendor templates. The private route now serves an explicit empty manifest and the bridge page. It exposes no shared action module.
+- The shared write returns a fixed receipt and the form kind. It omits even a reference-shaped string from the merchant so a site cannot put personal values into the partner model’s request. The installed assistant can display the bakery’s reference locally.

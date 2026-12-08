@@ -69,9 +69,9 @@ function createInput(field) {
  * Collect personal details in a native modal. A decline resolves with null.
  * @param {object} action
  * @param {object} args
- * @param {{mode?: string, signal?: AbortSignal, callerOrigin?: string}} options
+ * @param {{mode?: string, signal?: AbortSignal, callerOrigin?: string, cancelLabel?: string}} options
  */
-export function showFormDialog(action, args, { mode = "installed", signal, callerOrigin } = {}) {
+export function showFormDialog(action, args, { mode = "installed", signal, callerOrigin, cancelLabel = "Don't send" } = {}) {
   if (signal?.aborted) return Promise.resolve(null);
   applyStyle();
   return new Promise(resolve => {
@@ -121,14 +121,16 @@ export function showFormDialog(action, args, { mode = "installed", signal, calle
 
     const buttons = element("div");
     buttons.className = "retrofit-form-buttons";
-    const decline = element("button", "Don't send");
+    const decline = element("button", cancelLabel);
     decline.type = "button";
     const submit = element("button", mode === "dryRun" ? PREVIEW_TITLE : confirm);
     submit.type = "submit";
     buttons.append(decline, submit);
     form.append(buttons);
     dialog.append(heading, description);
-    if (callerOrigin) dialog.append(element("p", `Requested by ${new URL(callerOrigin).host}.`));
+    if (callerOrigin) {
+      dialog.append(element("p", `Requested by ${new URL(callerOrigin).host}. Your details go only to this site. The requesting site receives the outcome.`));
+    }
     dialog.append(form);
 
     const finish = value => {

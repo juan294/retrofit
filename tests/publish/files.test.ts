@@ -89,10 +89,9 @@ describe("published agent files", () => {
     expect(page).toContain('src="../runtime/action-bridge.js"');
   });
 
-  // Fails if the bridge shares any action or loads any module of the site: it must stay data-only on Retrofit's origin.
-  it("the bridge manifest shares no action, module, page or catalog", async () => {
+  it("the bridge manifest loads Retrofit's shared-read action module", async () => {
     const { d } = await published(snapshotOf(HOST, "2026-11-20T08:00:00.000Z"));
-    expect(await (await get(d, HOST, "bridge/agent-manifest.json")).json()).toEqual({ networks: [{ name: networkNameFor(HOST) }], actions: { version: 1 } });
+    expect(await (await get(d, HOST, "bridge/agent-manifest.json")).json()).toEqual({ networks: [{ name: networkNameFor(HOST) }], actions: { version: 1, module: "./bridge-actions.js" } });
   });
 
   // Fails if any other path answers: the bundle, templates with placeholder actions, other runtime files, traversal or another network.
@@ -100,8 +99,9 @@ describe("published agent files", () => {
     const { d } = await published(snapshotOf(HOST, "2026-11-20T08:00:00.000Z"));
     for (const segments of [
       ["bundle.zip"],
-      ["bridge", "bridge-actions.js"],
+      ["bridge", "bridge-partners.js"],
       ["bridge", "write-window.js"],
+      ["bridge", "partners.json"],
       ["bridge", ".."],
       ["bridge", "..", "content-actions.js"],
       ["bridge", "../content-actions.js"],
@@ -144,7 +144,7 @@ describe("published agent files", () => {
     const down = (o: Partial<AccountData>): TestDeps => ({ ...d, accounts: { ...d.accounts, ...o } });
     const fail = async () => { throw new AccountDataUnavailable("x", "request_failed"); };
     const noSnapshot = down({ getPublicSnapshot: fail });
-    for (const file of ["content-actions.js", "bridge/action-bridge.html", "bridge/agent-manifest.json", "links.json", "runtime/action-bridge.js"]) expect((await get(noSnapshot, HOST, file)).status, file).toBe(200);
+    for (const file of ["content-actions.js", "bridge/action-bridge.html", "bridge/agent-manifest.json", "bridge/bridge-actions.js", "links.json", "runtime/action-bridge.js"]) expect((await get(noSnapshot, HOST, file)).status, file).toBe(200);
     const res = await get(noSnapshot, HOST, "agent-manifest.json");
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: "unavailable", message: PUBLISHED_PAGE_TEXT.unavailable });

@@ -5,7 +5,7 @@ import { writeZip } from "@/lib/bundle/zip";
 import { visitorTexts } from "@/lib/analysis/texts";
 import { findOwnedAnalysis, requesterOf } from "@/lib/analysis/owner";
 import type { JobDeps } from "@/lib/crawl/jobs";
-import { EMPTY_LINKS } from "@/lib/generate/agent-json";
+import { bridgeManifest, EMPTY_LINKS } from "@/lib/generate/agent-json";
 import { FORM_ASSET_DIR, FORM_ASSETS } from "@/lib/generate/site-assets";
 import { GenerationFailed, generateNetwork, type GeneratedPreview, type NetworkValidator } from "@/lib/generate/network";
 import { assetResponse, jsonResponse, respond } from "./agent-response";
@@ -19,8 +19,6 @@ export interface PreviewDeps extends JobDeps {
 
 const DEFAULT_ASSETS = path.join(process.cwd(), "public", "preview-assets");
 const FORM_ASSET_ROOT = path.join(process.cwd(), "public", FORM_ASSET_DIR);
-// One plain file name inside bridge/: no dot files, no separators, no traversal.
-const BRIDGE_FILE = /^[a-z0-9][a-z0-9-]*\.(?:html|js|json)$/;
 const notFound = () => jsonResponse(404, { error: "not_found" });
 const otherBrowser = () => jsonResponse(404, { error: "not_found", message: visitorTexts.otherBrowser });
 
@@ -47,8 +45,9 @@ function resolveArtifact(g: GeneratedPreview, segments: readonly string[]): Arti
         return FORM_ASSETS.includes(name) ? { kind: "asset", relative: name, dir: FORM_ASSET_ROOT } : null;
     }
   }
-  if (segments.length === 2 && segments[0] === "bridge" && BRIDGE_FILE.test(segments[1] ?? "")) {
-    return { kind: "asset", relative: `bridge/${segments[1]}` };
+  if (segments.length === 2 && segments[0] === "bridge") {
+    if (segments[1] === "agent-manifest.json") return { kind: "json", body: bridgeManifest(g.networkName) };
+    if (segments[1] === "action-bridge.html") return { kind: "asset", relative: "bridge/action-bridge.html" };
   }
   return null;
 }

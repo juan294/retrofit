@@ -39,7 +39,7 @@ function resolvePublished(host: string, segments: readonly string[]): PublishedF
     case "links.json":
       return { kind: "fixed", body: EMPTY_LINKS };
     case "bridge/agent-manifest.json":
-      return { kind: "fixed", body: bridgeManifest(networkName) };
+      return { kind: "fixed", body: bridgeManifest(networkName, true) };
     default: {
       const file = PUBLISHED_ASSETS.get(name);
       return file === undefined ? null : { kind: "asset", file };

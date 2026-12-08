@@ -1,11 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { loadConfig } from "@/lib/config";
+import { AgentNetwork, validateNetwork } from "../../public/runtime/kernel.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PEER_FIXTURE_HOST, PEER_HOST, peerHostRewrite } from "@/lib/peer/host";
 import { PEER_PUBLIC_FILES, peerFile } from "@/lib/peer/files";
 
 const on = { fixturesEnabled: true };
 const off = { fixturesEnabled: false };
+const defaults = loadConfig({ SESSION_SECRET: "x".repeat(32) });
 const MAIN_HOSTS = ["retrofit.thecreativetoken.com", "127.0.0.1:3010", "localhost:3010"];
 const AGENT_FILES = [
   "/agent-manifest.json",
@@ -86,18 +89,19 @@ describe("peer route with fixturesEnabled false", () => {
     }
   });
 
-  it("serves index.html with its own page CSP: no scripts, no framing, no connections", async () => {
+  it("serves index.html with its own page CSP: own scripts only, no framing", async () => {
     const res = await get(GET, PEER_HOST, ["index.html"]);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("frame-ancestors 'none'");
-    expect(csp).not.toMatch(/script-src|nonce-|unsafe-eval/);
+    expect(csp).toMatch(/(?:^|; )script-src 'self'(?:;|$)/);
+    expect(csp).not.toMatch(/nonce-|unsafe-eval/);
     expect(res.headers.get("access-control-allow-origin")).toBeNull();
     const html = await res.text();
     expect(html).toBe(onDisk("index.html"));
-    expect(html).not.toMatch(/<script/i);
+    expect(html).toContain('<script type="module" src="/harbor-chat.js"></script>');
   });
 
   // Fails if a path outside the allowlist, or a source file next to it, could be read.
@@ -115,17 +119,19 @@ describe("peer route with fixturesEnabled false", () => {
       ["links.json"],
       ["api", "health"],
       ["index.html", "x"],
+      ["runtime/index.js"],
+      [".well-known/nsdeploy.json"],
     ];
     for (const segments of attempts) {
       const res = await get(GET, PEER_HOST, segments);
       expect(res.status, segments.join("/")).toBe(404);
       expect(res.headers.get("cache-control"), segments.join("/")).toBe("no-store");
     }
-    expect(peerFile(PEER_HOST, "/../package.json", off)).toBeNull();
+    expect(peerFile(PEER_HOST, "/../package.json", defaults)).toBeNull();
   });
 
   it("lists exactly the published files, all present on disk", () => {
-    expect([...PEER_PUBLIC_FILES].sort()).toEqual(["/index.html", ...AGENT_FILES].sort());
+    expect([...PEER_PUBLIC_FILES].sort()).toEqual(["/index.html", "/harbor-chat.js", ...AGENT_FILES].sort());
     for (const path of PEER_PUBLIC_FILES) expect(onDisk(path).length, path).toBeGreaterThan(0);
   });
 });
@@ -146,6 +152,94 @@ describe("peer route with fixturesEnabled true", () => {
       expect(await res.text()).toBe(onDisk("agent-manifest.json"));
     }
     for (const host of MAIN_HOSTS) expect((await get(GET, host, ["agent-manifest.json"])).status, host).toBe(404);
+  });
+});
+
+describe("Harbor chat and bakery link", () => {
+  const local = loadConfig({
+    SESSION_SECRET: "x".repeat(32),
+    PUBLIC_ORIGIN: "http://127.0.0.1:3010",
+    RETROFIT_TEST_FIXTURES: "1",
+    DEMO_BAKERY_ORIGIN: "http://127.0.0.1:3012",
+    FREE_AI_DEMO_ORIGINS: "http://demo-harbor.fixture.test:3010",
+  });
+  const bakery = "http://127.0.0.1:3012";
+  const ref = bakery + "/site_127_0_0_1_3012";
+
+  it("only allows own scripts on the chat document and bounds peer fetches and frames", () => {
+    const page = peerFile(PEER_FIXTURE_HOST, "/index.html", local)!;
+    expect(page.body).toContain('<script type="module" src="/harbor-chat.js"></script>');
+    expect(page.body).toContain('id="harbor-app"');
+    const csp = page.headers["content-security-policy"]!;
+    expect(csp).toMatch(/(?:^|; )script-src 'self'(?:;|$)/);
+    expect(csp).toMatch(/(?:^|; )frame-src http:\/\/127\.0\.0\.1:3012(?:;|$)/);
+    expect(csp).toContain("connect-src 'self' http://127.0.0.1:3010 http://127.0.0.1:3012");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).not.toContain("unsafe-eval");
+  });
+
+  it("serves pinned runtime modules and the two Retrofit helpers on the Harbor host only", () => {
+    for (const [pathname, diskPath] of [
+      ["/runtime/index.js", "public/runtime/index.js"],
+      ["/runtime/generated/validation.gen.mjs", "public/runtime/generated/validation.gen.mjs"],
+      ["/site-assets/runtime-icons.js", "public/brand/runtime-icons.js"],
+      ["/site-assets/demo-ai.js", "public/site-assets/demo-ai.js"],
+    ] as const) {
+      const file = peerFile(PEER_FIXTURE_HOST, pathname, local)!;
+      expect(file.headers["content-type"]).toBe("text/javascript; charset=utf-8");
+      expect(file.headers["access-control-allow-origin"]).toBeUndefined();
+      expect(file.body).toBe(readFileSync(join(process.cwd(), diskPath), "utf8"));
+      expect(peerFile("127.0.0.1:3010", pathname, local)).toBeNull();
+    }
+    const worker = peerFile(PEER_FIXTURE_HOST, "/runtime/sandbox-worker.js", local)!;
+    expect(worker.headers["content-security-policy"]).toMatch(/connect-src 'none'/);
+    for (const pathname of ["/runtime/%2e%2e/site-assets/demo-ai.js", "/runtime/engine.js/extra", "/runtime/unknown.js"]) {
+      expect(peerFile(PEER_FIXTURE_HOST, pathname, local)).toBeNull();
+    }
+  });
+
+  it("emits the exact installed bakery ref and consent label while preserving the conformance fixtures", () => {
+    const manifest = JSON.parse(peerFile(PEER_FIXTURE_HOST, "/agent-manifest.json", local)!.body);
+    expect(manifest.allowed_peers).toEqual(["https://retrofit.thecreativetoken.com", bakery]);
+    expect(manifest.peer_policy.mode).toBe("closed");
+    expect(manifest.linking.imports).toEqual([]);
+    expect(manifest.llm_router).toMatchObject({
+      base_url: "http://127.0.0.1:3010/api/inference/v1",
+      byok_router: "https://api.otari.ai/api/v1",
+    });
+    const network = JSON.parse(peerFile(PEER_FIXTURE_HOST, "/harbor_tours.network.json", local)!.body);
+    expect(network.tools[0].tools).toEqual(["tour_specialist", ref]);
+    expect(network.link_labels).toEqual({ [ref]: "Larch & Loaf Bakery" });
+    expect(network.tools[0].instructions).toMatch(/site_127_0_0_1_3012.*lunch.*coffee/);
+    expect(network.tools[0].instructions).toContain("the bakery's own window");
+    expect(network.tools[0].instructions).toContain(bakery + "/");
+    for (const variant of ["/harbor_loop.network.json", "/harbor_invalid.network.json"]) {
+      expect(peerFile(PEER_FIXTURE_HOST, variant, local)!.body).toBe(onDisk(variant));
+    }
+    const validation = validateNetwork(new AgentNetwork(network, "harbor_tours"));
+    expect(validation.errors).toEqual([]);
+  });
+
+  it("uses the configured HTTPS partner on production and keeps the Harbor free router opt-in", () => {
+    const origin = "https://larch-and-loaf.thecreativetoken.com";
+    const config = loadConfig({ SESSION_SECRET: "x".repeat(32), DEMO_BAKERY_ORIGIN: origin });
+    const manifest = JSON.parse(peerFile(PEER_HOST, "/agent-manifest.json", config)!.body);
+    const network = JSON.parse(peerFile(PEER_HOST, "/harbor_tours.network.json", config)!.body);
+    const expectedRef = origin + "/site_larch_and_loaf_thecreativetoken_com";
+    expect(manifest.allowed_peers).toContain(origin);
+    expect(manifest.llm_router.base_url).toBe(manifest.llm_router.byok_router);
+    expect(network.tools[0].tools).toContain(expectedRef);
+    expect(network.link_labels[expectedRef]).toBe("Larch & Loaf Bakery");
+  });
+
+  it("keeps the production link absent and uses direct BYOK with no demo configuration", () => {
+    const defaults = loadConfig({ SESSION_SECRET: "x".repeat(32) });
+    const manifest = JSON.parse(peerFile(PEER_HOST, "/agent-manifest.json", defaults)!.body);
+    expect(manifest.allowed_peers).toEqual(["https://retrofit.thecreativetoken.com"]);
+    expect(manifest.llm_router.base_url).toBe(manifest.llm_router.byok_router);
+    const network = JSON.parse(peerFile(PEER_HOST, "/harbor_tours.network.json", defaults)!.body);
+    expect(network.tools[0].tools).toEqual(["tour_specialist"]);
+    expect(peerFile(PEER_HOST, "/index.html", defaults)!.headers["content-security-policy"]).toContain("frame-src 'none'");
   });
 });
 

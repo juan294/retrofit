@@ -18,9 +18,10 @@ export const unknownSubmission = "Submission outcome unknown. Check the site bef
 export const repeatRefusal = "Your last request may have gone through. Check your email or the site before you try again.";
 
 let inventory;
-export function loadFormInventory() {
+/** @param {{signal?: AbortSignal}} options */
+export function loadFormInventory({ signal } = {}) {
   inventory ??= (async () => {
-    const response = await fetch(new URL("./site-forms.json", import.meta.url), ownRequest);
+    const response = await fetch(new URL("./site-forms.json", import.meta.url), signal ? { ...ownRequest, signal } : ownRequest);
     if (!response.ok) throw new Error("Retrofit could not load the site's form inventory.");
     const data = await response.json();
     if (!["installed", "dryRun"].includes(data.mode) || !Array.isArray(data.actions) || data.actions.length > 6) {

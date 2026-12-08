@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { FORM_ASSET_DIR, FORM_ASSETS } from "@/lib/generate/site-assets";
+import { BUNDLE_BRIDGE_ASSETS, FORM_ASSET_DIR, FORM_ASSETS } from "@/lib/generate/site-assets";
 import { prepareZipData } from "./zip";
 
 async function asset(name: string, file: string) {
@@ -19,6 +19,7 @@ async function readAssets() {
   const assets = await Promise.all([
     ...runtimeFiles,
     ...FORM_ASSETS.map(name => asset(name, path.join(process.cwd(), "public", FORM_ASSET_DIR, name))),
+    ...BUNDLE_BRIDGE_ASSETS.map(name => asset(`bridge/${name}`, path.join(process.cwd(), "public", FORM_ASSET_DIR, name))),
     asset("content-actions.js", path.join(process.cwd(), "public/preview-assets/content-actions.js")),
     asset("bridge/action-bridge.html", path.join(process.cwd(), "public/preview-assets/bridge/action-bridge.html")),
     asset("assistant/assistant.css", path.join(process.cwd(), "tools/agentic-web/templates/assistant.css")),

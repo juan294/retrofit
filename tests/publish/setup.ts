@@ -93,6 +93,7 @@ export const publishedFiles = (host: string): [file: string, type: string][] => 
   ["site-forms.json", JSON_TYPE],
   ["links.json", JSON_TYPE],
   ["bridge/agent-manifest.json", JSON_TYPE],
+  ["bridge/bridge-actions.js", JS_TYPE],
   ["content-actions.js", JS_TYPE],
   ["site-actions.js", JS_TYPE],
   ["form-dialog.js", JS_TYPE],

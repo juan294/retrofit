@@ -10,7 +10,9 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: Request, { params }: { params: Promise<{ path: string[] }> }): Promise<Response> {
   const { path } = await params;
-  const file = peerFile(request.headers.get("host") ?? "", `/${path.join("/")}`, getConfig());
+  // A slash decoded inside a segment must never turn it into another named file.
+  const file = path.some((segment) => segment.includes("/")) ? null :
+    peerFile(request.headers.get("host") ?? "", `/${path.join("/")}`, getConfig());
   if (!file) return new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   return new Response(file.body, { status: file.status, headers: file.headers });
 }

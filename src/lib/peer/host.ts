@@ -14,6 +14,8 @@ export const PEER_ORIGIN = `https://${PEER_HOST}`;
  * only, so e2e can map the peer origin to this server.
  */
 export const PEER_FIXTURE_HOST = "demo-harbor.fixture.test:3010";
+export const PEER_FIXTURE_ORIGIN = `http://${PEER_FIXTURE_HOST}`;
+export const DEMO_BAKERY_FIXTURE_ORIGIN = "http://127.0.0.1:3012";
 
 /** Internal route that serves peers/demo-harbor/public/. */
 export const PEER_ROUTE = "/peer";

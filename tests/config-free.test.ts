@@ -131,3 +131,26 @@ describe("demo origins for the free path", () => {
     }
   });
 });
+
+describe("Harbor's bakery partner origin", () => {
+  const env = { SESSION_SECRET: secret };
+  it("defaults to disabled and accepts exact production and documented fixture origins", () => {
+    expect(loadConfig(vercel).demoBakeryOrigin).toBeNull();
+    const bakery = "https://larch-and-loaf.thecreativetoken.com";
+    expect(loadConfig({ ...vercel, DEMO_BAKERY_ORIGIN: bakery }).demoBakeryOrigin).toBe(bakery);
+    expect(loadConfig({ ...env, RETROFIT_TEST_FIXTURES: "1", DEMO_BAKERY_ORIGIN: "http://127.0.0.1:3012" }).demoBakeryOrigin).toBe("http://127.0.0.1:3012");
+  });
+
+  it.each([
+    "https://another.example",
+    "https://*.thecreativetoken.com",
+    "https://demo-harbor.thecreativetoken.com",
+    "https://retrofit.thecreativetoken.com",
+    "https://bakery.thecreativetoken.com/form",
+    "https://bakery.thecreativetoken.com,https://other.thecreativetoken.com",
+    "http://127.0.0.1:3012",
+    "http://demo-harbor.fixture.test:3010",
+  ])("rejects an invalid or self-referential production bakery origin %s", (raw) => {
+    expect(() => loadConfig({ ...vercel, DEMO_BAKERY_ORIGIN: raw })).toThrow(/DEMO_BAKERY_ORIGIN/);
+  });
+});

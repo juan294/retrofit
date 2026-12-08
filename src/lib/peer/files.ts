@@ -1,26 +1,22 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { extname, join } from "node:path";
+import { routerOrigins } from "@/lib/keys/providers";
+import { SANDBOX_WORKER_CSP } from "@/lib/security/headers";
+import { PEER_SHARED_ASSETS } from "./assets";
+import { harborFreeRouter, harborManifest, harborNetwork, type HarborConfig } from "./bakery";
 import { isPeerHost } from "./host";
 
-/**
- * The page CSP of the peer's index.html: a static page with inline styles and no
- * scripts, connections, frames or forms.
- */
-export const PEER_PAGE_CSP =
-  "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-
 const PAGE = "/index.html";
+const CHAT = "/harbor-chat.js";
+const TOUR_NETWORK = "/harbor_tours.network.json";
+const MANIFEST = "/agent-manifest.json";
 
-/**
- * The only files the peer host serves, from peers/demo-harbor/public/: the page and the
- * agent files (JSON). Every agent file allows every origin: other sites' runtimes and
- * check_partner.mjs read them cross-origin. The HOCON sources in peers/demo-harbor/agent/
- * are never served.
- */
+/** The exact peer-local files. Only the agent's discovery files get cross-origin reads. */
 export const PEER_PUBLIC_FILES: readonly string[] = [
   PAGE,
-  "/agent-manifest.json",
-  "/harbor_tours.network.json",
+  CHAT,
+  MANIFEST,
+  TOUR_NETWORK,
   "/harbor_invalid.network.json",
   "/harbor_loop.network.json",
   "/agent-mcp.json",
@@ -28,8 +24,7 @@ export const PEER_PUBLIC_FILES: readonly string[] = [
   "/.well-known/nsdeploy-agent.json",
 ];
 
-/** Folder that holds the served files; next.config.ts traces it into the peer route. */
-export const PEER_PUBLIC_DIR = join("peers", "demo-harbor", "public");
+const PEER_PUBLIC_DIR = join("peers", "demo-harbor", "public");
 
 export interface PeerFile {
   readonly status: number;
@@ -38,30 +33,50 @@ export interface PeerFile {
 }
 
 const cache = new Map<string, string>();
-function readPeerFile(pathname: string): string {
-  let text = cache.get(pathname);
+function readPeerFile(file: string): string {
+  let text = cache.get(file);
   if (text === undefined) {
-    // pathname is one of PEER_PUBLIC_FILES, never visitor input, so it cannot leave the folder.
-    text = readFileSync(join(process.cwd(), PEER_PUBLIC_DIR, pathname), "utf8");
-    cache.set(pathname, text);
+    // Every disk path comes from one of the allowlists, never visitor input.
+    text = readFileSync(join(/* turbopackIgnore: true */ process.cwd(), file), "utf8");
+    cache.set(file, text);
   }
   return text;
 }
 
-/**
- * The peer file for a Host header value and pathname, or null when the host is not the
- * peer host or the path is not an exact published file. The lookup is an exact match on
- * a fixed list, so no traversal, encoded segment or source file can resolve.
- */
-export function peerFile(host: string, pathname: string, config: { readonly fixturesEnabled: boolean }): PeerFile | null {
-  if (!isPeerHost(host, config) || !PEER_PUBLIC_FILES.includes(pathname)) return null;
-  const page = pathname === PAGE;
+function chatCsp(config: HarborConfig, freeRouter: string | null): string {
+  const frame = config.demoBakeryOrigin ?? "'none'";
+  const connect = ["'self'", ...(freeRouter ? [new URL(freeRouter).origin] : []),
+    ...(config.demoBakeryOrigin ? [config.demoBakeryOrigin] : []), ...routerOrigins()];
+  return [
+    "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:",
+    "worker-src 'self'", `connect-src ${[...new Set(connect)].join(" ")}`, `frame-src ${frame}`,
+    "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+  ].join("; ");
+}
+
+const types = new Map([
+  [".html", "text/html; charset=utf-8"], [".json", "application/json; charset=utf-8"],
+  [".js", "text/javascript; charset=utf-8"], [".mjs", "text/javascript; charset=utf-8"],
+]);
+
+/** Serve only exact public files on the two Harbor hosts. */
+export function peerFile(host: string, pathname: string, config: HarborConfig): PeerFile | null {
+  if (!isPeerHost(host, config)) return null;
+  const path = PEER_PUBLIC_FILES.includes(pathname) ? join(PEER_PUBLIC_DIR, pathname) : PEER_SHARED_ASSETS.get(pathname);
+  if (!path) return null;
+
+  const ext = extname(pathname);
   const headers: Record<string, string> = {
-    "content-type": page ? "text/html; charset=utf-8" : "application/json; charset=utf-8",
+    "content-type": types.get(ext) ?? "text/plain; charset=utf-8",
     "cache-control": "public, max-age=300",
     "x-content-type-options": "nosniff",
   };
-  if (page) headers["content-security-policy"] = PEER_PAGE_CSP;
-  else headers["access-control-allow-origin"] = "*";
-  return { status: 200, headers, body: readPeerFile(pathname) };
+  if (pathname === PAGE) headers["content-security-policy"] = chatCsp(config, harborFreeRouter(host, config));
+  if (pathname === "/runtime/sandbox-worker.js") headers["content-security-policy"] = SANDBOX_WORKER_CSP;
+  if (ext === ".json") headers["access-control-allow-origin"] = "*";
+
+  let body = readPeerFile(path);
+  if (pathname === MANIFEST) body = harborManifest(body, config, harborFreeRouter(host, config));
+  if (pathname === TOUR_NETWORK) body = harborNetwork(body, config.demoBakeryOrigin);
+  return { status: 200, headers, body };
 }

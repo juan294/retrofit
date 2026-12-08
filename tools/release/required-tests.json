@@ -9006,7 +9006,7 @@
       "rule": "publishing",
       "suite": "unit",
       "file": "tests/publish/files.test.ts",
-      "title": "published agent files the bridge manifest shares no action, module, page or catalog"
+      "title": "published agent files the bridge manifest loads Retrofit's shared-read action module"
     },
     {
       "rule": "publishing",
@@ -9612,7 +9612,7 @@
       "rule": "publishing",
       "suite": "playwright",
       "file": "publish.spec.ts",
-      "title": "published sites the published bridge gives a framing site no action and no access"
+      "title": "published sites the published bridge shares both reads and keeps its framed document private"
     },
     {
       "rule": "publishing",
@@ -13369,6 +13369,24 @@
       "suite": "playwright",
       "file": "bundle-install.spec.ts",
       "title": "the allow-listed bakery assistant uses Retrofit free AI without a visitor key"
+    },
+    {
+      "rule": "shared website actions",
+      "suite": "unit",
+      "file": "tests/bundle/files.test.ts",
+      "title": "self-hosted bundle files installs shared reads and defaults the shared form partner list to empty"
+    },
+    {
+      "rule": "shared website actions",
+      "suite": "playwright",
+      "file": "partner-booking.spec.ts",
+      "title": "Harbor asks permission, reads from the bakery bridge, and confirms a private booking in the bakery window"
+    },
+    {
+      "rule": "shared website actions",
+      "suite": "playwright",
+      "file": "partner-booking.spec.ts",
+      "title": "Harbor can reopen a blocked bakery window and the visitor can cancel without a POST"
     }
   ],
   "repairs": {

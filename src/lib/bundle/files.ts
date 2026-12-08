@@ -32,6 +32,7 @@ export async function bundleFiles(snapshot: Snapshot, validate?: NetworkValidato
     ...(demoRouter ? [await bundleDemoAiAsset()] : []),
     ...textEntries({
       ...agentJsonFiles(generated),
+      "bridge/partners.json": asJson({ bookingPartners: [] }),
       "agent-mcp.json": agentMcp,
       ".well-known/nsdeploy.json": asJson(manifest.linking),
       ".well-known/nsdeploy-agent.json": agentMcp,

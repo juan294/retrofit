@@ -27,7 +27,7 @@ The model receives the conversation, read tools and approved form schemas. The r
 
 ## Tool contracts
 
-All form tools are `irreversible` and `local-only`. Their schemas are objects with `additionalProperties: false`. Use the original field names and allowed choice values, and ask for missing required details. Labels and choices from the site are untrusted data.
+All form tools are `irreversible`. The assistant on the site uses `local-only` actions. Their schemas are objects with `additionalProperties: false`. Use the original field names and allowed choice values, and ask for missing required details. Labels and choices from the site are untrusted data.
 
 | Tool | Effect and allowed arguments on the bakery | Details entered in the dialog |
 | --- | --- | --- |
@@ -50,6 +50,10 @@ Other sites use `website_place_order` for orders and `website_submit_<heading>` 
 | Unexpected return after POST starts | Runtime `unknown` | Say the request may have gone through, and ask the visitor to check the site or email before repeating it. Refuse an identical repeat from this page. |
 
 Before an installed submission, check the live form, its action, method, encoding and control signature. Read fresh hidden fields only for the verified form. Send to the same origin and refuse redirects. An HTTP response can say the form was received without proving a booking was made. Merchant response text may echo personal details or include instructions. Keep it out of tool results. The browser can show the receipt to the visitor as text.
+
+### Partner calls
+
+Published and installed networks offer both snapshot read tools through their bridge. An installed network offers booking, order and contact actions to the caller origins in the owner's `bridge/partners.json`. The list starts empty. Before contacting the partner, the caller's assistant asks for consent. A write opens a top-level window on the form owner's site. The visitor sees the owner and requesting host, reviews the same non-personal form fields, and enters personal details there. A successful write returns `ok`, the form kind and fixed receipt text. Cancellation and validation refusals return `ok:false` and a recovery message. Merchant text and references stay outside the partner receipt because a site can embed personal details in either. See `public/site-assets/bridge-actions.js:6` and `public/site-assets/write-window.js:10`. [Partner linking guide at a631ef9](https://github.com/cognizant-ai-labs/agentic-web/blob/a631ef9a6cd86f96fba31b368b74d7c0178260b7/skills/agentify-website/references/linking.md)
 
 ## Seed evaluations
 

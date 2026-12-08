@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { load } from "cheerio";
+import { mockDocument } from "./form-fixtures";
 import { ActionRegistry } from "../../tools/agentic-web/runtime/actions.js";
 import { websiteToolRefusal } from "../../tools/agentic-web/runtime/runner.js";
 import { registerFormActions } from "../../public/site-assets/site-actions.js";
@@ -34,70 +34,6 @@ const answers = () => Promise.resolve({ email });
 const html = (body: string, status = 200) => new Response(body, {
   status, headers: { "content-type": "text/html; charset=utf-8" },
 });
-
-// Cheerio supplies the inert DOM query boundary in Node. Browser specs use native
-// template parsing, labels, constraint validation and the dialog.
-function mockDocument() {
-  vi.stubGlobal("document", {
-    createElement(tag: string) {
-      expect(tag).toBe("template");
-      return {
-        innerHTML: "",
-        get content() {
-          const $ = load(this.innerHTML);
-          type Node = ReturnType<ReturnType<typeof $.root>["contents"]>["0"];
-          interface InertNode {
-            nodeType: number;
-            nodeValue?: string;
-            localName?: string;
-            textContent?: string;
-            value?: string;
-            checked?: boolean;
-            checkValidity?: () => boolean;
-            childNodes?: InertNode[];
-            getAttribute?: (name: string) => string | null;
-            hasAttribute?: (name: string) => boolean;
-            querySelectorAll?: (selector: string) => InertNode[];
-            matches?: (selector: string) => boolean;
-            closest?: (selector: string) => InertNode | null;
-          }
-          const wrap = (node: Node): InertNode => {
-            if (node.type === "text") return { nodeType: 3, nodeValue: node.data };
-            if (node.type === "comment") return { nodeType: 8, childNodes: [] };
-            const handle = $(node);
-            const selector = (q: string) => q.replaceAll(":disabled", "[disabled]");
-            let value = handle.attr("value") ?? (handle.attr("type") === "radio" ? "on" : "");
-            let checked = false;
-            return {
-              nodeType: 1,
-              localName: "name" in node ? String(node.name) : "",
-              textContent: handle.text(),
-              get value() { return value; },
-              set value(input: string) { value = input; },
-              get checked() { return checked; },
-              set checked(input: boolean) { checked = input; },
-              checkValidity: () => handle.attr("type") === "number" && value !== "" ? Number.isInteger(Number(value)) : true,
-              getAttribute: (name: string) => handle.attr(name) ?? null,
-              hasAttribute: (name: string) => handle.attr(name) !== undefined,
-              querySelectorAll: (q: string) => handle.find(selector(q)).toArray().map(wrap),
-              matches: (q: string) => handle.is(selector(q)),
-              closest: (q: string) => {
-                const found = handle.closest(selector(q)).get(0);
-                return found ? wrap(found) : null;
-              },
-              get childNodes() {
-                return handle.contents().toArray().map(wrap);
-              },
-            };
-          };
-          return {
-            querySelectorAll: (q: string) => $(q).toArray().map(wrap),
-          };
-        },
-      };
-    },
-  });
-}
 
 function setup(mode: "installed" | "dryRun" = "installed", onReceipt = vi.fn(), localOrigin = mode === "installed" ? origin : "https://retrofit.example", payload = args) {
   vi.stubGlobal("location", new URL(localOrigin));

@@ -119,6 +119,8 @@ describe("preview files", () => {
     expect(bridge.headers.get("content-type")).toBe("text/html; charset=utf-8");
     expect(await bridge.text()).toBe(await readFile(path.join(ASSETS, "bridge", "action-bridge.html"), "utf8"));
     expectPreviewHeaders(bridge);
+    expect(await (await get(["bridge", "agent-manifest.json"])).json()).toEqual({ networks: [{ name: g.networkName }], actions: { version: 1 } });
+    expect((await get(["bridge", "bridge-actions.js"])).status).toBe(404);
   }, 30_000);
 
   // Fails if the manifest's hocon and the served network file name disagree (the runtime would 404 the network).

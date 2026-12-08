@@ -7,3 +7,6 @@ export const FORM_ASSETS: readonly string[] = [
 ];
 
 export const FORM_ASSET_DIR = "site-assets";
+
+export const BRIDGE_ACTION_ASSET = "bridge-actions.js";
+export const BUNDLE_BRIDGE_ASSETS = [BRIDGE_ACTION_ASSET, "bridge-partners.js", "write-window.js"] as const;
