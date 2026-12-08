@@ -8970,31 +8970,31 @@
       "rule": "publishing",
       "suite": "unit",
       "file": "tests/publish/files.test.ts",
-      "title": "published agent files bakery: the files are the install bundle's bytes, with the BYOK router and no /api/inference"
+      "title": "published agent files bakery: the files use the installed BYOK router with a dry-run form inventory"
     },
     {
       "rule": "publishing",
       "suite": "unit",
       "file": "tests/publish/files.test.ts",
-      "title": "published agent files spaOnly: the files are the install bundle's bytes, with the BYOK router and no /api/inference"
+      "title": "published agent files spaOnly: the files use the installed BYOK router with a dry-run form inventory"
     },
     {
       "rule": "publishing",
       "suite": "unit",
       "file": "tests/publish/files.test.ts",
-      "title": "published agent files agentified: the files are the install bundle's bytes, with the BYOK router and no /api/inference"
+      "title": "published agent files agentified: the files use the installed BYOK router with a dry-run form inventory"
     },
     {
       "rule": "publishing",
       "suite": "unit",
       "file": "tests/publish/files.test.ts",
-      "title": "published agent files hostile: the files are the install bundle's bytes, with the BYOK router and no /api/inference"
+      "title": "published agent files hostile: the files use the installed BYOK router with a dry-run form inventory"
     },
     {
       "rule": "publishing",
       "suite": "unit",
       "file": "tests/publish/files.test.ts",
-      "title": "published agent files noindexPage: the files are the install bundle's bytes, with the BYOK router and no /api/inference"
+      "title": "published agent files noindexPage: the files use the installed BYOK router with a dry-run form inventory"
     },
     {
       "rule": "publishing",
