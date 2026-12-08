@@ -1,0 +1,46 @@
+# Notes: the agent acts, sites link, and the demo
+
+Plan: `docs/plans/2026-12-08-agent-acts-demo.md`. Phases: `docs/plans/2026-12-08-agent-acts-demo-phases/phase-{1..5}.md`.
+
+## Handoff
+
+- Objective and scope: every change needed to record the demo arc in the plan. Juan asked on 2026-12-08: "plan the agent acts feature first, let's make all changes needed to record the best demo possible". This authorizes the plan. It does not authorize implementation, continuation across phases, a push, a deployment, a Vercel project, a domain or DNS change, or a production variable.
+- Base: `develop` at `621f5e7` (clean). Planning wrote only these documents. No worktree, no service and no port was allocated; nothing to clean up.
+- Overlay: `.rpi/project/rpi-plan.md` does not exist; no declared override applied.
+- Next: `/rpi-implement` Phase 1 in a new worktree, after Juan accepts this plan. Entry conditions are in each phase file.
+
+## Owner decisions (2026-12-08, from the planning question set)
+
+- D1 Forms + dialog: actions come from the site's own forms; personal fields only in the dialog; real submission only in the installed bundle; dry run in `/p/` and `/s/`.
+- D2 Separate static demo site in `demo-sites/bakery/`, deployed by Vercel CLI as its own project at a `thecreativetoken.com` subdomain.
+- D3 Shared reads plus a shared booking; the harbor demo gets a chat page.
+- D4 Free AI for an allow-list of Retrofit-owned demo origins.
+
+Routine choices made from evidence (no owner decision needed): option 1 of the spike stays (all form actions `irreversible`); personal values pass from the dialog to `execute` through a one-shot store, because the confirm hook gets copies of the arguments and returns only a boolean (`public/runtime/actions.js:130-145`, spike notes) and tool calls run one at a time; Retrofit's browser modules live in a new `public/site-assets/` folder so no vendored file or folder changes; free AI for demo origins uses a bearer token because the runtime does not send cookies cross-origin (`public/runtime/llm.js:118`); partner origins for shared writes come from a data file the owner edits (`bridge/partners.json`), never `"*"`; the bakery is stateless and stores nothing; the fixture name "Larch & Loaf Bakery" may change before deploy.
+
+## Research inputs (2026-12-08)
+
+Three read-only research assignments, each with a fixed objective, read-only permissions, a cited report and a tool budget, all completed:
+
+1. AS-M1 peer tools: cause is the empty bridge manifest (`src/lib/generate/agent-json.ts:12-13`); fix sketch and affected tests. Open point resolved in the plan: `/p/` keeps the empty bridge (flag on `bridgeManifest`).
+2. Generation and bundle: forms are extracted without constraints and dropped from the agent snapshot (`src/lib/fetch/extract.ts:205-248`, `src/lib/snapshot/types.ts:123-125,182-190`); no `onActionConfirm` hook in `src/`; the installed assistant runs on the owner's origin (`src/lib/bundle/assistant.ts:38-46`); the runtime's own form discovery gives `write` proposals with dynamic names (`public/runtime/form-actions.js:87,132-241`), which D1 does not use. Spike line citations to the runtime are stale after the re-vendor: `runner.js:201-207`/`:347-359` are now `:144-156`/`:376`, `ui.js:536` is now `:602`.
+3. Score and demo site: a full install adds the three agentic-web checks (30 points); every probe reads the origin root, so before and after need one host read twice or two hosts; verified-owner new read after one hour, 24-hour cache, 1 s pacing, 12 pages.
+
+Upstream specification repository: `a631ef9a6cd86f96fba31b368b74d7c0178260b7` read on 2026-12-08; spec file unchanged since the vendored `0516537`. Saved copies for the implementer (scratch, re-fetch if gone): `skills/agentify-website/references/site_actions.md`, `references/linking.md`, `examples/marrow_point_pizza_agentified/{README.md,bridge/bridge-actions.js,bridge/order-window.js}`.
+
+## Evidence limits
+
+- The score values for the bakery (40 before, 71 after) are INFERRED from the score/v2 table; Phase 1 and Phase 5 tests confirm them.
+- That `data.business` and `data.offers` count as checked (and fail) for a site with no JSON-LD is INFERRED from the agent report; Phase 1's golden test settles it.
+- The Devpost video rules (under 2 minutes, entrant explaining, no third-party trademarks) come from the 2026-11-13 reading in the brief; they were not re-read on 2026-12-08. Re-read all official pages in Chrome before recording (memory note on reading whole pages).
+- No live cross-site call has been run against production for published agents.
+
+## Phase status
+
+| Phase | Status | Candidate | Evidence |
+| --- | --- | --- | --- |
+| 1 | Not started | | |
+| 2 | Not started | | |
+| 3 | Not started | | |
+| 4 | Not started | | |
+| 5 | Not started | | |
