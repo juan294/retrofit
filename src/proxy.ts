@@ -37,8 +37,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // The local Harbor origin owns all its paths, including runtime files skipped below.
-    { source: "/:path*", has: [{ type: "host", value: "demo-harbor\\.fixture\\.test" }] },
     {
       // Every response except static build assets, vendored files and the bridge,
       // and the badge image, which carry their own policies (next.config.ts, the badge
@@ -53,5 +51,7 @@ export const config = {
         { type: "header", key: "purpose", value: "prefetch" },
       ],
     },
+    // The local Harbor origin owns all its paths, including runtime files skipped above.
+    { source: "/:path*", has: [{ type: "host", value: "demo-harbor\\.fixture\\.test" }] },
   ],
 };
