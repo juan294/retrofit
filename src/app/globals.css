@@ -362,44 +362,12 @@
   }
 }
 
-/* The vendored runtime is never edited. Its panel is themed through the variables it reads
-   (public/runtime/ui.js). It writes white text on --ns-primary, so the primary is the ink: white on the
-   accent could not be read. */
 .runtime-surface {
-  --ns-font: var(--fi-font-body);
-  --ns-fg: var(--fi-ink);
-  --ns-bg: var(--fi-white);
-  --ns-border: var(--fi-ink);
-  --ns-muted: var(--fi-ink);
-  --ns-panelbg: var(--fi-paper);
-  --ns-primary: var(--fi-ink);
-  --ns-accent: var(--fi-ink);
-  --ns-user-bg: var(--fi-ink);
-  --ns-user-fg: var(--fi-paper);
-  --ns-msgbg: var(--fi-paper);
-  --ns-radius: 0px;
   border: var(--fi-line) solid var(--fi-ink);
   background: var(--fi-white);
   color: var(--fi-ink);
   padding: 12px;
   font-size: 16px;
-}
-
-/* The title includes the analyzed site's host. Let the badge and controls move to the next line. */
-.runtime-surface .ns-header {
-  flex-wrap: wrap;
-}
-
-.runtime-surface .ns-title {
-  overflow-wrap: anywhere;
-}
-
-/* Retrofit's icons in place of the runtime's emoji (public/brand/runtime-icons.js). They take the size and colour
-   of the text around them. */
-.runtime-surface .rf-icon {
-  display: inline-block;
-  flex: none;
-  vertical-align: -0.125em;
 }
 
 @layer components {
@@ -1124,38 +1092,6 @@
 .fi-agent-frame .runtime-surface {
   padding: 0;
   border: 0;
-}
-
-/* The extra scope wins over the runtime's injected stylesheet. It still renders every slot and control. */
-.runtime-surface .ns-chat,
-.runtime-surface .ns-agents,
-.runtime-surface .ns-anode,
-.runtime-surface .ns-inputbar :is(input, button),
-.runtime-surface .ns-consent-actions button {
-  border-radius: 0;
-}
-.runtime-surface .ns-inputbar :is(input, button),
-.runtime-surface .ns-consent-actions button,
-.runtime-surface .ns-devtoggle {
-  min-height: 44px;
-}
-.runtime-surface .ns-consent-actions {
-  flex-wrap: wrap;
-}
-
-/* The runtime gives Decline a fixed orange that misses 4.5:1 on a paper message bubble. */
-.runtime-surface .ns-consent {
-  border-color: var(--ns-border);
-}
-.runtime-surface .ns-consent-actions button.ghost {
-  border-color: var(--ns-border);
-  color: var(--ns-fg);
-}
-
-.runtime-surface .ns-action-status > summary {
-  min-height: 44px;
-  align-content: center;
-  cursor: pointer;
 }
 
 @layer components {

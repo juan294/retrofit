@@ -126,6 +126,7 @@ export function Preview({ originUrl, inference, onNotice, network }: PreviewProp
         // Each boot renders into its own root: a boot that finishes after its preview was replaced
         // renders into a detached root and never takes over the next runtime's slots.
         const root = document.createElement("div");
+        root.classList.add("rf-widget", "rf-widget-fi");
         const chat = document.createElement("div");
         chat.dataset.nsSlot = "chat";
         const agents = document.createElement("div");

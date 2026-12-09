@@ -37,8 +37,8 @@ Planner reads: the brief, `docs/plans/2026-12-08-agent-acts-demo{,-notes}.md`, `
 
 | Phase | Status | Candidate | Evidence |
 | --- | --- | --- | --- |
-| 1 | Implemented and reviewed | Phase 1 gate commit | Sealed receipt and analyzer in the phase archive |
-| 2 | Not started | | |
+| 1 | Local gate accepted | `3de18ef` | 2,583 unit, 3 performance, 125 database and 223 browser tests passed |
+| 2 | Implemented and reviewed | Phase 2 gate commit | Sealed receipt and analyzer in the phase archive |
 | 3 | Not started | | |
 | 4 | Not started | | |
 
@@ -55,3 +55,9 @@ Phase 1 uses the same stored check-count display on the report and the certifica
 The score implementer owned the Phase 1 code and its tests. The integration owner reviewed the implementation and browser evidence independently. Two render cases and three browser stories demonstrated RED on the baseline. Focused logs are in `.local/design/demo-ui-polish/phase-1/`. The screenshot host and score come from the local published fixture. The production bakery remains a separate recording subject.
 
 The gate on `b602b0f` caught an unscoped accent hover color on the new report link. Hover now thickens its underline and preserves the established ink-surface text contrast. The design-token check retains its original assertions.
+
+Phase 2 design adjustment before integration. The planned 150 rem Harbor width is 2,400 px at the recording viewport, which leaves 304 px on each side of a 3,008 px window and misses the 10% limit. The layout must leave enough room for both sidebars and the 55% chat-width target. Use the measured browser criteria to choose the cap. A container query applies to its descendants, so the grid places the slots in columns based on the mount's own container width.
+
+The widget filename belongs in the shared site-asset module but outside its form-action list. That list automatically places every entry in the bundle root, which would add a second, unused copy next to the planned assistant file. Use the same widget name for Harbor and the assistant bundle.
+
+Phase 2 used one production and unit-test owner for the shared CSS, hosted preview and Harbor. A second owner wrote the browser cases and operated the fixture ports. The integration owner reviewed both patches, screenshots and measurements. Five unit checks and four browser cases were red on the previous implementation. Chromium reproduced the 320 px consent overflow before the change. The new cases check text line boxes directly, which distinguishes wrapped text from the padding required for a 44 px touch target. The build accepted the shared CSS import. A test-only lint error on the Playwright type import was repaired. The simplify pass removed repeated file reads in the token tests and the duplicated Harbor chat-height default. Focused logs are in `.local/design/demo-ui-polish/phase-2/`.

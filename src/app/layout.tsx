@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { BRAND_COLOURS } from "@/lib/site/brand";
 import { archivo, plexMono } from "./fonts";
+import "../../public/site-assets/retrofit-widget.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
