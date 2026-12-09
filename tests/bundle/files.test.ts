@@ -37,6 +37,32 @@ describe("self-hosted bundle files", () => {
     ] as const) expect(files.get("site/" + file)?.equals(await readFile(source)), file).toBe(true);
   });
 
+  it("ships the assistant styles, pinned font files and their licenses byte for byte", async () => {
+    const files = await unpack(snapshots.get("bakery")!);
+    const mono = "node_modules/@fontsource/ibm-plex-mono";
+    const archivo = "node_modules/@fontsource-variable/archivo";
+    const entries: ReadonlyArray<readonly [string, string]> = [
+      ["retrofit-widget.css", "public/site-assets/retrofit-widget.css"],
+      ["retrofit-assistant.css", "public/site-assets/retrofit-assistant.css"],
+      ["fonts/archivo-latin-wdth-normal.woff2", archivo + "/files/archivo-latin-wdth-normal.woff2"],
+      ["fonts/archivo-LICENSE.txt", archivo + "/LICENSE"],
+      ["fonts/ibm-plex-mono-LICENSE.txt", mono + "/LICENSE"],
+      ...[400, 500, 600].map(weight => {
+        const name = `ibm-plex-mono-latin-${weight}-normal.woff2`;
+        return ["fonts/" + name, mono + "/files/" + name] as const;
+      }),
+    ];
+    for (const [file, source] of entries) {
+      expect(files.get("site/assistant/" + file)?.equals(await readFile(source)), file).toBe(true);
+    }
+    const html = files.get("site/assistant/index.html")!.toString();
+    expect(html).toContain('href="retrofit-assistant.css"');
+    expect(html).toContain('href="retrofit-widget.css"');
+    expect(html).not.toContain("<style>");
+    expect(html).toContain('id="agent-app" class="rf-widget rf-widget-fi rf-quiet-badge"');
+    expect(files.get("README.md")!.toString()).toContain("SIL Open Font License 1.1");
+  });
+
   it("lists each installed path before the install steps and keeps hosting configuration separate", async () => {
     const snapshot = snapshots.get("bakery")!;
     const files = await unpack(snapshot);

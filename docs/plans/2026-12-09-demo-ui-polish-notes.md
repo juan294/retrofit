@@ -37,7 +37,45 @@ Planner reads: the brief, `docs/plans/2026-12-08-agent-acts-demo{,-notes}.md`, `
 
 | Phase | Status | Candidate | Evidence |
 | --- | --- | --- | --- |
-| 1 | Not started | | |
-| 2 | Not started | | |
-| 3 | Not started | | |
-| 4 | Not started | | |
+| 1 | Local gate accepted | `3de18ef` | 2,583 unit, 3 performance, 125 database and 223 browser tests passed |
+| 2 | Local gate accepted | `acd928c` | 2,586 unit, 3 performance, 125 database and 227 browser tests passed |
+| 3 | Local gate accepted | `074eed9` | 2,588 unit, 3 performance, 125 database and 230 browser tests passed |
+| 4 | Local gate accepted | `f3d5d01` | 2,588 unit, 3 performance, 125 database and 230 browser tests passed. All 2,420 required tests passed. |
+
+## Implementation handoff
+
+On 2026-12-09 Juan authorized all four phases in order, local integration into `develop` and removal of the task worktree. The accepted plan and its phase files were committed together as `2ab08ea` on top of `9534c1b`. Implementation uses `work/demo-ui-polish` at `/Users/juan/code/retrofit-worktrees/demo-ui-polish`. The project has no `.rpi/project/rpi-implement.md` overlay or declared override. Film approval and the production actions listed in Phase 4 belong to Juan.
+
+The integration checkout retains screenshots in `.local/design/demo-ui-polish/shots/` and each full verification receipt, sealed reports, log and analyzer result under `.local/design/demo-ui-polish/gates/`. The phase number and full commit identify each archived run. The gate database uses the project's disposable lifecycle on the local Docker Desktop daemon. Each test owns and stops its fixture servers.
+
+## Deviations
+
+Phase 1 uses the same stored check-count display on the report and the certificate. Review found duplicate count rules in the first version. Sharing `ChecksPassed` in `src/components/analysis/ScoreReport.tsx` addressed that finding while preserving the report's group breakdown. The simplify pass checked component reuse, route error handling, CSS and per-request reads. The null-score case keeps its report link.
+
+The score implementer owned the Phase 1 code and its tests. The integration owner reviewed the implementation and browser evidence independently. Two render cases and three browser stories demonstrated RED on the baseline. Focused logs are in `.local/design/demo-ui-polish/phase-1/`. The screenshot host and score come from the local published fixture. The production bakery remains a separate recording subject.
+
+The gate on `b602b0f` caught an unscoped accent hover color on the new report link. Hover now thickens its underline and preserves the established ink-surface text contrast. The design-token check retains its original assertions.
+
+Phase 2 design adjustment before integration. The planned 150 rem Harbor width is 2,400 px at the recording viewport, which leaves 304 px on each side of a 3,008 px window and misses the 10% limit. The layout must leave enough room for both sidebars and the 55% chat-width target. Use the measured browser criteria to choose the cap. A container query applies to its descendants, so the grid places the slots in columns based on the mount's own container width.
+
+The widget filename belongs in the shared site-asset module but outside its form-action list. That list automatically places every entry in the bundle root, which would add a second, unused copy next to the planned assistant file. Use the same widget name for Harbor and the assistant bundle.
+
+Phase 2 used one production and unit-test owner for the shared CSS, hosted preview and Harbor. A second owner wrote the browser cases and operated the fixture ports. The integration owner reviewed both patches, screenshots and measurements. Five unit checks and four browser cases were red on the previous implementation. Chromium reproduced the 320 px consent overflow before the change. The new cases check text line boxes directly, which distinguishes wrapped text from the padding required for a 44 px touch target. The build accepted the shared CSS import. A test-only lint error on the Playwright type import was repaired. The simplify pass removed repeated file reads in the token tests and the duplicated Harbor chat-height default. Focused logs are in `.local/design/demo-ui-polish/phase-2/`.
+
+The full Phase 2 gate rejected `a76f2ba` because the unchanged homepage footer test measured a 110 to 148 px startup shift at five widths. The homepage had reserved room for a 480 px chat with no row gaps. The repair scopes that original sizing to the homepage while Harbor and the other widget surfaces use the responsive sizing. The first receipt and browser failure remain in the phase archive.
+
+Phase 3 removes the vendored template's obsolete two-slot wrapper from the generated HTML so the shared widget can arrange all four slots. The vendored template stylesheet still ships byte for byte. Next's hosted font loader requires literal file paths. The ZIP builder and its deployment trace share the same six-entry package inventory, and the hosted font declarations reference that list. Chromium rejected the percentage-width shorthand proposed for `document.fonts.check()`. The test inspects loaded font faces and responses from the installed site instead.
+
+One implementation owner changed the installed page, bundle assets, download trace, fixture MIME type and tests. The integration owner reviewed the patch, font licenses, screenshots and emitted deployment trace independently. Two unit tests and four browser cases reproduced missing assets or styling on the previous build. Review found that the first dynamic font-path join caused Turbopack to collect 973 files for the download route, including unrelated plan documents. The explicit inventory supplies the package paths for the corrected trace. The simplify pass checked the shared font inventory, ZIP byte comparisons and test-fixture service teardown.
+
+The repaired download route trace contains 205 entries, including the two new stylesheets, the unchanged template, all four font files and both font licenses. It contains zero project documents. The trace inspection is in `.local/design/demo-ui-polish/phase-3/download-trace.json`. All 50 focused bundle/installer unit cases and 10 focused browser cases passed, including the existing rehearsal and form-action cases.
+
+Phase 4 adds the public score view to the established rehearsal sequence after publication. The baseline had nine ordinary screenshots and lacked `06b-score-view.png`. The updated rehearsal produces ten and captures five 3008 × 1692 frames at CSS pixel scale. The fixture's HTTP score goes from 36 to 67, and its badge, report and full-screen view agree. Exactly three check outcomes change. Both direct and partner bookings require confirmation. Production's recorded HTTPS scores are 40 and 71.
+
+The phase owner maintained the rehearsal, release inventory and release documents. Independent review verified all 2,797 prior unique unit and browser test identities were preserved and all 17 new identities appear in the required release inventory. The simplify pass checked the reuse of the existing rehearsal, viewport restoration, gallery framing and authorization steps. The latest Retrofit and bakery deployment aliases were checked read-only and matched the recorded rollback IDs. Each published action in the release notes needs separate authorization. Film acceptance stays with Juan.
+
+## Local integration
+
+The four phase candidates passed the full local gate and evidence analyzer. This merge integrates the final candidate from `work/demo-ui-polish` into local `develop`. Run `python3 .rpi/scripts/rpi-verify.py` and `node tools/release/analyze-evidence.mjs HEAD` on the merge. The merge receipt and analyzer output belong in `.local/design/demo-ui-polish/gates/integrated-<merge SHA>/`. The branch, worktree and disposable gate resources can be removed after the integrated gate, artifact transfer and ownership checks.
+
+The headless `pnpm demo:rehearse` run passed in 22.4 seconds. The ten ordinary frames are archived under `.local/design/demo-ui-polish/phase-4/rehearsal/`. The five recording-size frames are in `.local/design/demo-ui-polish/shots/recording-*.png`. Juan's film review and individually authorized production steps remain open.

@@ -1,0 +1,113 @@
+/* Each surface opts in on the element the runtime boots. The slots fill one
+   column on small mounts. A wide mount gives the agents their own rail. */
+.rf-widget[data-ns-layout="composed"] {
+  container: rf-widget / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+}
+
+.rf-widget > [data-ns-slot] {
+  grid-column: 1 / -1;
+}
+
+.rf-widget[data-ns-layout="composed"] > [data-ns-slot="chat"] {
+  height: var(--rf-chat-height, clamp(28rem, 72dvh, 64rem));
+}
+
+.rf-widget[data-ns-layout="composed"] > [data-ns-slot="chat"] > .ns-chat {
+  box-sizing: border-box;
+  min-height: 0;
+}
+
+@container rf-widget (min-width: 60rem) {
+  .rf-widget > [data-ns-slot="chat"] {
+    grid-area: 2 / 1;
+  }
+  .rf-widget > [data-ns-slot="agents"] {
+    grid-area: 2 / 2;
+    width: clamp(16rem, 26cqi, 22rem);
+  }
+}
+
+.rf-widget .ns-msg {
+  max-width: min(85%, 72ch);
+  overflow-wrap: break-word;
+}
+
+.rf-widget .ns-consent,
+.rf-widget .ns-action-window {
+  box-sizing: border-box;
+  width: min(100%, 44rem);
+  max-width: min(100%, 44rem);
+}
+
+.rf-widget .ns-consent-sub,
+.rf-widget .ns-title {
+  overflow-wrap: anywhere;
+}
+
+.rf-widget .ns-consent-actions,
+.rf-widget .ns-header {
+  flex-wrap: wrap;
+}
+
+.rf-widget .ns-inputbar :is(input, button),
+.rf-widget .ns-devtoggle,
+.rf-widget .ns-consent-actions button {
+  min-height: 44px;
+}
+
+.rf-widget .ns-consent-actions button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  line-height: 1.6;
+}
+
+.rf-widget .rf-icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: -0.125em;
+}
+
+.rf-quiet-badge .ns-llmbadge:not(.error, .mock) {
+  display: none;
+}
+
+/* The runtime writes white text on its primary and accent buttons. */
+.rf-widget-fi {
+  --ns-font: var(--fi-font-body, Arial, sans-serif);
+  --ns-fg: var(--fi-ink, #0e0e0e);
+  --ns-bg: var(--fi-white, #ffffff);
+  --ns-border: var(--fi-ink, #0e0e0e);
+  --ns-muted: var(--fi-ink, #0e0e0e);
+  --ns-panelbg: var(--fi-paper, #f0f1f0);
+  --ns-primary: var(--fi-ink, #0e0e0e);
+  --ns-accent: var(--fi-ink, #0e0e0e);
+  --ns-user-bg: var(--fi-ink, #0e0e0e);
+  --ns-user-fg: var(--fi-paper, #f0f1f0);
+  --ns-msgbg: var(--fi-paper, #f0f1f0);
+  --ns-radius: 0px;
+}
+
+.rf-widget-fi .ns-chat,
+.rf-widget-fi .ns-agents,
+.rf-widget-fi .ns-anode,
+.rf-widget-fi .ns-inputbar :is(input, button),
+.rf-widget-fi .ns-consent-actions button {
+  border-radius: 0;
+}
+
+.rf-widget-fi .ns-consent {
+  border-color: var(--ns-border);
+}
+.rf-widget-fi .ns-consent-actions button.ghost {
+  border-color: var(--ns-border);
+  color: var(--ns-fg);
+}
+
+.rf-widget-fi .ns-action-status > summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+}

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { load } from "cheerio";
 import { loadConfig } from "@/lib/config";
 import { AgentNetwork, validateNetwork } from "../../public/runtime/kernel.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -180,6 +181,18 @@ describe("Harbor chat and bakery link", () => {
     );
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toContain("unsafe-eval");
+  });
+
+  it("serves the shared chat stylesheet and composes Harbor's chat and agents", () => {
+    const $ = load(peerFile(PEER_FIXTURE_HOST, "/index.html", local)!.body);
+    const href = "/site-assets/retrofit-widget.css";
+    expect($(`link[rel="stylesheet"][href="${href}"]`)).toHaveLength(1);
+    expect($('#harbor-app.rf-widget.rf-quiet-badge > [data-ns-slot="agents"]')).toHaveLength(1);
+    const file = peerFile(PEER_FIXTURE_HOST, href, local);
+    expect(file?.headers["content-type"]).toBe("text/css; charset=utf-8");
+    expect(file?.headers["x-content-type-options"]).toBe("nosniff");
+    expect(file?.body).toBe(readFileSync(join("public", href), "utf8"));
+    expect(peerFile("127.0.0.1:3010", href, local)).toBeNull();
   });
 
   it("serves pinned runtime modules and the two Retrofit helpers on the Harbor host only", () => {

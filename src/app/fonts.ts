@@ -1,7 +1,7 @@
 import localFont from "next/font/local";
 
-// The two families of the Field Inspection design, served from Retrofit's own origin (the page policy has
-// font-src 'self'). The files come from the pinned @fontsource packages (OFL-1.1), so nothing is fetched at build time.
+// The two Field Inspection families are served from Retrofit's origin (font-src 'self').
+// The bundle and route trace use the matching @fontsource files in src/lib/bundle/font-assets.ts.
 
 /**
  * Archivo as one variable face: weight 100 to 900 and width 62% to 125%. Body text uses the normal width;

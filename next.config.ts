@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { BUNDLE_FONTS } from "./src/lib/bundle/font-assets";
 import { checkProductionBuild } from "./src/lib/build-config";
 import { PEER_SHARED_ASSETS } from "./src/lib/peer/assets";
 import { peerRewrites } from "./src/lib/peer/rewrites";
@@ -16,7 +17,11 @@ const nextConfig: NextConfig = {
   typescript: { tsconfigPath: "tsconfig.build.json" },
   // The private artifact route reads the install bundle assets from disk.
   outputFileTracingIncludes: {
-    "/p/**": ["./public/preview-assets/**/*", "./public/site-assets/**/*", "./public/runtime/**/*", "./tools/agentic-web/templates/assistant.css", "./public/brand/runtime-icons.js"],
+    "/p/**": [
+      "./public/preview-assets/**/*", "./public/site-assets/**/*", "./public/runtime/**/*",
+      "./tools/agentic-web/templates/assistant.css", "./public/brand/runtime-icons.js",
+      ...BUNDLE_FONTS.map(([, source]) => `./${source}`),
+    ],
     // A published site's agent files: content-actions.js, the bridge page and its runtime modules.
     "/s/**": [...PUBLISHED_ASSETS.values()].map((file) => `./public/${file}`),
     // The demo-harbor peer route reads its static site from disk.

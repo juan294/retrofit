@@ -39,6 +39,19 @@ test("the bakery demo scores, reviews, installs, publishes and confirms two priv
   const snap = async (label: string) => {
     await page.screenshot({ path: testInfo.outputPath(`${label}.png`), animations: "disabled" });
   };
+  const recordingShot = async (label: string) => {
+    const originalSize = page.viewportSize()!;
+    await page.setViewportSize({ width: 3008, height: 1692 });
+    try {
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        window.scrollTo(0, 0);
+      });
+      await page.screenshot({ path: `.local/design/demo-ui-polish/shots/recording-${label}.png`, scale: "css", animations: "disabled" });
+    } finally {
+      await page.setViewportSize(originalSize);
+    }
+  };
   const checkResults = () => page.locator('[data-testid^="check-"]').evaluateAll(rows => Object.fromEntries(
     rows.map(row => [row.getAttribute("data-testid")?.slice("check-".length), row.querySelector("strong")?.textContent]),
   ));
@@ -68,6 +81,7 @@ test("the bakery demo scores, reviews, installs, publishes and confirms two priv
         await expect(page.getByTestId("score-total")).toHaveText("36");
         const baseline = await checkResults();
         expect(Object.keys(baseline).length).toBeGreaterThan(installChecks.length);
+        for (const id of installChecks) expect(baseline[id], id).toMatch(/^(fail|not checked)$/);
         const beforeReport = new URL(page.url()).pathname;
         await snap("02-before-score");
 
@@ -132,6 +146,11 @@ test("the bakery demo scores, reviews, installs, publishes and confirms two priv
           await page.goto(publication);
           await expect(page.getByTestId("score-total")).toHaveText("67");
           await snap("06-published-report");
+          await page.getByRole("link", { name: "Show the score full screen" }).click();
+          await expect(page).toHaveURL(`${publication}/score`);
+          await expect(page.getByTestId("score-total")).toHaveText("67");
+          await snap("06b-score-view");
+          await recordingShot("score");
           const { stdout } = await exec(process.execPath, ["tools/agentic-web/scripts/check_partner.mjs", `${publication}/${networkNameFor(host)}`, "--origin", HARBOR_ORIGIN], { timeout: 15_000, encoding: "utf8" });
           expect(stdout).toContain(`Its bridge loads ${publication}/bridge/bridge-actions.js.`);
           await testInfo.attach("rehearsal published partner check", { body: stdout, contentType: "text/plain" });
@@ -145,11 +164,13 @@ test("the bakery demo scores, reviews, installs, publishes and confirms two priv
           const dialog = page.getByRole("dialog");
           await expect(dialog.getByRole("heading")).toHaveText("Review your booking request");
           await snap("07-installed-confirmation");
+          await recordingShot("installed-dialog");
           await enterBookingDetails(dialog);
           await dialog.getByRole("button", { name: "Request a table" }).click();
           await expect(page.locator("[data-retrofit-form-receipt]")).toContainText(/Reference LL-[A-F0-9]{6}/);
           await expect(page.locator("#ns-msgs")).toContainText("The bakery received your request.");
           expect(installed.posts.map(Object.fromEntries)).toEqual([expectedBooking]);
+          await recordingShot("installed-answer");
         });
 
         await test.step("Get Harbor consent, read and confirm a booking in the bakery window", async () => {
@@ -162,12 +183,15 @@ test("the bakery demo scores, reviews, installs, publishes and confirms two priv
           await expect(read).toContainText(host);
           expect(bakeryContacts).toEqual([]);
           await snap("08-harbor-consent");
+          await recordingShot("harbor-consent");
           await read.getByRole("button", { name: "Allow", exact: true }).click();
           await expect(page.locator("#ns-msgs")).toContainText(HARBOR_READ_ANSWER);
 
           const book = await askHarbor(page, "book", date);
           await book.getByRole("button", { name: "Allow", exact: true }).click();
           const prompt = page.locator(".ns-action-window").last();
+          await expect(prompt.getByRole("button", { name: /^Open / })).toBeVisible();
+          await recordingShot("harbor-window-prompt");
           const { popup, dialog } = await openBakeryWindow(page, prompt);
           await popup.screenshot({ path: testInfo.outputPath("09-bakery-partner-window.png"), animations: "disabled" });
           await enterBookingDetails(dialog);
