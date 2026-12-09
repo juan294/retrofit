@@ -159,7 +159,12 @@
         "node tools/release/analyze-evidence.mjs cf1d37f --production .local/evidence/production/dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3/dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3 (ACCEPTED, 24 cases)"
       ],
       "rollback_deployment": "dpl_BsMkQSMJk7vqydWWcp3JQTPK7Adr",
-      "pending": "The v0.7.0 bundle is downloaded and installed into retrofit-demo/bakery-after-v0.7.0/ (not deployed). The bakery redeploy needs Juan's authorization; the bakery still serves its v0.6.0 install dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7."
+      "bakery_redeployment": {
+        "deployment": "dpl_Dy4XyN7FotKZtBSHdd3pn79FC5Z6",
+        "source": "retrofit-demo/bakery-after-v0.7.0/ (v0.6.0 bakery + bundle 01734d21 from analysis 823905479d06a95d1ff539a18c196a9b)",
+        "previous_deployment": "dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7",
+        "evidence": "docs/plans/2026-12-09-demo-ui-polish-notes.md"
+      }
     }
   ]
 }

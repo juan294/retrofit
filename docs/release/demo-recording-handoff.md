@@ -9,7 +9,7 @@ The v0.6.0 before and after takes are recorded. The three v0.7.0 retakes show th
 | Destination | Recording baseline |
 | --- | --- |
 | Retrofit and Harbor | Both serve v0.7.0 commit `cf1d37f` at `dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3`. Harbor’s network links to the bakery. |
-| Bakery | Before deployment `dpl_6PyFsRQaPkwNwyP6XD9ohFq9qm51` scored 40. Installed deployment `dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7` scored 71. The saved report shows 10 of 15 checks passed. [Published report](https://retrofit.thecreativetoken.com/s/demo-bakery.thecreativetoken.com) |
+| Bakery | Before deployment `dpl_6PyFsRQaPkwNwyP6XD9ohFq9qm51` scored 40. Installed deployment `dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7` scored 71. The v0.7.0 reinstall `dpl_Dy4XyN7FotKZtBSHdd3pn79FC5Z6` now serves the bakery and its assistant at https://demo-bakery.thecreativetoken.com/assistant/. The saved report shows 10 of 15 checks passed. [Published report](https://retrofit.thecreativetoken.com/s/demo-bakery.thecreativetoken.com) |
 | v0.7.0 | Prepared locally. Review the recording-size frames in `.local/design/demo-ui-polish/shots/` with Juan. The production score view becomes available after Retrofit’s release. The bakery gets the new assistant after its separate deployment. |
 
 ## When to roll

@@ -8,7 +8,7 @@ v0.1.0 (2026-11-20), v0.2.0 (2026-11-22, `7aa6eb1`), v0.3.0 (2026-11-28, `a585f1
 
 v0.5.0 (`3c3ec98`, deployment `dpl_2a3XaJE1kCpuFtYUf7fdSxRqA7HY`) was tagged on 2026-12-09. v0.6.0 shipped the confirmed form actions and the demo sites on 2026-12-09 at `792d46a`, deployment `dpl_Gb9A51NNwCGab8LfVpDdpenc2oNt`. See [its release notes](2026-12-09-v0.6.0-notes.md) for scope, accepted known issues and the rollback target.
 
-v0.7.0 shipped the demo UI on 2026-12-09 at `cf1d37f`, deployment `dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3`, and its production evidence passed 24 cases. Its rollback target is the v0.6.0 deployment `dpl_BsMkQSMJk7vqydWWcp3JQTPK7Adr` at `792d46a`, which enabled the bakery and Harbor demo origins. The installed bakery serves `dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7` and its saved public score is 71. [v0.7.0 release notes](2026-12-09-v0.7.0-notes.md) · [Demo deployment record](../plans/2026-12-08-agent-acts-demo-notes.md)
+v0.7.0 shipped the demo UI on 2026-12-09 at `cf1d37f`, deployment `dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3`, and its production evidence passed 24 cases. Its rollback target is the v0.6.0 deployment `dpl_BsMkQSMJk7vqydWWcp3JQTPK7Adr` at `792d46a`, which enabled the bakery and Harbor demo origins. The bakery serves the v0.7.0 install `dpl_Dy4XyN7FotKZtBSHdd3pn79FC5Z6` (the v0.6.0 install was `dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7`), and its saved public score is 71. [v0.7.0 release notes](2026-12-09-v0.7.0-notes.md) · [Demo deployment record](../plans/2026-12-08-agent-acts-demo-notes.md)
 
 Do not report a test count or coverage that the current gate run did not produce.
 
