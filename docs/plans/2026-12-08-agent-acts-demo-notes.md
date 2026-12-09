@@ -141,3 +141,16 @@ Juan approved these three steps in this session after the Marky session relayed 
   - **Model wording:** in both flows, the model's closing sentence tells the visitor to "check your email", but the demo sends none. This is a wording issue for the video, not a defect in the action path.
   - **Automation note:** 1Password's inline menu on the chat input blocked Chrome automation clicks. A page script drove the input instead.
 - **Handoff:** the public URLs, references and session counts were sent to the Marky session for shots 4 to 6. Nothing needs cleanup: the bakery endpoint is stateless.
+
+## Recording status and follow-ups (2026-12-09)
+
+The Marky session reports every shot recorded against v0.6.0:
+- shot 4: the badge and the public report;
+- shot 5: a direct booking, reference `LL-8100D6`, at about 09:20Z;
+- shot 6: the full Harbor exchange, good take at about 09:30Z.
+
+Two Harbor takes failed (09:22Z and 09:24Z) and sent nothing to the bakery. A third (about 09:27Z) submitted but was cut off, so it is kept as a backup. The takes sent three bakery POSTs. Keep the bakery (`dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7`) and Harbor deployments, the claim and its TXT record in place until Juan approves the final cut.
+
+Follow-ups for a later release (no action for the film, not yet triaged):
+- After a confirmed booking, the model's closing reply suggests further action: "check your email" (both flows), and Harbor's "Please check the bakery's website to review and complete your booking with your contact details". The demo sends no email, and the booking is already submitted. Consider guidance in the action result or the front-agent instructions so the reply states that the request was sent and what happens next.
+- Marky observed that the badge embed code appears only on `/account`. This is unverified against the product intent, because the embed is meant for the owner and the badge links visitors to the public report. Review whether the public report should show or explain the badge.
