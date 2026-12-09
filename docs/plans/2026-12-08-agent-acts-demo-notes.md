@@ -125,4 +125,8 @@ Juan approved these three steps in this session after the Marky session relayed 
   - `/assistant/`, the manifest, the network file, `links.json`, `.well-known/nsdeploy.json` and `bridge/partners.json` return 200, and `bridge/partners.json` lists only Harbor.
   - Vercel serves `Access-Control-Allow-Origin: *` on every static file of this deployment, the bakery pages included. The local fixture sends it only on the agent files.
 - **Reread timing:** the last real read was 07:37:00Z, so the owner reread window opens at 08:37:00Z. An owner analysis at 08:17Z (`f9da62742fc88fd9fc0f17d2e2d13f21`) returned the cached 40/100 read, as designed.
+- **Owner reread:** at 08:37:50Z, an analysis from Juan's verified account replaced the read (report `e81495a3ac1b72eb2591a20c08959c14`). The score went from 40 to 71 (score/v2), with 10 of 15 checked checks passing and agentic web at 30/30. Structured data stayed at 0/23.
+  - The public score API agrees (fetchedAt 2026-12-09T08:37:50.893Z, cached until 2026-12-10T08:37:50Z).
+  - The handoff's local rehearsal figure was 36 to 67. Use the production figures in the video.
+- **Marky sign-in:** Juan's sign-in in the Marky capture browser hit the hourly sign-in link limit. It resets at 09:00Z, and the production limit was not changed.
 - **Still open,** each needing its own approval: publishing and the live booking checks.
