@@ -2,26 +2,45 @@
 
 Deliver one 4K master, 1:57 long, with Juan explaining the project in his own words over actual browser footage. Open on Larch & Loaf Bakery. A visitor on the Harbor tour site wants lunch after a tour. By the end, Harbor can ask the bakery about its hours and help the visitor request a table. The bakery still uses the booking form we saw in the first shot.
 
+## Production status · 9 December 2026, 08:16 Madrid
+
+**Rehearsal can start. Hold the live bakery and Harbor takes until the release operator gives the crew the before and after cues below.** Retrofit v0.6.0 is released. The public version endpoint, GitHub’s annotated tag and the remote production branch all resolve to `792d46a6e887e58d7773b4be6265cdea4ed192ba`. The release record binds Retrofit and Harbor to Vercel deployment `dpl_Gb9A51NNwCGab8LfVpDdpenc2oNt` and records 24 accepted production checks. [Live version](https://retrofit.thecreativetoken.com/api/version) · [GitHub Release](https://github.com/juan294/retrofit/releases/tag/v0.6.0) · [Release evidence and configuration](2026-12-09-v0.6.0-notes.md#released-on-2026-12-09)
+
+| Crew destination | What was verified |
+| --- | --- |
+| [Retrofit](https://retrofit.thecreativetoken.com/) | Production serves the tagged commit. Use this site to score the bakery, open its private preview and download the bundle. |
+| [Harbor tours](https://demo-harbor.thecreativetoken.com/) | The page and manifest load. The page mentions Larch & Loaf, but the live tours network contains no bakery origin. The cross-site scene is pending. [Harbor network](https://demo-harbor.thecreativetoken.com/harbor_tours.network.json) |
+| Proposed bakery host, `demo-bakery.thecreativetoken.com` | DNS returned NXDOMAIN. The intended public report at `https://retrofit.thecreativetoken.com/s/demo-bakery.thecreativetoken.com` returned 404. Treat the bakery hostname, its `/assistant/` path, the live scores and the badge as pending until the operator supplies verified links. |
+
+## When to roll
+
+1. **Release operator, prepare the live demo.** The application release is complete. Obtain Juan’s approval for the bakery hostname, separate Vercel project, DNS and clean bakery deployment. Use the tagged bakery source. The release record lists `DEMO_BAKERY_ORIGIN` and `FREE_AI_DEMO_ORIGINS` as unset at release. With authorization, configure the exact approved bakery origin and allow-list both the bakery and Harbor, preserving existing authorized origins. Apply the configuration in an authorized production deployment. Verify both aliases, commit, new deployment ID and the bakery partner in Harbor’s network. Check free AI capacity and judge access. [Operator instructions, steps 2–6](demo-runbook.md#production-preparation)
+2. **Before cue, record shots 1 and 2.** The operator gives the crew the working HTTPS bakery URL and before deployment ID, verifies that the homepage and booking form load and that `/agent-manifest.json` is absent, then records the actual baseline score, report link and successful-read time. Verify ownership off camera for the later shots. The camera operator captures the original form, baseline and dry run on Juan’s go. Play those takes back and save them with the deployment ID before the operator installs anything.
+3. **Release operator, prepare the installed bakery.** Use the bundle from that analysis. Install it into a separate copy of the bakery, merge its headers and list Harbor’s exact origin in `public/bridge/partners.json`. Preserve the original copy for retakes. After the approved deployment, verify the bakery alias, manifest and `/assistant/`. At least one hour after the last successful read, request a fresh read as the verified owner. Record its timestamp and score, publish the report and badge with approval, and check that the badge links to that report. [Installation and verification, steps 8–11](demo-runbook.md#production-preparation)
+4. **After cue, record shots 3–7.** The operator hands over the after deployment ID, the verified assistant, report and badge URLs, and the actual before/after scores. First complete the authorized live checks with fictional details: one direct request produces one bakery receipt, Harbor asks permission before its read, and a second request opens the bakery’s own confirmation window and returns an acknowledgment to Harbor. Once those work, capture the same journey on Juan’s go.
+5. **Editor, deliver for review.** Keep the clean opening and installed clips labelled with their respective deployment IDs. Deliver one 3840 × 2160 master with Juan’s English explanation, the final product URL and a runtime of 1:57. Review from frame zero with Juan. The release owner obtains separate approval for the public YouTube upload and Devpost submission. The submission deadline is 11 January 2027 at 17:00 Madrid time. [Challenge rules](https://cognizant-agenticweb.devpost.com/rules)
+
 ## Run the rehearsal
 
-Juan accepted the bakery page, booking dialog, Harbor chat and shot list on 9 December. The following commands reproduce that version on a crew machine. Install Node.js 24, pnpm 12.15.0, Git and Python 3 first. Start in a directory with room for a fresh checkout. [Acceptance record](../plans/2026-12-08-agent-acts-demo-notes.md#owner-acceptance-2026-12-09)
+Juan accepted the bakery page, booking dialog, Harbor chat and shot list on 9 December. The following commands use the production release tag on a crew machine. Install Node.js 24, pnpm 12.15.0, Git and Python 3 first. Start in a directory with room for a fresh checkout. [Acceptance record](../plans/2026-12-08-agent-acts-demo-notes.md#owner-acceptance-2026-12-09)
 
 ```sh
 git clone https://github.com/juan294/retrofit.git retrofit-demo
 cd retrofit-demo
-git switch --detach 4a55b0c2bfe26c3de4cc837c73da80eaf1d164eb
+git switch --detach v0.6.0
+git rev-parse --short=7 HEAD   # expected: 792d46a
 pnpm install --frozen-lockfile
 pnpm exec playwright install chromium
 pnpm demo:rehearse --headed
 ```
 
-On Juan’s prepared checkout, only the last command is needed. Use one operator and one rehearsal at a time. Leave the Chromium window open and let Playwright drive it. The command builds Retrofit, starts local fixtures on ports 3010–3013, runs the sequence with a scripted model and closes its services. It needs no personal AI key. A successful run ends with `1 passed`. [Local resource contract](../development/resource-lifecycle.md)
+On a prepared checkout of the release, only the last command is needed. Use one operator and one rehearsal at a time. Leave the Chromium window open and let Playwright drive it. The command builds Retrofit, starts local fixtures on ports 3010–3013, runs the sequence with a scripted model and closes its services. It needs no personal AI key. A successful run ends with `1 passed`. [Local resource contract](../development/resource-lifecycle.md)
 
-The headless rehearsal passed on the reviewed application commit `5ab16d1`. The headed runs on 9 December closed early. If that happens, save the terminal error and copy `.local/demo-rehearsal/results/` before running again. Use `pnpm demo:rehearse` for the headless run and inspect the numbered screenshots in that same directory. Frames 03, 07, 08 and 09 show the preview dialog, installed dialog, Harbor consent and bakery window. This command is a fast walkthrough for practice. Use the approved live sites for the submission footage.
+The headless rehearsal passed on the reviewed application commit `5ab16d1`, and the v0.6.0 release gate passed all 220 Chromium tests. The headed runs on 9 December closed early. If that happens, save the terminal error and copy `.local/demo-rehearsal/results/` before running again. Use `pnpm demo:rehearse` for the headless run and inspect the numbered screenshots in that same directory. Frames 03, 07, 08 and 09 show the preview dialog, installed dialog, Harbor consent and bakery window. This command is a fast walkthrough for practice. Use the approved live sites for the submission footage.
 
 ## Record the seven shots
 
-Choose one future opening date and use it in every take. Type dates as YYYY-MM-DD. For the booking dialog use Rosa Demo and rosa-demo@example.test. Leave the optional phone field blank. Put contact details only in the bakery dialog. The prompts below match the rehearsal when you substitute the chosen date.
+Choose one future opening date and use it in every take. Type dates as YYYY-MM-DD. For the booking dialog use Rosa Demo and rosa-demo@example.test. Leave the optional phone field blank. Put contact details only in the bakery dialog. Use the same date in both assistant prompts. For example, on a December 2026 shoot, Sunday 20 December is `2026-12-20`. Pick another open date if the shoot takes place later.
 
 | Cut | Operator action | What the viewer needs to see |
 | --- | --- | --- |
@@ -48,7 +67,7 @@ If the rough cut runs long, trim typing, loading screens and file copying first.
 
 ## On recording day
 
-- Get the release operator’s verified bakery and Harbor URLs and the before deployment ID. Capture the original bakery, baseline score and preview **before the installed version goes live**. Save the before takes with that deployment ID. After installation, the verified owner must wait at least one hour after the last successful read for a fresh score. [Production sequence and retakes](demo-runbook.md#production-preparation)
+- If a before take needs replacing after installation, keep the current deployment intact until Juan authorizes the before redeployment and restoration. A cached crawl can outlive a deployment change. Have the operator verify the read timestamp and deployment ID together. [Retake procedure](demo-runbook.md#retake-from-the-before-state)
 - Juan approves each production step, recording, YouTube upload and Devpost submission separately. For any take that opens or controls Juan’s desktop, announce the action and expected duration, then wait for his go for that take.
-- Keep one bakery assistant tab and one Harbor tab for retakes. Reload the affected tab if its 15-minute free session expires. Keep sign-in, claim tokens, judge codes, provider badges, unrelated tabs and real personal details out of frame.
+- Keep one bakery assistant tab and one Harbor tab for retakes. Reload the affected tab if its 15-minute free session expires. If the key panel appears, pause the take and ask the operator to check the machine clock, approved origins and public pool. Each demo origin defaults to six new sessions per network per hour. Keep sign-in, claim tokens, judge codes, provider badges, unrelated tabs and real personal details out of frame.
 - Review the exported master from 0:00. Check that the first frame shows the bakery, the consent controls and both hostnames are legible, and the file ends before 2:00. Use Juan’s own explanation. Use only material cleared for the submission and keep third-party trademarks off screen. The release owner handles the public YouTube link and Devpost entry after approval. [Official video requirements](https://cognizant-agenticweb.devpost.com/#requirements)
