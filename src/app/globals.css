@@ -531,6 +531,8 @@
     white-space: nowrap;
   }
   .fi-home-agent {
+    /* Keep the chat inside the space reserved below before its runtime boots. */
+    --rf-chat-height: 480px;
     min-width: 0;
   }
   /* Reserve the chat and its agent list before client startup can move the footer. */
@@ -1086,6 +1088,10 @@
   .fi-on-ink :is(.fi-agent-frame, .fi-agent-notice) :focus-visible {
     outline-color: var(--fi-ink);
   }
+}
+
+.fi-home-agent .rf-widget[data-ns-layout="composed"] {
+  row-gap: 0;
 }
 
 /* The containing frame already provides the edge. The standalone preview keeps its own edge. */
