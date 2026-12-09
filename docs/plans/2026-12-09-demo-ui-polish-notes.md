@@ -126,3 +126,14 @@ Juan authorized both ("go ahead with the bakery redeploy and booking check").
 - **Booking:** the request "Please request a table for two, inside, on 2026-12-20 at 12:30." opened the review dialog with 2026-12-20, 12:30, party size 2, inside. With Rosa Demo and rosa-demo@example.test, "Request a table" returned reference `LL-4D6FFB`, and the assistant said the outcome is unverified. Runtime logs for the deployment show exactly one `POST /api/book` (2026-12-09T14:41:43Z, 200) in the 30 minutes after the deploy.
 - **Automation note:** 1Password's inline menu on the assistant's inputs blocked Chrome automation clicks ("Cannot access a chrome-extension:// URL of different extension"). Focusing the input by script and filling the dialog fields directly avoided it.
 - **Crew cue:** deployment `dpl_Dy4XyN7FotKZtBSHdd3pn79FC5Z6`, assistant https://demo-bakery.thecreativetoken.com/assistant/. The published report and its 71/100 read are unchanged. Film sign-off stays with Juan.
+
+## Before-shot retake: bakery switch and restore (2026-12-09)
+
+Juan decided on the full-screen retake of the before shots in the Marky session ("retake the before shots too") and approved the production switch and restore in this session ("go ahead with the switch and the restore").
+
+- **Switch:** after Marky reported the v0.7.0 takes done (15:25Z), `vercel promote dpl_6PyFsRQaPkwNwyP6XD9ohFq9qm51` put the before bakery in production. At 17:51Z `/agent-manifest.json`, `/assistant/` and `/bridge/partners.json` returned 404, `/` and `/menu` 200, and `/book` redirected.
+- **Fresh read (reported by Marky):** from Juan's signed-in account, report `be4160d0461b00c8ec48e45bdf815e8a`, 40/100, 7 of 15 checks, about 17:55:34Z to 17:55:45Z. An earlier signed-out attempt at about 17:52Z joined the cached shared read and created visitor report `cbfa88c28389dccc336648a1dff6d167` at 71; it was not a fresh read. No Publish, Refresh or Unpublish, and no assistant or Harbor takes while the before site was live.
+- **Restore:** `vercel promote dpl_Dy4XyN7FotKZtBSHdd3pn79FC5Z6`. At 18:03Z `/`, `/menu`, `/assistant/`, the manifest, the network file and `partners.json` returned 200, and `partners.json` lists only Harbor.
+- **Published state:** the full-screen score page still shows 71 / 100 (10 of 15), and the badge title is "Agent-ready 71/100 · verified by Retrofit". These read the published snapshot.
+- **Bookings during the v0.7.0 takes:** the bakery logged three more `POST /api/book` (14:57:36Z, 14:59:29Z, 15:01:25Z, all 200): one from `/assistant/` (reference `LL-49B5EE`, reported by Marky) and two through Harbor's bakery window. All used the fictional Rosa Demo details.
+- **Open:** the shared read is now the 40 read, so the public score API and new visitor analyses show 40. An owner analysis from Juan's account from about 18:56Z (60 minutes after the 40 read) with the installed bakery live brings it back to 71. That needs Juan's go.
