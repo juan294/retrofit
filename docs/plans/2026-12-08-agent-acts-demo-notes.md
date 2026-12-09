@@ -113,4 +113,6 @@ Juan approved these three steps in this session after the Marky session relayed 
   - Harbor's network links the bakery.
   - The session endpoint answers 200 to the bakery origin and 403 to an unlisted origin.
   - Production evidence passed 24 of 24 cases again, and the analyzer accepted it.
-- **Before cue:** sent to the Marky session. Still open, each needing its own approval: the DNS TXT ownership claim, the installed (after) deployment, the owner reread, publishing and the live booking checks.
+- **Before cue:** sent to the Marky session.
+- **Ownership claim:** Juan approved the DNS claim and signed in to his Retrofit account in Chrome himself. From that account, Retrofit analyzed the bakery (40 of 100, the cached read) and started a DNS claim for `demo-bakery.thecreativetoken.com`. Route 53 holds the TXT record at `_retrofit-verification.demo-bakery.thecreativetoken.com` (change `C08369451EANMSH4Q1F4F`, INSYNC). Route 53, 1.1.1.1 and 8.8.8.8 served it. The claim check reported "Verified on 9 December 2026" at 08:09 UTC, and the claim now offers Publish. Keep the TXT record while the claim is in use. The same account must download the bundle, request the reread and publish.
+- **Still open,** each needing its own approval: the installed (after) deployment, the owner reread, publishing and the live booking checks.
