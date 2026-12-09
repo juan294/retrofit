@@ -91,3 +91,18 @@ The validation report on local develop at `3d78a3c` identified a consent regress
 - V6. In the 1440 × 900 screenshot the hosted report's 648 px chat left a large blank area below the greeting. The private analysis report and the published report now use the previous 480 px chat height. Browser tests measure both with the chat mounted. Harbor and the installed assistant retain their recording-size layouts.
 
 The review covered all 22 frames, including the five at 3008 × 1692. Film sign-off belongs to Juan. The release and bakery operations remain subject to the individual authorizations in the v0.7.0 release notes.
+
+## Release v0.7.0 (2026-12-09)
+
+Juan asked for the release with "/rpi-release" and authorized finishing it after the gate. The overlay `.rpi/project/rpi-release.md` does not exist; no declared override applied. No retirement ledger exists; nothing was retired.
+
+- Preparation `9985b02` (version 0.7.0, dated changelog, rollback row) on `develop`. Local merge `cf1d37f` into `main` in a detached release worktree.
+- Local gate on `cf1d37f`: 15 checks passed; analyzer ACCEPTED (unit 2,590, perf 3, db 125, browser 232; 2,424 required). Archive: `.local/release/v0.7.0/gate-cf1d37f2edfc86a6e86236e0257bee28795aa179/`.
+- Push review: exit 0, no findings, for `develop` (9985b02 against origin/develop 9534c1b) and `main` (cf1d37f against origin/main 792d46a). Targeted source review of the score route, peer asset list, served types and tracing found nothing. Output in `.local/release/v0.7.0/push-review-*.txt`.
+- No migrations, variables or auth settings changed, so the backup, migration, auth and variable steps did not apply.
+- Pushed `develop` and `main`. Production deployment `dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3` READY; `/api/version` names `cf1d37f`. Production evidence: 24 cases passed; analyzer with `--production` ACCEPTED (`.local/release/v0.7.0/production-analysis.txt`).
+- Production checks: the score view shows 71; Harbor serves `retrofit-widget.css` as `text/css`; the bakery's v0.6.0 `/assistant/` answers 200.
+- Hosted CI: run 48304128845 (`main`, cf1d37f) and 48304123179 (`develop`, 9985b02), Gate and Database success.
+- Tag `v0.7.0` at `cf1d37f`; GitHub release https://github.com/juan294/retrofit/releases/tag/v0.7.0.
+- Rollback target: v0.6.0 `dpl_BsMkQSMJk7vqydWWcp3JQTPK7Adr`.
+- Next, each needing Juan's authorization by name: the v0.7.0 bundle download, the reinstall into `retrofit-demo/bakery-after-v0.7.0/` and the bakery redeploy. Film sign-off stays with Juan.
