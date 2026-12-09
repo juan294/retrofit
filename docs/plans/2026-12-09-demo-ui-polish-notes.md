@@ -1,0 +1,43 @@
+# Notes: demo UI polish
+
+Plan: `docs/plans/2026-12-09-demo-ui-polish.md`. Phases: `docs/plans/2026-12-09-demo-ui-polish-phases/phase-{1..4}.md`.
+
+## Handoff
+
+- Objective and scope: plan the three demo UI requests of `docs/agents/2026-12-09-demo-ui-requests-brief.md` as one release, proposed v0.7.0. Juan's request on 2026-12-09: "Plan the three demo UI changes in docs/agents/2026-12-09-demo-ui-requests-brief.md as one release." This authorizes the plan only. It does not authorize implementation, continuation across phases, a merge, a push, a deployment, a bundle download, a bakery redeploy or a reread.
+- Base: `develop` at `9534c1b`, clean at the start. Planning wrote only the plan, these notes and the four phase files, uncommitted in `/Users/juan/code/retrofit`. No worktree, service or port was allocated; nothing to clean up.
+- Overlay: `.rpi/project/rpi-plan.md` does not exist; no declared override applied.
+- Next: `/rpi-implement` Phase 1 in the worktree named in `phase-1.md`, after Juan accepts this plan. On resume, compare `git rev-parse develop` with `9534c1b` and reread the files cited in the plan's "Decisions made from evidence" and "Consumer sweep" if it moved.
+
+## Owner decisions (Juan, 2026-12-09, planning question set)
+
+- D1 Harbor keeps its own look; it gets the shared layout fixes and a full-width chat.
+- D2 The model badge shows only for problem states; "Developer" stays as a quiet mono button.
+- D3 `/s/<host>/score`, linked from the public report.
+
+Routine decisions from evidence are E1 to E8 in the plan.
+
+## Research inputs (2026-12-09)
+
+Two read-only assignments, each with a fixed objective, grep and read permissions only, a cited report under about 1,000 words and a budget of about 40 tool calls. Both completed:
+
+1. Bundle and Harbor consumer sweep: the bundle, installer, README, release inventory and Harbor serving paths that a new stylesheet and fonts touch. Key results were checked in source by the planner: Harbor's served types and UTF-8 reads (`src/lib/peer/files.ts:40,57-60,70`), the CSP (`:51`), the shared asset list (`src/lib/peer/assets.ts:4-9`), the `thecreativetoken.com` ban for `site/` files (`tests/bundle/files.test.ts:56`) and the installer's reserved folders (`tools/demo/install-bundle.mjs:6`).
+2. Runtime widget markup and CSS: the composed and fixed layouts, the header, consent and action-window markup, and the causes of Harbor's two consent-card bugs. The planner checked the layout switch (`public/runtime/ui.js:340-343`), the header (`:401-412`), the consent rules (`:174-178`), the message rule (`:230`) and the Developer toggle (`:694-711`).
+
+Planner reads: the brief, `docs/plans/2026-12-08-agent-acts-demo{,-notes}.md`, `docs/plans/2026-11-26-field-inspection-ui.md`, `docs/release/release-playbook.md`, `docs/release/demo-runbook.md` (shot list), `src/lib/bundle/{assistant,assets,files}.ts`, `peers/demo-harbor/public/index.html`, `src/app/s/[host]/page.tsx`, `src/components/analysis/ScoreReport.tsx`, `src/lib/badge/handler.ts`, `src/app/fonts.ts`, `next.config.ts`, `src/app/globals.css:366-404,1122-1160`, `tests/site/design-tokens.test.ts:136-145`, `e2e/demo-arc.spec.ts:60-135`.
+
+## Evidence limits
+
+- Nothing was rendered during planning. The Harbor card width (about 255 px) in the research report is an estimate from the CSS, not a measurement. Phase 2's layout test measures it.
+- Whether Next.js 16 accepts a global stylesheet import from `public/` in `src/app/layout.tsx` was not checked. Phase 2 checks the bundled docs first and records an adjustment if it does not.
+- The 3008 × 1692 recording display is taken from the brief. Playwright renders it at device scale 1; the real display may use scale 2, which changes pixel density but not the CSS layout.
+- The cascade-layer browser floor (Chrome 99, Safari 15.4, Firefox 97) comes from general knowledge, not a source read in this session (INFERRED). Phase 3 verifies the layered template loses in Chromium; the release notes name the floor.
+
+## Phase status
+
+| Phase | Status | Candidate | Evidence |
+| --- | --- | --- | --- |
+| 1 | Not started | | |
+| 2 | Not started | | |
+| 3 | Not started | | |
+| 4 | Not started | | |
