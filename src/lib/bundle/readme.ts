@@ -38,6 +38,7 @@ The snapshot is from ${date}. When the site changes, analyze it again, download 
 Email ${LEAD_EMAIL} for installation help. Built by [Retrofit](https://retrofit.thecreativetoken.com/).
 
 The vendored runtime uses the Apache-2.0 license. See \`site/runtime/LICENSE.txt\`.
+The fonts in \`site/assistant/fonts/\` use the SIL Open Font License 1.1. Both license files are in that folder.
 `;
 }
 

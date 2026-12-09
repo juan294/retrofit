@@ -30,7 +30,7 @@ test.describe("published sites", () => {
     await expect(panel.getByTestId("badge-snippet")).toHaveText(`<a href="${pageUrl(CLAIM_HOST)}"><img src="${badgeUrl(CLAIM_HOST)}" alt="Agent-ready score by Retrofit"></a>`);
     await expect(panel.getByTestId("publish-saved")).toHaveText(/on \d{1,2} \w+ \d{4}\./);
 
-    const context = await browser.newContext();
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const visitor = await context.newPage();
     const log = recordRequests(context);
     const response = await visitor.goto(pageUrl(CLAIM_HOST));
@@ -54,6 +54,7 @@ test.describe("published sites", () => {
     await submitKey(visitor);
     const mount = visitor.getByTestId("preview-mount");
     await expect(mount.locator('[data-ns-slot="chat"]')).toBeVisible();
+    await expect(mount.locator(".ns-chat")).toHaveCSS("height", "480px");
     await mount.getByRole("textbox").last().fill("What are your opening hours?");
     await mount.getByRole("textbox").last().press("Enter");
     await expect(mount.getByText(/Our opening hours are Monday to Friday 7:00 to 18:00/).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });

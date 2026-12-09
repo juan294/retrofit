@@ -14425,6 +14425,132 @@
       "suite": "unit",
       "file": "tests/tools/demo-install.test.ts",
       "title": "install the actual Retrofit download into a disposable bakery copy rolls back installed files when the Vercel configuration changes and permits a retry"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "playwright",
+      "file": "bundle-install.spec.ts",
+      "title": "the installed assistant keeps its input at phone and recording widths without fonts"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "playwright",
+      "file": "bundle-install.spec.ts",
+      "title": "the installed assistant still sends a message without its Retrofit stylesheets"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "playwright",
+      "file": "bundle-install.spec.ts",
+      "title": "the installed assistant uses local fonts, a full-width chat and a reversible Developer trace"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "playwright",
+      "file": "score-view.spec.ts",
+      "title": "a visitor opens the published score at phone, desktop and recording sizes"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "playwright",
+      "file": "score-view.spec.ts",
+      "title": "the full-screen score recovers from an account data outage"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "playwright",
+      "file": "score-view.spec.ts",
+      "title": "unknown and noncanonical score hosts offer the published-page recovery link"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "playwright",
+      "file": "widget-layout.spec.ts",
+      "title": "Harbor can grant partner consent when the shared stylesheet fails to load"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "playwright",
+      "file": "widget-layout.spec.ts",
+      "title": "Harbor keeps the partner consent and window controls inside the chat from phone to recording size"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "playwright",
+      "file": "widget-layout.spec.ts",
+      "title": "the hosted conformance agent keeps the consent controls inside the card at phone and recording widths"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "playwright",
+      "file": "widget-layout.spec.ts",
+      "title": "the hosted report shows its agent panel at desktop and recording widths"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "unit",
+      "file": "tests/bundle/files.test.ts",
+      "title": "self-hosted bundle files ships the assistant styles, pinned font files and their licenses byte for byte"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "unit",
+      "file": "tests/bundle/next-tracing.test.ts",
+      "title": "includes every installed bundle dependency outside public in the download route trace"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "unit",
+      "file": "tests/generate/site-assets.test.ts",
+      "title": "ships each registered form, bridge and widget asset in the shared site assets directory"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "unit",
+      "file": "tests/publish/score-view.test.ts",
+      "title": "keeps the full report link when a published report has no score"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "unit",
+      "file": "tests/publish/score-view.test.ts",
+      "title": "renders the stored score, checked results and both certificate links"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "unit",
+      "file": "tests/routes/peer-host.test.ts",
+      "title": "Harbor chat and bakery link serves the shared chat stylesheet and composes Harbor's chat and agents"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "unit",
+      "file": "tests/site/design-tokens.test.ts",
+      "title": "the runtime panel's theme uses only Field Inspection colours for the widget's theme fallbacks"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "unit",
+      "file": "tests/publish/score-view.test.ts",
+      "title": "keeps an unknown score host out of search indexes"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "unit",
+      "file": "tests/publish/score-view.test.ts",
+      "title": "keeps the score view out of search indexes during an account outage"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "playwright",
+      "file": "bundle-install.spec.ts",
+      "title": "an installed assistant waits for consent before contacting its configured partner"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "playwright",
+      "file": "bundle-install.spec.ts",
+      "title": "the installed assistant can review a booking when only the widget stylesheet fails"
     }
   ],
   "repairs": {

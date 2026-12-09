@@ -4,6 +4,21 @@ All notable changes to Retrofit are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-09
+
+### Added
+
+- Published reports link to a full-screen score at `/s/<host>/score`. It shows the verified host, stored score, checks passed and date. Anyone can open it and return to the full report.
+
+### Changed
+
+- Installed assistants use the Field Inspection layout and include Archivo and IBM Plex Mono with their licenses. The agent chat uses the available width on phones, tablets and recording displays. The Developer trace stays available, and the installed assistant and Harbor show the model badge only when it needs attention.
+- The hosted preview, installed assistant and Harbor share responsive widget styles. Harbor keeps its own colors and serif headings. The installed template uses CSS import layers, supported from Chrome 99, Firefox 97 and Safari 15.4. [Browser compatibility](https://caniuse.com/mdn-css_at-rules_import_layer)
+
+### Fixed
+
+- Harbor gives the chat room beside the tours. Long partner domains wrap inside consent cards, and each action button keeps its label on one line.
+
 ## [0.6.0] - 2026-12-09
 
 ### Added
@@ -14,7 +29,7 @@ All notable changes to Retrofit are recorded here. The format follows [Keep a Ch
 
 ### Changed
 
-- The privacy notice explains that a publication keeps the field names, labels, choices and rules of eligible forms. They also explain that details typed in the confirmation dialog go only to the website that owns the form, and that a demo site keeps its short-lived free AI token in the current browser tab.
+- The privacy notice explains that a publication keeps the field names, labels, choices and rules of eligible forms. It also explains that details typed in the confirmation dialog go only to the website that owns the form, and that a demo site keeps its short-lived free AI token in the current browser tab.
 - Each allow-listed demo origin has its own hourly limit for new free AI sessions per network. Model calls still share the public pool's limits.
 - The free AI model list (`/api/inference/v1/models`) now answers only Retrofit's own pages, requests with no browser origin and allow-listed demo origins. Other browser origins get 403, as the session and chat endpoints already did.
 
@@ -127,6 +142,7 @@ First public release, live at https://retrofit.thecreativetoken.com.
 - S3: a visitor's EU Otari key is sent to Otari's US host and gets HTTP 421; the free path is not affected.
 - S4: some vendored runtime text is below WCAG AA contrast; the runtime's action review dialog is untested in dark mode.
 
+[0.7.0]: docs/release/2026-12-09-v0.7.0-notes.md
 [0.6.0]: https://github.com/juan294/retrofit/releases/tag/v0.6.0
 [0.5.0]: https://github.com/juan294/retrofit/releases/tag/v0.5.0
 [0.4.0]: https://github.com/juan294/retrofit/releases/tag/v0.4.0

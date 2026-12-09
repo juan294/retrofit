@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { BUNDLE_BRIDGE_ASSETS, FORM_ASSET_DIR, FORM_ASSETS } from "@/lib/generate/site-assets";
+import { BUNDLE_BRIDGE_ASSETS, FORM_ASSET_DIR, FORM_ASSETS, WIDGET_STYLESHEET } from "@/lib/generate/site-assets";
+import { BUNDLE_FONTS } from "./font-assets";
 import { prepareZipData } from "./zip";
 
 async function asset(name: string, file: string) {
@@ -23,6 +24,9 @@ async function readAssets() {
     asset("content-actions.js", path.join(process.cwd(), "public/preview-assets/content-actions.js")),
     asset("bridge/action-bridge.html", path.join(process.cwd(), "public/preview-assets/bridge/action-bridge.html")),
     asset("assistant/assistant.css", path.join(process.cwd(), "tools/agentic-web/templates/assistant.css")),
+    ...[WIDGET_STYLESHEET, "retrofit-assistant.css"].map(name => asset(`assistant/${name}`, path.join(process.cwd(), "public", FORM_ASSET_DIR, name))),
+    // next.config.ts traces these exact package files. Inferring this dynamic join would include the entire project.
+    ...BUNDLE_FONTS.map(([name, source]) => asset(`assistant/fonts/${name}`, path.join(/* turbopackIgnore: true */ process.cwd(), source))),
     // Retrofit's icons in place of the runtime's emoji; site.js starts them before the runtime boots.
     asset("assistant/runtime-icons.js", path.join(process.cwd(), "public/brand/runtime-icons.js")),
   ]);

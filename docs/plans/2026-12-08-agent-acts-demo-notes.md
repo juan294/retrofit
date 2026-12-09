@@ -100,3 +100,57 @@ The 8 December review on `5aade7e` is preserved in `docs/agents/validation-repor
 
 - Juan watched the headed rehearsal and answered "accepted". This accepts the demo's manual review: the bakery page, the booking dialog, the Harbor chat and the shot list. It does not authorize any production release, Vercel project, domain, DNS record, production variable, recording upload or Devpost submission. Each of those still needs its own approval (`docs/release/demo-runbook.md`).
 - Rehearsal evidence on `5ab16d1`: `pnpm test:e2e e2e/demo-arc.spec.ts` passed headless in 20.6 s. The headed runs on 9 December (two from a Codex session, one from this session) stopped with "Target page, context or browser has been closed" at different steps (the before score and the after score), each after 3 to 14 s. Playwright's browser log shows that the browser process did not crash: it exited with code 0 and no signal, and only after the test page was closed. The closure probably came from outside the test, because several sessions were driving or replaying the browser at the same time (INFERRED). For a watched rehearsal, run one session at a time and leave the Chromium window alone until the run ends.
+
+## Production demo setup (2026-12-09)
+
+Juan approved these three steps in this session after the Marky session relayed his "go ahead". He also decided that the model badge and the Harbor consent fold get no code change: the crew crops the badge and records Harbor in a taller window.
+
+- **Bakery project:** Vercel project `demo-bakery` (`prj_6zaWacUDqKkUA9TtbtX1hj2WhFF7`), created by the CLI with no connected Git repository. Its source is a clean copy of `demo-sites/bakery/` from the v0.6.0 tag, kept outside the checkout at `retrofit-demo/bakery-before/`.
+- **Domain:** `demo-bakery.thecreativetoken.com`, attached to the project. Route 53 has a CNAME to Vercel's team target, matching the Retrofit and Harbor hosts (change `C0156256LQT71LJG8CTC`, INSYNC). TLS verifies.
+- **Before deployment:** `dpl_6PyFsRQaPkwNwyP6XD9ohFq9qm51`. The homepage and menu return 200, `/book` redirects to the form, and `/agent-manifest.json` returns 404.
+- **Baseline score:** Retrofit's public score API gives 40 of 100 (score/v2), with 7 of 15 checked checks passing, read at 2026-12-09T07:37:00Z and cached until 2026-12-10T07:37:00Z. This confirms the projected HTTPS before score.
+- **Retrofit variables:** `DEMO_BAKERY_ORIGIN` and `FREE_AI_DEMO_ORIGINS` (bakery and Harbor) are set in Vercel Production. The production redeploy of `792d46a` is `dpl_BsMkQSMJk7vqydWWcp3JQTPK7Adr`, and it serves both Retrofit hosts.
+  - Harbor's network links the bakery.
+  - The session endpoint answers 200 to the bakery origin and 403 to an unlisted origin.
+  - Production evidence passed 24 of 24 cases again, and the analyzer accepted it.
+- **Before cue:** sent to the Marky session.
+- **Ownership claim:** Juan approved the DNS claim and signed in to his Retrofit account in Chrome himself. From that account, Retrofit analyzed the bakery (40 of 100, the cached read) and started a DNS claim for `demo-bakery.thecreativetoken.com`. Route 53 holds the TXT record at `_retrofit-verification.demo-bakery.thecreativetoken.com` (change `C08369451EANMSH4Q1F4F`, INSYNC). Route 53, 1.1.1.1 and 8.8.8.8 served it. The claim check reported "Verified on 9 December 2026" at 08:09 UTC, and the claim now offers Publish. Keep the TXT record while the claim is in use. The same account must download the bundle, request the reread and publish.
+- **Installed copy (local, not deployed):** from Juan's account, Retrofit's bundle for analysis `823905479d06a95d1ff539a18c196a9b` was downloaded through Chrome (540,365 bytes, SHA-256 `15fdc8aa…81d7`). A copy is kept at `retrofit-demo/bundles/`, and the extracted bundle is at `retrofit-demo/bundle-extracted/`.
+  - `retrofit-demo/bakery-after/` is a fresh copy of the v0.6.0 bakery. `tools/demo/install-bundle.mjs` (unchanged since v0.6.0) installed the bundle into it. `public/bridge/partners.json` lists only `https://demo-harbor.thecreativetoken.com`.
+  - Against the before copy, only `vercel.json` (the seven merged header rules) and the new `public/` files differ. The original pages are unchanged.
+  - A local fixture smoke test on port 3012 served `/`, `/menu`, `/assistant/`, the manifest, the network, `links.json` and `.well-known/nsdeploy.json` with 200, and the four agent files with `Access-Control-Allow-Origin: *`. The port was released afterwards.
+  - The copy is linked to the `demo-bakery` project, ready for `vercel deploy --prod`.
+- **Before takes:** the Marky session reported shots 1 and 2 recorded against `dpl_6PyFsRQaPkwNwyP6XD9ohFq9qm51` between 08:12 and 08:14 UTC, with no reread.
+- **After deployment:** Juan approved the installed deployment and the owner reread. `vercel deploy --prod` from `retrofit-demo/bakery-after/` produced `dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7`, READY and aliased to `demo-bakery.thecreativetoken.com`.
+  - `/assistant/`, the manifest, the network file, `links.json`, `.well-known/nsdeploy.json` and `bridge/partners.json` return 200, and `bridge/partners.json` lists only Harbor.
+  - Vercel serves `Access-Control-Allow-Origin: *` on every static file of this deployment, the bakery pages included. The local fixture sends it only on the agent files.
+- **Reread timing:** the last real read was 07:37:00Z, so the owner reread window opens at 08:37:00Z. An owner analysis at 08:17Z (`f9da62742fc88fd9fc0f17d2e2d13f21`) returned the cached 40/100 read, as designed.
+- **Owner reread:** at 08:37:50Z, an analysis from Juan's verified account replaced the read (report `e81495a3ac1b72eb2591a20c08959c14`). The score went from 40 to 71 (score/v2), with 10 of 15 checked checks passing and agentic web at 30/30. Structured data stayed at 0/23.
+  - The public score API agrees (fetchedAt 2026-12-09T08:37:50.893Z, cached until 2026-12-10T08:37:50Z).
+  - The handoff's local rehearsal figure was 36 to 67. Use the production figures in the video.
+- **Marky sign-in:** Juan's sign-in in the Marky capture browser hit the hourly sign-in link limit. It resets at 09:00Z, and the production limit was not changed.
+- **Publishing:** with Juan's approval, the bakery was published from his account.
+  - The public report `https://retrofit.thecreativetoken.com/s/demo-bakery.thecreativetoken.com` shows 71 / 100.
+  - The badge `https://retrofit.thecreativetoken.com/badge/demo-bakery.thecreativetoken.com.svg` has the title "Agent-ready 71/100 · verified by Retrofit".
+  - The embed HTML links the badge to the report.
+- **Live booking checks:** Juan approved them, all on `dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7`, with fictional details (Rosa Demo, rosa-demo@example.test, 2026-12-20 12:30, two people, inside).
+  - **Partner check:** `check_partner.mjs` against `https://demo-bakery.thecreativetoken.com/site_demo_bakery_thecreativetoken_com`, with Harbor as the origin, reported OK. It warned that `action-bridge.html` redirects to `/bridge/action-bridge` because of the bakery's `cleanUrls`, and the runtime follows the redirect. Its output is in `.local/runs/2026-12-09-v0.6.0/check-partner-bakery.log`.
+  - **Direct booking:** the installed assistant opened the confirmation dialog with the right values. Confirming made exactly one POST `/api/book` (09:12:54Z, 200), and the page showed reference `LL-A2C01F`.
+  - **Harbor read:** the consent card appeared before any bakery request. After Allow, Harbor answered "The bakery opens at 09:00 on Sunday."
+  - **Harbor booking:** after consent and "Open Larch & Loaf Bakery", the bakery window opened on the bakery origin, naming Harbor as the requester. Juan confirmed in that window himself, because Chrome automation could not reach the pop-up. The bakery logged a second POST `/api/book` (09:17:46Z, 200). Harbor's chat received the outcome, and neither the name nor the email appeared in Harbor's chat.
+  - **Model wording:** in both flows, the model's closing sentence tells the visitor to "check your email", but the demo sends none. This is a wording issue for the video, not a defect in the action path.
+  - **Automation note:** 1Password's inline menu on the chat input blocked Chrome automation clicks. A page script drove the input instead.
+- **Handoff:** the public URLs, references and session counts were sent to the Marky session for shots 4 to 6. Nothing needs cleanup: the bakery endpoint is stateless.
+
+## Recording status and follow-ups (2026-12-09)
+
+The Marky session reports every shot recorded against v0.6.0:
+- shot 4: the badge and the public report;
+- shot 5: a direct booking, reference `LL-8100D6`, at about 09:20Z;
+- shot 6: the full Harbor exchange, good take at about 09:30Z.
+
+Two Harbor takes failed (about 09:21Z and 09:22Z) and sent nothing to the bakery. Two Harbor takes submitted through the bakery window and are kept as backups. The bakery's Vercel logs show six POST `/api/book` requests, all 200, at 09:12:54Z and 09:17:46Z (the operator checks) and at 09:20:06Z, 09:24:55Z, 09:27:36Z and 09:31:01Z (Marky takes 07, 10, 11 and 12). Keep the bakery (`dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7`) and Harbor deployments, the claim and its TXT record in place until Juan approves the final cut.
+
+Follow-ups for a later release (no action for the film, not yet triaged):
+- After a confirmed booking, the model's closing reply suggests further action: "check your email" (both flows), and Harbor's "Please check the bakery's website to review and complete your booking with your contact details". The demo sends no email, and the booking is already submitted. Consider guidance in the action result or the front-agent instructions so the reply states that the request was sent and what happens next.
+- Marky observed that the badge embed code appears only on `/account`. This is unverified against the product intent, because the embed is meant for the owner and the badge links visitors to the public report. Review whether the public report should show or explain the badge.

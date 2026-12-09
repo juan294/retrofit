@@ -1,3 +1,4 @@
+import { WIDGET_STYLESHEET } from "@/lib/generate/site-assets";
 import type { FormKind } from "@/lib/forms/classify";
 
 /** The caller supplies the generator's validated host and ISO date. */
@@ -8,25 +9,25 @@ export function assistantHtml(host: string, date: string, hasActions: boolean): 
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${host} assistant</title>
-  <link rel="stylesheet" href="assistant.css">
+  <link rel="stylesheet" href="retrofit-assistant.css">
+  <link rel="stylesheet" href="${WIDGET_STYLESHEET}">
   <script type="module" src="site.js"></script>
-  <style>
-    body { margin: 0 auto; max-width: 1100px; padding: 24px 16px; font: 16px/1.5 system-ui, sans-serif; }
-    #agent-app .rf-icon { display: inline-block; flex: none; vertical-align: -0.125em; }
-  </style>
 </head>
 <body>
   <main id="assistant" class="assistant">
-    <h1>Ask ${host}</h1>
-    <p>Answers come from the public pages of <a href="/">${host}</a>, saved on ${date}. ${hasActions ? "You review each form request and enter your personal details before your browser sends it." : "Follow the source links to order, book or pay."}</p>
-    <p class="assistant-note">Your messages and the page data the assistant reads go to the AI provider you choose.</p>
-    <p id="assistant-status" role="status">Connecting the assistant…</p>
-    <div id="agent-app">
+    <header class="assistant-heading">
+      <p class="assistant-label">Assistant · built with Retrofit</p>
+      <h1>Ask <span>${host}</span></h1>
+    </header>
+    <div class="assistant-notice">
+      <p>Answers come from the public pages of <a href="/">${host}</a>, saved on ${date}. ${hasActions ? "You review each form request and enter your personal details before your browser sends it." : "Follow the source links to order, book or pay."}</p>
+      <p>Your messages and the page data the assistant reads go to the AI provider you choose.</p>
+      <p id="assistant-status" role="status">Connecting the assistant…</p>
+    </div>
+    <div id="agent-app" class="rf-widget rf-widget-fi rf-quiet-badge">
       <div data-ns-slot="header"></div>
-      <div class="assistant-panels">
-        <div data-ns-slot="chat"></div>
-        <div data-ns-slot="agents"></div>
-      </div>
+      <div data-ns-slot="chat"></div>
+      <div data-ns-slot="agents"></div>
       <div data-ns-slot="settings"></div>
     </div>
   </main>

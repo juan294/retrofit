@@ -134,21 +134,28 @@ describe("the fixed light theme", () => {
 });
 
 describe("the runtime panel's theme", () => {
-  const block = /\.runtime-surface\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-  const value = (name: string) => new RegExp(`${name}:\\s*([^;]+);`).exec(block)?.[1]?.trim();
+  const widgetCss = readFileSync("public/site-assets/retrofit-widget.css", "utf8");
+  const theme = /\.rf-widget-fi\s*\{([^}]*)\}/.exec(widgetCss)?.[1] ?? "";
+  const value = (name: string) => new RegExp(`${name}:\\s*([^;]+);`).exec(theme)?.[1]?.trim();
+
+  it("uses only Field Inspection colours for the widget's theme fallbacks", () => {
+    const colours = widgetCss.match(/#[a-f\d]{3,8}\b/gi) ?? [];
+    expect(colours.length).toBeGreaterThan(0);
+    for (const colour of colours) expect(Object.values(TOKENS)).toContain(colour.toLowerCase());
+  });
 
   // The vendored runtime writes white text on --ns-primary (public/runtime/ui.js, .ns-inputbar button):
   // white on the accent is 1.44:1, so the primary must be the ink.
   it("sets the runtime's primary and its user bubble to the ink, never to the accent", () => {
-    expect(value("--ns-primary")).toBe("var(--fi-ink)");
-    expect(value("--ns-user-bg")).toBe("var(--fi-ink)");
-    expect(block).not.toMatch(/--ns-(primary|user-bg|accent):\s*var\(--fi-accent\)/);
+    expect(value("--ns-primary")).toBe("var(--fi-ink, #0e0e0e)");
+    expect(value("--ns-user-bg")).toBe("var(--fi-ink, #0e0e0e)");
+    expect(theme).not.toMatch(/--ns-(primary|user-bg|accent):\s*var\(--fi-accent\b/);
   });
 
   it("gives the runtime the page's text colour, border colour and font", () => {
-    expect(value("--ns-fg")).toBe("var(--fi-ink)");
-    expect(value("--ns-border")).toBe("var(--fi-ink)");
-    expect(value("--ns-muted")).toBe("var(--fi-ink)");
-    expect(value("--ns-font")).toBe("var(--fi-font-body)");
+    expect(value("--ns-fg")).toBe("var(--fi-ink, #0e0e0e)");
+    expect(value("--ns-border")).toBe("var(--fi-ink, #0e0e0e)");
+    expect(value("--ns-muted")).toBe("var(--fi-ink, #0e0e0e)");
+    expect(value("--ns-font")).toBe("var(--fi-font-body, Arial, sans-serif)");
   });
 });

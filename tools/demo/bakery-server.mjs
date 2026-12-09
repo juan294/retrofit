@@ -14,7 +14,7 @@ const MIME_TYPES = new Map([
   [".html", "text/html; charset=utf-8"], [".css", "text/css; charset=utf-8"],
   [".js", "text/javascript; charset=utf-8"], [".mjs", "text/javascript; charset=utf-8"],
   [".json", "application/json; charset=utf-8"], [".svg", "image/svg+xml"],
-  [".webp", "image/webp"], [".png", "image/png"], [".txt", "text/plain; charset=utf-8"],
+  [".woff2", "font/woff2"], [".webp", "image/webp"], [".png", "image/png"], [".txt", "text/plain; charset=utf-8"],
 ]);
 
 async function fileAt(root, candidate) {

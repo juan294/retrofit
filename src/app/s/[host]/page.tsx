@@ -1,23 +1,20 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { cache } from "react";
 import { ScoreReport, storedReportView } from "@/components/analysis/ScoreReport";
 import { PageShell } from "@/components/PageShell";
 import { PublishedAgent } from "@/components/publish/PublishedAgent";
 import { PublishedHost } from "@/components/publish/PublishedHost";
 import { ButtonLink } from "@/components/ui/Button";
 import { MonoLabel } from "@/components/ui/Surface";
-import { readPublishedPage } from "@/lib/publish/page";
-import { publishedUrl } from "@/lib/publish/url";
+import { publishedPath, publishedUrl } from "@/lib/publish/url";
 import { getServerDeps } from "@/lib/server/runtime";
 import { dateText } from "@/lib/site/account-texts";
 import { HOME_TEXT } from "@/lib/site/home-texts";
 import { PUBLISHED_PAGE_TEXT as T } from "@/lib/site/publish-texts";
+import { SCORE_VIEW_TEXT } from "@/lib/site/score-view-texts";
+import { load } from "./load";
 
 export const dynamic = "force-dynamic";
-
-/** The metadata and the page share one read per request. An outage throws, so the page answers an error, never a 404. */
-const load = cache((rawHost: string) => readPublishedPage(getServerDeps(), rawHost));
 
 type Props = { params: Promise<{ host: string }> };
 
@@ -44,6 +41,7 @@ export default async function PublishedPage({ params }: Props) {
         <span className="fi-published-tick" aria-hidden="true" />
         {T.publishedBy(site.host, saved)}
       </p>
+      <a className="fi-score-view-link" href={`${publishedPath(site.host)}/score`}>{SCORE_VIEW_TEXT.fullScreen}</a>
     </header>
   );
   return (

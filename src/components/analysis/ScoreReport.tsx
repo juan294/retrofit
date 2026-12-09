@@ -72,6 +72,17 @@ function CheckRow({ check, scoreVersion }: { check: CheckView; scoreVersion: Rep
   );
 }
 
+/** Count the stored outcomes even when an older report has no summary counters. */
+export function ChecksPassed({ checks, className }: { checks: CheckView[]; className: string }) {
+  let checked = 0;
+  let passed = 0;
+  for (const check of checks) {
+    if (check.result !== "not-checked") checked++;
+    if (check.result === "pass") passed++;
+  }
+  return <p className={className} data-testid="score-passed">{passed} of {checked} checks passed.</p>;
+}
+
 /** The live, saved and published report use the same stored score and checks. Only the live report has install and save actions. */
 export function ScoreReport({ report, readOn, actions, overviewHeader, children }: {
   report: ReportView;
@@ -81,8 +92,6 @@ export function ScoreReport({ report, readOn, actions, overviewHeader, children 
   children?: ReactNode;
 }) {
   const groups = groupPoints(report.checks);
-  const checked = groups.reduce((sum, group) => sum + group.checked, 0);
-  const passed = report.checks.filter((check) => check.result === "pass").length;
   const fixes = fixFirst(report.checks);
   return (
     <section className="fi-report">
@@ -114,7 +123,7 @@ export function ScoreReport({ report, readOn, actions, overviewHeader, children 
             </Stamp>
           </Panel>
           <div className="fi-report-breakdown">
-            <p className="fi-display fi-report-checked" data-testid="score-passed">{passed} of {checked} checks passed.</p>
+            <ChecksPassed checks={report.checks} className="fi-display fi-report-checked" />
             <ul className="fi-report-groups">
               {groups.map(({ group, checked, earned, total }) => (
                 <li key={group}>
