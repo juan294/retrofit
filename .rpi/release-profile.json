@@ -119,11 +119,22 @@
         "docs/release/2026-11-28-v0.4.0-notes.md",
         "node tools/release/analyze-evidence.mjs 3fb6789 --production .local/evidence/production/dpl_BSPKNwxqEj7AhKjAjHQ2xEP1gfTN (ACCEPTED, 24 cases)"
       ]
+    },
+    {
+      "version": "v0.5.0",
+      "commit": "3c3ec98a368c9034459e87d6f61c3051e08a85cb",
+      "date": "2026-11-29",
+      "deployment": "dpl_2a3XaJE1kCpuFtYUf7fdSxRqA7HY",
+      "status": "deployed; tag and GitHub release wait for Juan's owner checks",
+      "evidence": [
+        "docs/release/2026-11-29-v0.5.0-notes.md",
+        "node tools/release/analyze-evidence.mjs 3c3ec98 --production .local/evidence/production/dpl_2a3XaJE1kCpuFtYUf7fdSxRqA7HY (ACCEPTED, 24 cases; re-run 2026-12-09 from the v0.5.0 candidate worktree)"
+      ]
     }
   ],
   "next_release": {
-    "version": "v0.5.0",
+    "version": "v0.6.0",
     "status": "in-preparation",
-    "plan": "docs/release/2026-11-29-v0.5.0-notes.md"
+    "plan": "docs/release/2026-12-09-v0.6.0-notes.md"
   }
 }
