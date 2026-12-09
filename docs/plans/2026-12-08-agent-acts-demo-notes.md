@@ -149,7 +149,7 @@ The Marky session reports every shot recorded against v0.6.0:
 - shot 5: a direct booking, reference `LL-8100D6`, at about 09:20Z;
 - shot 6: the full Harbor exchange, good take at about 09:30Z.
 
-Two Harbor takes failed (09:22Z and 09:24Z) and sent nothing to the bakery. A third (about 09:27Z) submitted but was cut off, so it is kept as a backup. The takes sent three bakery POSTs. Keep the bakery (`dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7`) and Harbor deployments, the claim and its TXT record in place until Juan approves the final cut.
+Two Harbor takes failed (about 09:21Z and 09:22Z) and sent nothing to the bakery. Two Harbor takes submitted through the bakery window and are kept as backups. The bakery's Vercel logs show six POST `/api/book` requests, all 200, at 09:12:54Z and 09:17:46Z (the operator checks) and at 09:20:06Z, 09:24:55Z, 09:27:36Z and 09:31:01Z (Marky takes 07, 10, 11 and 12). Keep the bakery (`dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7`) and Harbor deployments, the claim and its TXT record in place until Juan approves the final cut.
 
 Follow-ups for a later release (no action for the film, not yet triaged):
 - After a confirmed booking, the model's closing reply suggests further action: "check your email" (both flows), and Harbor's "Please check the bakery's website to review and complete your booking with your contact details". The demo sends no email, and the booking is already submitted. Consider guidance in the action result or the front-agent instructions so the reply states that the request was sent and what happens next.
