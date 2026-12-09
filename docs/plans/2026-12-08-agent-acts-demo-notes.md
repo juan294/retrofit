@@ -100,3 +100,17 @@ The 8 December review on `5aade7e` is preserved in `docs/agents/validation-repor
 
 - Juan watched the headed rehearsal and answered "accepted". This accepts the demo's manual review: the bakery page, the booking dialog, the Harbor chat and the shot list. It does not authorize any production release, Vercel project, domain, DNS record, production variable, recording upload or Devpost submission. Each of those still needs its own approval (`docs/release/demo-runbook.md`).
 - Rehearsal evidence on `5ab16d1`: `pnpm test:e2e e2e/demo-arc.spec.ts` passed headless in 20.6 s. The headed runs on 9 December (two from a Codex session, one from this session) stopped with "Target page, context or browser has been closed" at different steps (the before score and the after score), each after 3 to 14 s. Playwright's browser log shows that the browser process did not crash: it exited with code 0 and no signal, and only after the test page was closed. The closure probably came from outside the test, because several sessions were driving or replaying the browser at the same time (INFERRED). For a watched rehearsal, run one session at a time and leave the Chromium window alone until the run ends.
+
+## Production demo setup (2026-12-09)
+
+Juan approved these three steps in this session after the Marky session relayed his "go ahead". He also decided that the model badge and the Harbor consent fold get no code change: the crew crops the badge and records Harbor in a taller window.
+
+- **Bakery project:** Vercel project `demo-bakery` (`prj_6zaWacUDqKkUA9TtbtX1hj2WhFF7`), created by the CLI with no connected Git repository. Its source is a clean copy of `demo-sites/bakery/` from the v0.6.0 tag, kept outside the checkout at `retrofit-demo/bakery-before/`.
+- **Domain:** `demo-bakery.thecreativetoken.com`, attached to the project. Route 53 has a CNAME to Vercel's team target, matching the Retrofit and Harbor hosts (change `C0156256LQT71LJG8CTC`, INSYNC). TLS verifies.
+- **Before deployment:** `dpl_6PyFsRQaPkwNwyP6XD9ohFq9qm51`. The homepage and menu return 200, `/book` redirects to the form, and `/agent-manifest.json` returns 404.
+- **Baseline score:** Retrofit's public score API gives 40 of 100 (score/v2), with 7 of 15 checked checks passing, read at 2026-12-09T07:37:00Z and cached until 2026-12-10T07:37:00Z. This confirms the projected HTTPS before score.
+- **Retrofit variables:** `DEMO_BAKERY_ORIGIN` and `FREE_AI_DEMO_ORIGINS` (bakery and Harbor) are set in Vercel Production. The production redeploy of `792d46a` is `dpl_BsMkQSMJk7vqydWWcp3JQTPK7Adr`, and it serves both Retrofit hosts.
+  - Harbor's network links the bakery.
+  - The session endpoint answers 200 to the bakery origin and 403 to an unlisted origin.
+  - Production evidence passed 24 of 24 cases again, and the analyzer accepted it.
+- **Before cue:** sent to the Marky session. Still open, each needing its own approval: the DNS TXT ownership claim, the installed (after) deployment, the owner reread, publishing and the live booking checks.
