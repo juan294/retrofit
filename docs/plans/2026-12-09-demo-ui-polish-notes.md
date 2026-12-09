@@ -38,8 +38,8 @@ Planner reads: the brief, `docs/plans/2026-12-08-agent-acts-demo{,-notes}.md`, `
 | Phase | Status | Candidate | Evidence |
 | --- | --- | --- | --- |
 | 1 | Local gate accepted | `3de18ef` | 2,583 unit, 3 performance, 125 database and 223 browser tests passed |
-| 2 | Implemented and reviewed | Phase 2 gate commit | Sealed receipt and analyzer in the phase archive |
-| 3 | Not started | | |
+| 2 | Local gate accepted | `acd928c` | 2,586 unit, 3 performance, 125 database and 227 browser tests passed |
+| 3 | Implemented and reviewed | Phase 3 gate commit | Sealed receipt and analyzer in the phase archive |
 | 4 | Not started | | |
 
 ## Implementation handoff
@@ -63,3 +63,9 @@ The widget filename belongs in the shared site-asset module but outside its form
 Phase 2 used one production and unit-test owner for the shared CSS, hosted preview and Harbor. A second owner wrote the browser cases and operated the fixture ports. The integration owner reviewed both patches, screenshots and measurements. Five unit checks and four browser cases were red on the previous implementation. Chromium reproduced the 320 px consent overflow before the change. The new cases check text line boxes directly, which distinguishes wrapped text from the padding required for a 44 px touch target. The build accepted the shared CSS import. A test-only lint error on the Playwright type import was repaired. The simplify pass removed repeated file reads in the token tests and the duplicated Harbor chat-height default. Focused logs are in `.local/design/demo-ui-polish/phase-2/`.
 
 The full Phase 2 gate rejected `a76f2ba` because the unchanged homepage footer test measured a 110 to 148 px startup shift at five widths. The homepage had reserved room for a 480 px chat with no row gaps. The repair scopes that original sizing to the homepage while Harbor and the other widget surfaces use the responsive sizing. The first receipt and browser failure remain in the phase archive.
+
+Phase 3 removes the vendored template's obsolete two-slot wrapper from the generated HTML so the shared widget can arrange all four slots. The vendored template stylesheet still ships byte for byte. Next's hosted font loader requires literal file paths. The ZIP builder and its deployment trace share the same six-entry package inventory, and the hosted font declarations reference that list. Chromium rejected the percentage-width shorthand proposed for `document.fonts.check()`. The test inspects loaded font faces and responses from the installed site instead.
+
+One implementation owner changed the installed page, bundle assets, download trace, fixture MIME type and tests. The integration owner reviewed the patch, font licenses, screenshots and emitted deployment trace independently. Two unit tests and four browser cases reproduced missing assets or styling on the previous build. Review found that the first dynamic font-path join caused Turbopack to collect 973 files for the download route, including unrelated plan documents. The explicit inventory supplies the package paths for the corrected trace. The simplify pass checked the shared font inventory, ZIP byte comparisons and test-fixture service teardown.
+
+The repaired download route trace contains 205 entries, including the two new stylesheets, the unchanged template, all four font files and both font licenses. It contains zero project documents. The trace inspection is in `.local/design/demo-ui-polish/phase-3/download-trace.json`. All 50 focused bundle/installer unit cases and 10 focused browser cases passed, including the existing rehearsal and form-action cases.
