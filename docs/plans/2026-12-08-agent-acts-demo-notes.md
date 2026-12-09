@@ -120,4 +120,9 @@ Juan approved these three steps in this session after the Marky session relayed 
   - Against the before copy, only `vercel.json` (the seven merged header rules) and the new `public/` files differ. The original pages are unchanged.
   - A local fixture smoke test on port 3012 served `/`, `/menu`, `/assistant/`, the manifest, the network, `links.json` and `.well-known/nsdeploy.json` with 200, and the four agent files with `Access-Control-Allow-Origin: *`. The port was released afterwards.
   - The copy is linked to the `demo-bakery` project, ready for `vercel deploy --prod`.
-- **Still open,** each needing its own approval: the installed (after) deployment, the owner reread, publishing and the live booking checks.
+- **Before takes:** the Marky session reported shots 1 and 2 recorded against `dpl_6PyFsRQaPkwNwyP6XD9ohFq9qm51` between 08:12 and 08:14 UTC, with no reread.
+- **After deployment:** Juan approved the installed deployment and the owner reread. `vercel deploy --prod` from `retrofit-demo/bakery-after/` produced `dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7`, READY and aliased to `demo-bakery.thecreativetoken.com`.
+  - `/assistant/`, the manifest, the network file, `links.json`, `.well-known/nsdeploy.json` and `bridge/partners.json` return 200, and `bridge/partners.json` lists only Harbor.
+  - Vercel serves `Access-Control-Allow-Origin: *` on every static file of this deployment, the bakery pages included. The local fixture sends it only on the agent files.
+- **Reread timing:** the last real read was 07:37:00Z, so the owner reread window opens at 08:37:00Z. An owner analysis at 08:17Z (`f9da62742fc88fd9fc0f17d2e2d13f21`) returned the cached 40/100 read, as designed.
+- **Still open,** each needing its own approval: publishing and the live booking checks.
