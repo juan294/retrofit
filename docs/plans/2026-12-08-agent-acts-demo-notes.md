@@ -129,4 +129,15 @@ Juan approved these three steps in this session after the Marky session relayed 
   - The public score API agrees (fetchedAt 2026-12-09T08:37:50.893Z, cached until 2026-12-10T08:37:50Z).
   - The handoff's local rehearsal figure was 36 to 67. Use the production figures in the video.
 - **Marky sign-in:** Juan's sign-in in the Marky capture browser hit the hourly sign-in link limit. It resets at 09:00Z, and the production limit was not changed.
-- **Still open,** each needing its own approval: publishing and the live booking checks.
+- **Publishing:** with Juan's approval, the bakery was published from his account.
+  - The public report `https://retrofit.thecreativetoken.com/s/demo-bakery.thecreativetoken.com` shows 71 / 100.
+  - The badge `https://retrofit.thecreativetoken.com/badge/demo-bakery.thecreativetoken.com.svg` has the title "Agent-ready 71/100 · verified by Retrofit".
+  - The embed HTML links the badge to the report.
+- **Live booking checks:** Juan approved them, all on `dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7`, with fictional details (Rosa Demo, rosa-demo@example.test, 2026-12-20 12:30, two people, inside).
+  - **Partner check:** `check_partner.mjs` against `https://demo-bakery.thecreativetoken.com/site_demo_bakery_thecreativetoken_com`, with Harbor as the origin, reported OK. It warned that `action-bridge.html` redirects to `/bridge/action-bridge` because of the bakery's `cleanUrls`, and the runtime follows the redirect. Its output is in `.local/runs/2026-12-09-v0.6.0/check-partner-bakery.log`.
+  - **Direct booking:** the installed assistant opened the confirmation dialog with the right values. Confirming made exactly one POST `/api/book` (09:12:54Z, 200), and the page showed reference `LL-A2C01F`.
+  - **Harbor read:** the consent card appeared before any bakery request. After Allow, Harbor answered "The bakery opens at 09:00 on Sunday."
+  - **Harbor booking:** after consent and "Open Larch & Loaf Bakery", the bakery window opened on the bakery origin, naming Harbor as the requester. Juan confirmed in that window himself, because Chrome automation could not reach the pop-up. The bakery logged a second POST `/api/book` (09:17:46Z, 200). Harbor's chat received the outcome, and neither the name nor the email appeared in Harbor's chat.
+  - **Model wording:** in both flows, the model's closing sentence tells the visitor to "check your email", but the demo sends none. This is a wording issue for the video, not a defect in the action path.
+  - **Automation note:** 1Password's inline menu on the chat input blocked Chrome automation clicks. A page script drove the input instead.
+- **Handoff:** the public URLs, references and session counts were sent to the Marky session for shots 4 to 6. Nothing needs cleanup: the bakery endpoint is stateless.
