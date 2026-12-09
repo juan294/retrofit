@@ -6,7 +6,7 @@ This is the single release procedure for Retrofit. Native `rpi-release` delegate
 
 v0.1.0 (2026-11-20), v0.2.0 (2026-11-22, `7aa6eb1`), v0.3.0 (2026-11-28, `a585f14`) and v0.3.1 (2026-11-28, `9efc974`, deployment `dpl_3qyUAkdyp8jD4N9ugHSAWtLyo56q`) are released; the machine-readable record is `.rpi/release-profile.json`. v0.4.0 shipped score/v2 on 2026-11-28 at `3fb6789`, deployment `dpl_BSPKNwxqEj7AhKjAjHQ2xEP1gfTN`. Each production step of a release needs Juan's authorization by name.
 
-v0.5.0 is in production at `3c3ec98`, deployment `dpl_2a3XaJE1kCpuFtYUf7fdSxRqA7HY`, and its production evidence passed 24 cases. Its tag waits for Juan's owner checks ([notes](2026-11-29-v0.5.0-notes.md)). v0.6.0 is in preparation. See [its release notes](2026-12-09-v0.6.0-notes.md) for scope, accepted known issues and the rollback target.
+v0.5.0 (`3c3ec98`, deployment `dpl_2a3XaJE1kCpuFtYUf7fdSxRqA7HY`) was tagged on 2026-12-09. v0.6.0 shipped the confirmed form actions and the demo sites on 2026-12-09 at `792d46a`, deployment `dpl_Gb9A51NNwCGab8LfVpDdpenc2oNt`. See [its release notes](2026-12-09-v0.6.0-notes.md) for scope, accepted known issues and the rollback target.
 
 Do not report a test count or coverage that the current gate run did not produce.
 
