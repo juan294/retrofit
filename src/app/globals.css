@@ -531,8 +531,6 @@
     white-space: nowrap;
   }
   .fi-home-agent {
-    /* Keep the chat inside the space reserved below before its runtime boots. */
-    --rf-chat-height: 480px;
     min-width: 0;
   }
   /* Reserve the chat and its agent list before client startup can move the footer. */
@@ -1096,6 +1094,7 @@
 
 /* The containing frame already provides the edge. The standalone preview keeps its own edge. */
 .fi-agent-frame .runtime-surface {
+  --rf-chat-height: 480px;
   padding: 0;
   border: 0;
 }

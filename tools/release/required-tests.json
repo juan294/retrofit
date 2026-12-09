@@ -14527,6 +14527,30 @@
       "suite": "unit",
       "file": "tests/site/design-tokens.test.ts",
       "title": "the runtime panel's theme uses only Field Inspection colours for the widget's theme fallbacks"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "unit",
+      "file": "tests/publish/score-view.test.ts",
+      "title": "keeps an unknown score host out of search indexes"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "unit",
+      "file": "tests/publish/score-view.test.ts",
+      "title": "keeps the score view out of search indexes during an account outage"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "playwright",
+      "file": "bundle-install.spec.ts",
+      "title": "an installed assistant waits for consent before contacting its configured partner"
+    },
+    {
+      "rule": "demo UI polish",
+      "suite": "playwright",
+      "file": "bundle-install.spec.ts",
+      "title": "the installed assistant can review a booking when only the widget stylesheet fails"
     }
   ],
   "repairs": {

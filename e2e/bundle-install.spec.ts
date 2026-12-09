@@ -7,6 +7,8 @@ import { test, expect } from "./fixtures/csp";
 import { analyzeFixture, mockOtari, OTARI } from "./support/agent";
 import { expectIconsWithoutEmoji } from "./support/emoji";
 import { BAKERY_ORIGIN, analyzeBakery, askForBooking, downloadBakeryBundle, enterBookingDetails, expectPrivateDetails, serveDemoBakery } from "./support/demo-bakery";
+import { callerScript } from "./support/caller";
+import { HARBOR_ORIGIN } from "./support/partner-bakery";
 import { contrastOf } from "./support/contrast";
 import { fits } from "./support/layout";
 import { resetUpstreamLog, upstreamLog } from "./support/mock-upstream";
@@ -67,6 +69,14 @@ test("an owner downloads, installs and runs the assistant on its own origin", as
       const badge = page.locator(".ns-llmbadge");
       await expect(badge).toHaveText("API key required");
       await expect(badge).toBeVisible();
+      await page.setViewportSize({ width: 320, height: 640 });
+      const settings = page.locator("details.ns-settings[open]");
+      await expect(settings.getByPlaceholder("Paste your API key")).toBeVisible();
+      await fits(page);
+      const bounds = await settings.boundingBox();
+      expect(bounds!.x).toBeGreaterThanOrEqual(0);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320);
+      expect(await settings.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
       await page.evaluate(() => document.fonts.ready);
       page.off("request", collect);
       expect(startup.some(url => url.endsWith(".woff2"))).toBe(true);
@@ -234,7 +244,9 @@ bakeryTest("the installed assistant uses local fonts, a full-width chat and a re
   await enterBookingDetails(dialog);
   await dialog.getByRole("button", { name: "Request a table" }).click();
   await expect(root.locator("#ns-msgs")).toContainText("The bakery received your request.");
-  await expect(root.locator(".ns-llmbadge.real")).toBeHidden();
+  const verifiedBadge = root.locator(".ns-llmbadge");
+  await expect(verifiedBadge).toHaveClass(/\breal\b/);
+  await expect(verifiedBadge).toBeHidden();
   await assistantViews(page, "answer");
   for (const text of await page.locator("#assistant h1, .assistant-notice p, #assistant-status, .ns-title, .ns-msg.user, .ns-msg.bot, .ns-devtoggle").all()) {
     expect((await contrastOf(text)).ratio, await text.innerText()).toBeGreaterThanOrEqual(4.5);
@@ -269,6 +281,83 @@ bakeryTest("the installed assistant still sends a message without its Retrofit s
   await page.goto(assistant);
   await expect(page.locator("#assistant-status")).toHaveText("Using Retrofit's free AI.");
   expect([...blocked].sort()).toEqual(["/assistant/retrofit-assistant.css", "/assistant/retrofit-widget.css"]);
+  await askForBooking(page);
+  await page.getByRole("dialog").getByRole("button", { name: "Don't send" }).click();
+  await expect(page.locator("#ns-msgs")).toContainText("You declined. Nothing was sent.");
+  expect(bakery.posts).toHaveLength(0);
+});
+
+test("an installed assistant waits for consent before contacting its configured partner", async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  await analyzeFixture(page, "bakery.fixture.test");
+  const bundle = await downloadBakeryBundle(page, testInfo);
+  try {
+    // Configure a partner in the owner's extracted network. Normal downloads have no partners.
+    const manifestFile = path.join(bundle.installed, "agent-manifest.json");
+    const manifest = JSON.parse(await readFile(manifestFile, "utf8"));
+    const declaration = manifest.networks[0];
+    const networkFile = path.join(bundle.installed, declaration.hocon);
+    const network = JSON.parse(await readFile(networkFile, "utf8"));
+    network.tools.find((agent: { name: string }) => agent.name === declaration.front_man).tools.push(HARBOR_ORIGIN + "/harbor_tours");
+    manifest.allowed_peers.push(HARBOR_ORIGIN);
+    await writeFile(networkFile, JSON.stringify(network));
+    await writeFile(manifestFile, JSON.stringify(manifest));
+
+    const site = await serveDemoBakery({ installed: bundle.installed });
+    try {
+      await mockOtari(page, callerScript);
+      const contacts: string[] = [];
+      page.on("request", r => { if (new URL(r.url()).origin === HARBOR_ORIGIN) contacts.push(r.url()); });
+      await page.goto(assistant);
+      await page.getByPlaceholder("Paste your API key").fill(OTARI.key);
+      await page.getByRole("button", { name: "Save and start" }).click();
+      for (const widgetAvailable of [true, false]) {
+        if (!widgetAvailable) {
+          const failed = page.waitForEvent("requestfailed", r => r.url().endsWith("/retrofit-widget.css"));
+          await page.route("**/retrofit-widget.css", r => r.abort());
+          await page.reload();
+          await failed;
+        }
+        await expect(page.locator("#assistant-status")).toHaveText("Assistant connected to this page.");
+        const input = page.locator("#ns-input");
+        await input.fill("call harbor_tours");
+        await input.press("Enter");
+        const card = page.locator(".ns-consent");
+        await expect(card).toContainText(new URL(HARBOR_ORIGIN).host);
+        const status = page.locator("#ns-msgs > .ns-turn-status");
+        await expect(card).toBeVisible();
+        await expect.soft(status).toBeHidden();
+        const cardColor = widgetAvailable ? "rgb(38, 239, 233)" : "rgb(255, 251, 235)";
+        await expect.soft(card).toHaveCSS("background-color", cardColor);
+        expect((await contrastOf(card.getByRole("button", { name: "Decline" }))).ratio).toBeGreaterThanOrEqual(4.5);
+        expect(contacts).toEqual([]);
+        await card.getByRole("button", { name: "Decline" }).click();
+        await expect(page.locator("#ns-msgs")).toContainText("Results:");
+        expect(contacts).toEqual([]);
+      }
+    } finally {
+      await site.close();
+    }
+  } finally {
+    await bundle.clean();
+  }
+});
+
+bakeryTest("the installed assistant can review a booking when only the widget stylesheet fails", async ({ page, bakery }) => {
+  const blocked: string[] = [];
+  await page.route("**/retrofit-widget.css", route => {
+    blocked.push(new URL(route.request().url()).pathname);
+    return route.abort();
+  });
+  const styles = new Map<string, number>();
+  page.on("response", response => {
+    if (response.url().endsWith(".css")) styles.set(new URL(response.url()).pathname, response.status());
+  });
+  await page.goto(assistant);
+  await expect(page.locator("#assistant-status")).toHaveText("Using Retrofit's free AI.");
+  expect(blocked).toEqual(["/assistant/retrofit-widget.css"]);
+  expect(styles.get("/assistant/retrofit-assistant.css")).toBe(200);
+  expect(styles.get("/assistant/assistant.css")).toBe(200);
   await askForBooking(page);
   await page.getByRole("dialog").getByRole("button", { name: "Don't send" }).click();
   await expect(page.locator("#ns-msgs")).toContainText("You declined. Nothing was sent.");

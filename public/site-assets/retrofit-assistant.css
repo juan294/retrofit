@@ -116,6 +116,14 @@ body::before {
   box-shadow: 8px 8px 0 var(--fi-ink);
   background: var(--fi-white);
 }
+/* Keep the template's consent highlight and waiting state when the shared widget file fails.
+   The runtime injects unlayered defaults, so explicitly return these properties to the template layer. */
+.assistant .ns-msg.ns-consent {
+  background-color: revert-layer;
+}
+.assistant .ns-msgs:has(.ns-consent-actions) > .ns-turn-status {
+  display: revert-layer;
+}
 #agent-app .ns-devtoggle {
   min-height: 44px;
   margin-inline-start: auto;

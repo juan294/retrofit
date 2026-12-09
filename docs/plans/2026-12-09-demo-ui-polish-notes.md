@@ -79,3 +79,15 @@ The phase owner maintained the rehearsal, release inventory and release document
 The four phase candidates passed the full local gate and evidence analyzer. This merge integrates the final candidate from `work/demo-ui-polish` into local `develop`. Run `python3 .rpi/scripts/rpi-verify.py` and `node tools/release/analyze-evidence.mjs HEAD` on the merge. The merge receipt and analyzer output belong in `.local/design/demo-ui-polish/gates/integrated-<merge SHA>/`. The branch, worktree and disposable gate resources can be removed after the integrated gate, artifact transfer and ownership checks.
 
 The headless `pnpm demo:rehearse` run passed in 22.4 seconds. The ten ordinary frames are archived under `.local/design/demo-ui-polish/phase-4/rehearsal/`. The five recording-size frames are in `.local/design/demo-ui-polish/shots/recording-*.png`. Juan's film review and individually authorized production steps remain open.
+
+## Validation repairs
+
+The validation report on local develop at `3d78a3c` identified a consent regression and five smaller findings. The repair uses `work/demo-ui-validation`. The candidate receipt, analyzer output and before-and-after frames are retained under `.local/design/demo-ui-polish/`.
+
+- V1. While the partner permission card awaits a decision, the shared widget hides the premature “Contacting” line. The installed Field Inspection card uses its cyan accent. If the widget CSS fails, the installed page restores the vendored template's amber highlight and hidden status. Harbor retains its pale green card. Chromium exercises an installed assistant configured with a real peer and observes zero peer requests through decline. The Harbor case approves the request and receives the partner's answer.
+- V2 and V3. The installed booking test blocks only the widget stylesheet, checks that the other two stylesheets load, and declines the booking. The successful-answer test now requires a verified model badge before it checks that the badge is hidden.
+- V4. The score metadata tests cover missing and unavailable hosts. Removing the indexing directive from both error paths in an isolated copy failed exactly those two tests.
+- V5. At 320 px the installed assistant's open AI settings panel and its contents fit the viewport. The browser test measures the panel while the key input is visible.
+- V6. In the 1440 × 900 screenshot the hosted report's 648 px chat left a large blank area below the greeting. The private analysis report and the published report now use the previous 480 px chat height. Browser tests measure both with the chat mounted. Harbor and the installed assistant retain their recording-size layouts.
+
+The review covered all 22 frames, including the five at 3008 × 1692. Film sign-off belongs to Juan. The release and bakery operations remain subject to the individual authorizations in the v0.7.0 release notes.

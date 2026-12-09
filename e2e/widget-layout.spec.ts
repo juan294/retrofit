@@ -49,6 +49,10 @@ test("Harbor keeps the partner consent and window controls inside the chat from 
     const card = await askHarbor(page, "read");
     await expect(card.locator(".ns-consent-sub")).toContainText("127.0.0.1:3012");
     await expect(card.getByRole("button")).toHaveCount(3);
+    const status = page.locator("#ns-msgs > .ns-turn-status");
+    await expect(card).toBeVisible();
+    await expect(status).toBeHidden();
+    await expect(card).toHaveCSS("background-color", "rgb(247, 251, 239)");
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
       await cardContains(card);
@@ -147,6 +151,7 @@ test("the hosted report shows its agent panel at desktop and recording widths", 
   for (const [width, height] of [[1440, 900], [3008, 1692]] as const) {
     await page.setViewportSize({ width, height });
     await fits(page);
+    if (width === 1440) expect((await widget.locator(".ns-chat").boundingBox())!.height).toBe(480);
     await panel.screenshot({ path: `${shots}/hosted-report-agent-${width}.png`, animations: "disabled" });
   }
 });

@@ -42,6 +42,11 @@
   max-width: min(100%, 44rem);
 }
 
+/* Peer contact starts after the visitor approves the card. */
+.rf-widget .ns-msgs:has(.ns-consent-actions) > .ns-turn-status {
+  display: none;
+}
+
 .rf-widget .ns-consent-sub,
 .rf-widget .ns-title {
   overflow-wrap: anywhere;
@@ -98,7 +103,8 @@
   border-radius: 0;
 }
 
-.rf-widget-fi .ns-consent {
+.rf-widget-fi .ns-msg.ns-consent {
+  background-color: var(--fi-accent, #26efe9);
   border-color: var(--ns-border);
 }
 .rf-widget-fi .ns-consent-actions button.ghost {
