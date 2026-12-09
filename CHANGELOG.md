@@ -14,8 +14,9 @@ All notable changes to Retrofit are recorded here. The format follows [Keep a Ch
 
 ### Changed
 
-- The privacy notice and terms explain that a publication keeps the field names, labels, choices and rules of eligible forms. They also explain that details typed in the confirmation dialog go only to the website that owns the form, and that a demo site keeps its short-lived free AI token in the current browser tab.
+- The privacy notice explains that a publication keeps the field names, labels, choices and rules of eligible forms. They also explain that details typed in the confirmation dialog go only to the website that owns the form, and that a demo site keeps its short-lived free AI token in the current browser tab.
 - Each allow-listed demo origin has its own hourly limit for new free AI sessions per network. Model calls still share the public pool's limits.
+- The free AI model list (`/api/inference/v1/models`) now answers only Retrofit's own pages, requests with no browser origin and allow-listed demo origins. Other browser origins get 403, as the session and chat endpoints already did.
 
 ### Fixed
 

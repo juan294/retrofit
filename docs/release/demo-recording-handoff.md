@@ -15,7 +15,7 @@ pnpm exec playwright install chromium
 pnpm demo:rehearse --headed
 ```
 
-On Juan’s prepared checkout at `/Users/juan/code/retrofit`, only the last command is needed. Use one operator and one rehearsal at a time. Leave the Chromium window open and let Playwright drive it. The command builds Retrofit, starts local fixtures on ports 3010–3013, runs the sequence with a scripted model and closes its services. It needs no personal AI key. A successful run ends with `1 passed`. [Local resource contract](../development/resource-lifecycle.md)
+On Juan’s prepared checkout, only the last command is needed. Use one operator and one rehearsal at a time. Leave the Chromium window open and let Playwright drive it. The command builds Retrofit, starts local fixtures on ports 3010–3013, runs the sequence with a scripted model and closes its services. It needs no personal AI key. A successful run ends with `1 passed`. [Local resource contract](../development/resource-lifecycle.md)
 
 The headless rehearsal passed on the reviewed application commit `5ab16d1`. The headed runs on 9 December closed early. If that happens, save the terminal error and copy `.local/demo-rehearsal/results/` before running again. Use `pnpm demo:rehearse` for the headless run and inspect the numbered screenshots in that same directory. Frames 03, 07, 08 and 09 show the preview dialog, installed dialog, Harbor consent and bakery window. This command is a fast walkthrough for practice. Use the approved live sites for the submission footage.
 
