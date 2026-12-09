@@ -151,7 +151,7 @@
   ],
   "prepared_release": {
     "version": "v0.7.0",
-    "status": "local-preparation",
+    "status": "release-candidate: Wave A gate on the local main merge",
     "notes": "docs/release/2026-12-09-v0.7.0-notes.md",
     "rollback_deployment": "dpl_BsMkQSMJk7vqydWWcp3JQTPK7Adr",
     "production_release_authorized": false

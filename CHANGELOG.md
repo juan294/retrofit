@@ -4,7 +4,7 @@ All notable changes to Retrofit are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
-## [0.7.0] (prepared locally)
+## [0.7.0] - 2026-12-09
 
 ### Added
 
