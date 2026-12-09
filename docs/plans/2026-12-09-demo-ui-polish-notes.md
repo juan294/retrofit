@@ -39,8 +39,8 @@ Planner reads: the brief, `docs/plans/2026-12-08-agent-acts-demo{,-notes}.md`, `
 | --- | --- | --- | --- |
 | 1 | Local gate accepted | `3de18ef` | 2,583 unit, 3 performance, 125 database and 223 browser tests passed |
 | 2 | Local gate accepted | `acd928c` | 2,586 unit, 3 performance, 125 database and 227 browser tests passed |
-| 3 | Implemented and reviewed | Phase 3 gate commit | Sealed receipt and analyzer in the phase archive |
-| 4 | Not started | | |
+| 3 | Local gate accepted | `074eed9` | 2,588 unit, 3 performance, 125 database and 230 browser tests passed |
+| 4 | Rehearsal passed and release documents prepared | Phase 4 gate commit | Sealed receipt and analyzer in the phase archive |
 
 ## Implementation handoff
 
@@ -69,3 +69,7 @@ Phase 3 removes the vendored template's obsolete two-slot wrapper from the gener
 One implementation owner changed the installed page, bundle assets, download trace, fixture MIME type and tests. The integration owner reviewed the patch, font licenses, screenshots and emitted deployment trace independently. Two unit tests and four browser cases reproduced missing assets or styling on the previous build. Review found that the first dynamic font-path join caused Turbopack to collect 973 files for the download route, including unrelated plan documents. The explicit inventory supplies the package paths for the corrected trace. The simplify pass checked the shared font inventory, ZIP byte comparisons and test-fixture service teardown.
 
 The repaired download route trace contains 205 entries, including the two new stylesheets, the unchanged template, all four font files and both font licenses. It contains zero project documents. The trace inspection is in `.local/design/demo-ui-polish/phase-3/download-trace.json`. All 50 focused bundle/installer unit cases and 10 focused browser cases passed, including the existing rehearsal and form-action cases.
+
+Phase 4 adds the public score view to the established rehearsal sequence after publication. The baseline had nine ordinary screenshots and lacked `06b-score-view.png`. The updated rehearsal produces ten and captures five 3008 × 1692 frames at CSS pixel scale. The fixture's HTTP score goes from 36 to 67, and its badge, report and full-screen view agree. Exactly three check outcomes change. Both direct and partner bookings require confirmation. Production's recorded HTTPS scores are 40 and 71.
+
+The phase owner maintained the rehearsal, release inventory and release documents. Independent review verified all 2,797 prior unique unit and browser test identities were preserved and all 17 new identities appear in the required release inventory. The simplify pass checked the reuse of the existing rehearsal, viewport restoration, gallery framing and authorization steps. The latest Retrofit and bakery deployment aliases were checked read-only and matched the recorded rollback IDs. Each published action in the release notes needs separate authorization. Film acceptance stays with Juan.
