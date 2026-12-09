@@ -53,3 +53,5 @@ The integration checkout retains screenshots in `.local/design/demo-ui-polish/sh
 Phase 1 uses the same stored check-count display on the report and the certificate. Review found duplicate count rules in the first version. Sharing `ChecksPassed` in `src/components/analysis/ScoreReport.tsx` addressed that finding while preserving the report's group breakdown. The simplify pass checked component reuse, route error handling, CSS and per-request reads. The null-score case keeps its report link.
 
 The score implementer owned the Phase 1 code and its tests. The integration owner reviewed the implementation and browser evidence independently. Two render cases and three browser stories demonstrated RED on the baseline. Focused logs are in `.local/design/demo-ui-polish/phase-1/`. The screenshot host and score come from the local published fixture. The production bakery remains a separate recording subject.
+
+The gate on `b602b0f` caught an unscoped accent hover color on the new report link. Hover now thickens its underline and preserves the established ink-surface text contrast. The design-token check retains its original assertions.

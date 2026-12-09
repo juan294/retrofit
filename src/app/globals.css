@@ -2070,7 +2070,7 @@
     text-decoration: underline;
   }
   .fi-score-view-link:hover {
-    color: var(--fi-accent);
+    text-decoration-thickness: 2px;
   }
   .fi-score-view-link:focus-visible {
     outline-color: var(--fi-paper);
