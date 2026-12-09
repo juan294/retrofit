@@ -5,7 +5,8 @@ import { writeZip } from "@/lib/bundle/zip";
 import { visitorTexts } from "@/lib/analysis/texts";
 import { findOwnedAnalysis, requesterOf } from "@/lib/analysis/owner";
 import type { JobDeps } from "@/lib/crawl/jobs";
-import { EMPTY_LINKS } from "@/lib/generate/agent-json";
+import { bridgeManifest, EMPTY_LINKS } from "@/lib/generate/agent-json";
+import { FORM_ASSET_DIR, FORM_ASSETS } from "@/lib/generate/site-assets";
 import { GenerationFailed, generateNetwork, type GeneratedPreview, type NetworkValidator } from "@/lib/generate/network";
 import { assetResponse, jsonResponse, respond } from "./agent-response";
 
@@ -17,33 +18,36 @@ export interface PreviewDeps extends JobDeps {
 }
 
 const DEFAULT_ASSETS = path.join(process.cwd(), "public", "preview-assets");
-// One plain file name inside bridge/: no dot files, no separators, no traversal.
-const BRIDGE_FILE = /^[a-z0-9][a-z0-9-]*\.(?:html|js|json)$/;
+const FORM_ASSET_ROOT = path.join(process.cwd(), "public", FORM_ASSET_DIR);
 const notFound = () => jsonResponse(404, { error: "not_found" });
 const otherBrowser = () => jsonResponse(404, { error: "not_found", message: visitorTexts.otherBrowser });
 
-type Artifact = { kind: "json"; body: unknown } | { kind: "asset"; relative: string };
+type Artifact = { kind: "json"; body: unknown } | { kind: "asset"; relative: string; dir?: string };
 
 /** Maps the path segments to one allowed artifact, or null. Exact names only. */
 function resolveArtifact(g: GeneratedPreview, segments: readonly string[]): Artifact | null {
-  if (segments.length === 1) {
-    switch (segments[0]) {
+  if (segments.length === 1 && segments[0]) {
+    const name = segments[0];
+    switch (name) {
       case "agent-manifest.json":
         return { kind: "json", body: g.manifest };
       case `${g.networkName}.network.json`:
         return { kind: "json", body: g.network };
       case "site-content.json":
         return { kind: "json", body: g.siteContent };
+      case "site-forms.json":
+        return { kind: "json", body: g.siteForms };
       case "links.json":
         return { kind: "json", body: EMPTY_LINKS };
       case "content-actions.js":
         return { kind: "asset", relative: "content-actions.js" };
       default:
-        return null;
+        return FORM_ASSETS.includes(name) ? { kind: "asset", relative: name, dir: FORM_ASSET_ROOT } : null;
     }
   }
-  if (segments.length === 2 && segments[0] === "bridge" && BRIDGE_FILE.test(segments[1] ?? "")) {
-    return { kind: "asset", relative: `bridge/${segments[1]}` };
+  if (segments.length === 2 && segments[0] === "bridge") {
+    if (segments[1] === "agent-manifest.json") return { kind: "json", body: bridgeManifest(g.networkName) };
+    if (segments[1] === "action-bridge.html") return { kind: "asset", relative: "bridge/action-bridge.html" };
   }
   return null;
 }
@@ -70,7 +74,7 @@ export async function handlePreviewFile(request: Request, deps: PreviewDeps, id:
     if (view.status !== "ready" || !snapshot) return jsonResponse(404, { error: "not_ready", message: visitorTexts.generationFailed });
     try {
       if (segments.length === 1 && segments[0] === "bundle.zip") {
-        const { topFolder, entries } = await bundleFiles(snapshot, deps.validate);
+        const { topFolder, entries } = await bundleFiles(snapshot, deps.validate, deps.config);
         const response = respond(200, writeZip(entries), "application/zip");
         response.headers.set("content-disposition", `attachment; filename="${topFolder}.zip"`);
         return response;
@@ -88,5 +92,5 @@ export async function handlePreviewFile(request: Request, deps: PreviewDeps, id:
   const artifact = resolveArtifact(generated, segments);
   if (!artifact) return notFound();
   if (artifact.kind === "json") return jsonResponse(200, artifact.body);
-  return (await assetResponse(deps.assetsDir ?? DEFAULT_ASSETS, artifact.relative)) ?? notFound();
+  return (await assetResponse(artifact.dir ?? deps.assetsDir ?? DEFAULT_ASSETS, artifact.relative)) ?? notFound();
 }

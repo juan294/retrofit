@@ -4,37 +4,76 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Harbor tours demo</title>
-<meta name="description" content="A synthetic demo site with fictional harbor tours. It publishes an agent network that other agent sites can ask.">
+<meta name="description" content="A synthetic demo site with fictional harbor tours and an assistant that can ask partner sites with your consent.">
+<script type="module" src="/harbor-chat.js"></script>
 <style>
-  :root { color-scheme: light dark; --bg: #f7f5f0; --fg: #1d2a33; --muted: #52616b; --line: #d6d0c4; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #11181d; --fg: #e8ecee; --muted: #a3b1ba; --line: #2c3a43; } }
+  :root { color-scheme: light; --bg: #f3f8fa; --fg: #173341; --muted: #446270; --line: #c4d2d7; }
+  * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, sans-serif; }
-  main { max-width: 40rem; margin: 0 auto; padding: 3rem 1rem; }
-  h1 { font-size: 2rem; margin: 0 0 .5rem; }
-  p, li { color: var(--fg); }
-  .note { color: var(--muted); border: 1px solid var(--line); padding: .75rem 1rem; border-radius: .5rem; }
+  main { width: min(91%, 75rem); margin: 0 auto; padding: 2rem 0 3rem; }
+  h1, h2 { font-family: Georgia, serif; font-weight: 500; line-height: 1.08; letter-spacing: -.025em; }
+  h1 { font-size: clamp(2.65rem, 5vw, 4.7rem); margin: 0 0 .45rem; }
+  h2 { font-size: clamp(1.7rem, 2.8vw, 2.25rem); margin: 0 0 .65rem; }
+  p { max-width: 62ch; }
+  .intro { padding-bottom: 1.3rem; border-bottom: 1px solid var(--line); }
+  .intro p { color: var(--muted); margin: 0; }
+  .harbor-layout { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: clamp(1.65rem, 4vw, 4rem); margin-top: 2rem; }
   ul.tours { list-style: none; padding: 0; }
   ul.tours li { border-top: 1px solid var(--line); padding: 1rem 0; }
-  a { color: inherit; }
+  ul.tours strong { display: block; margin-bottom: .15rem; }
+  .assistant { min-width: 0; }
+  .assistant > p { margin: .5rem 0 .85rem; }
+  #harbor-status { color: var(--muted); font-size: .9rem; }
+  #harbor-app { --ns-primary: #235873; --ns-accent: #235873; --ns-fg: #173341; --ns-bg: #fff; --ns-panelbg: #fff; --ns-border: #b6c8cf; --ns-msgbg: #eef4f7; }
+  #harbor-app.ns-composed-app [data-ns-slot="chat"] { height: min(34rem, 78dvh); }
+  #harbor-app .ns-chat { background: var(--ns-bg); }
+  #harbor-app .ns-consent { color: var(--ns-fg); background: #f7fbef; }
+  a { color: inherit; overflow-wrap: anywhere; }
+  code { overflow-wrap: anywhere; }
+  :focus-visible { outline: 2px solid #235873; outline-offset: 3px; }
+  .agent-details { margin-top: 2rem; padding-top: 1.6rem; border-top: 1px solid var(--line); }
+  @media (max-width: 52rem) {
+    .harbor-layout { grid-template-columns: minmax(0, 1fr); }
+    .assistant { order: -1; }
+  }
 </style>
 </head>
 <body>
 <main>
-  <h1>Harbor tours demo</h1>
-  <p class="note">This is a synthetic demo site. The tours, times and prices are fictional, and nothing can be booked. It exists so that agent sites can show how they ask another site's agent network, with the visitor's consent.</p>
+  <header class="intro">
+    <h1>Harbor tours demo</h1>
+    <p>These tours, times and prices are fictional. The harbor takes no tour bookings or payments.</p>
+  </header>
 
-  <h2>Tours</h2>
-  <ul class="tours">
-    <li><strong>Lighthouse walk</strong>: 90 minutes on foot to the old lighthouse. Daily at 10:00 and 15:00. Price 18 demo credits. The path has 120 steps.</li>
-    <li><strong>Sunset sail</strong>: 2 hours on a small sailing boat. Thursday to Sunday at 18:30. At most 12 guests. Price 45 demo credits.</li>
-    <li><strong>Seal watch</strong>: 75 minutes on a covered motor boat. Daily at 11:30. Price 30 demo credits. It does not run in storms. The boat has a ramp.</li>
-  </ul>
-  <p>Meeting point: the kiosk on Pier 2, open 09:00 to 18:00.</p>
-  <p>Bookings: the demo has no booking form and takes no bookings, payments or personal details.</p>
+  <div class="harbor-layout">
+    <section aria-labelledby="tours-heading">
+      <h2 id="tours-heading">Tours</h2>
+      <ul class="tours">
+        <li><strong>Lighthouse walk</strong>90 minutes on foot to the old lighthouse. Daily at 10:00 and 15:00. Price 18 demo credits. The path has 120 steps.</li>
+        <li><strong>Sunset sail</strong>2 hours on a small sailing boat. Thursday to Sunday at 18:30. At most 12 guests. Price 45 demo credits.</li>
+        <li><strong>Seal watch</strong>75 minutes on a covered motor boat. Daily at 11:30. Price 30 demo credits. It does not run in storms. The boat has a ramp.</li>
+      </ul>
+      <p>Meeting point: the kiosk on Pier 2, open 09:00 to 18:00.</p>
+    </section>
 
-  <h2>For agent sites</h2>
-  <p>This site publishes <a href="/agent-manifest.json">agent-manifest.json</a> with the network <code>harbor_tours</code>, which answers from the facts on this page. Call it as <code>https://demo-harbor.thecreativetoken.com/harbor_tours</code> and add this origin to your <code>allowed_peers</code>.</p>
-  <p>The manifest also lists two conformance fixtures: <code>harbor_invalid</code>, which fails validation on purpose, and <code>harbor_loop</code>, which calls Retrofit back to test loop prevention. <a href="https://retrofit.thecreativetoken.com/conformance">Retrofit's conformance page</a> explains each one.</p>
+    <section class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Harbor assistant</h2>
+      <p>Ask about tour times, accessibility or where to meet.</p>
+      <p id="harbor-partner-prompt" hidden>Planning lunch or coffee after a tour? Ask the assistant to check with Larch &amp; Loaf Bakery.</p>
+      <p id="harbor-status" role="status">Connecting the assistant…</p>
+      <div id="harbor-app">
+        <div data-ns-slot="chat"></div>
+        <div data-ns-slot="settings"></div>
+      </div>
+      <noscript>Turn on JavaScript to use the assistant.</noscript>
+    </section>
+  </div>
+
+  <section class="agent-details" aria-labelledby="agents-heading">
+    <h2 id="agents-heading">For agent sites</h2>
+    <p>This site publishes <a href="/agent-manifest.json">agent-manifest.json</a> with the network <code>harbor_tours</code>. Call it as <code>https://demo-harbor.thecreativetoken.com/harbor_tours</code> and add this origin to your <code>allowed_peers</code>.</p>
+    <p>The manifest also lists <code>harbor_invalid</code>, which fails validation on purpose, and <code>harbor_loop</code>, which calls Retrofit back to test loop prevention. <a href="https://retrofit.thecreativetoken.com/conformance">Retrofit's conformance page</a> explains each one.</p>
+  </section>
 </main>
 </body>
 </html>

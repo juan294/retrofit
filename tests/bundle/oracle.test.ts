@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -35,6 +35,8 @@ async function compareWithOrganizer(snapshot: Snapshot, invalid = false) {
     if (invalid) network.tools[0].tools.push("missing_agent");
     const oracle = path.join(dir, "organizer");
     await mkdir(oracle);
+    await mkdir(path.join(oracle, "bridge"));
+    await copyFile(path.join(site, "bridge/bridge-actions.js"), path.join(oracle, "bridge/bridge-actions.js"));
     await writeFile(path.join(oracle, networkName + ".hocon"), JSON.stringify(network, null, 2));
     await writeFile(path.join(oracle, "agent-manifest.json"), manifestBytes);
     const build = exec(process.execPath, [builder, networkName + ".hocon", "--manifest", "agent-manifest.json", "--runtime", runtime, "--out", networkFile], { cwd: oracle });
@@ -74,6 +76,8 @@ async function comparePublishedWithOrganizer(snapshot: Snapshot, tamper = false)
     const networkFile = networkName + ".network.json";
     const network = JSON.parse((await get(networkFile)).toString());
     if (tamper) network.max_steps += 1;
+    await mkdir(path.join(dir, "bridge"));
+    await writeFile(path.join(dir, "bridge/bridge-actions.js"), await get("bridge/bridge-actions.js"));
     await writeFile(path.join(dir, networkName + ".hocon"), JSON.stringify(network, null, 2));
     await writeFile(path.join(dir, "agent-manifest.json"), manifestBytes);
     await exec(process.execPath, [builder, networkName + ".hocon", "--manifest", "agent-manifest.json", "--runtime", runtime, "--out", networkFile], { cwd: dir });

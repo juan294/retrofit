@@ -1065,6 +1065,16 @@
     color: var(--fi-ink);
     font-size: 15px;
   }
+  details.fi-runtime-notices {
+    margin-top: 12px;
+    padding: 8px 12px;
+  }
+  details.fi-runtime-notices > summary {
+    cursor: pointer;
+  }
+  details.fi-runtime-notices > ul {
+    padding-inline-start: 1.25rem;
+  }
   .fi-runtime-notices > li {
     padding: 8px 12px;
   }

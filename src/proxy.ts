@@ -51,5 +51,7 @@ export const config = {
         { type: "header", key: "purpose", value: "prefetch" },
       ],
     },
+    // The local Harbor origin owns all its paths, including runtime files skipped above.
+    { source: "/:path*", has: [{ type: "host", value: "demo-harbor\\.fixture\\.test" }] },
   ],
 };

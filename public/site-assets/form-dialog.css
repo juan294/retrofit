@@ -1,0 +1,143 @@
+.retrofit-form-dialog {
+  box-sizing: border-box;
+  width: min(36rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: clamp(1rem, 3vw, 2rem);
+  overflow: auto;
+  color: var(--fi-ink, #0e0e0e);
+  background: var(--fi-paper, #f0f1f0);
+  border: 3px solid var(--fi-ink, #0e0e0e);
+  box-shadow: 6px 6px 0 var(--fi-ink, #0e0e0e);
+  font: 1rem/1.45 var(--fi-font-body, Arial, sans-serif);
+  text-align: left;
+}
+
+.retrofit-form-dialog::backdrop {
+  background: rgb(14 14 14 / 62%);
+}
+
+.retrofit-form-dialog h2 {
+  margin: 0;
+  color: inherit;
+  font: 750 clamp(1.35rem, 3vw, 2rem)/1.15 var(--fi-font-body, Arial, sans-serif);
+}
+
+.retrofit-form-dialog p {
+  margin: .7rem 0 1rem;
+}
+
+.retrofit-form-values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: .45rem .8rem;
+  margin: 0 0 1rem;
+  padding: .8rem;
+  border: 1px solid currentColor;
+  background: var(--fi-white, #fff);
+}
+
+.retrofit-form-values dt {
+  font-weight: 700;
+}
+
+.retrofit-form-values dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.retrofit-form-dialog fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.retrofit-form-dialog legend {
+  margin-bottom: .45rem;
+  font-weight: 750;
+}
+
+.retrofit-form-dialog label {
+  display: grid;
+  gap: .2rem;
+  min-width: 0;
+  margin: 0 0 .65rem;
+}
+
+.retrofit-form-dialog input,
+.retrofit-form-dialog textarea,
+.retrofit-form-dialog select,
+.retrofit-form-dialog button {
+  box-sizing: border-box;
+  min-height: 44px;
+  min-width: 0;
+  padding: .5rem .75rem;
+  color: var(--fi-ink, #0e0e0e);
+  background: var(--fi-white, #fff);
+  border: 2px solid currentColor;
+  border-radius: 0;
+  font: inherit;
+}
+
+.retrofit-form-dialog :focus-visible {
+  outline: 3px solid var(--fi-ink, #0e0e0e);
+  outline-offset: 3px;
+}
+
+.retrofit-form-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .6rem;
+  margin-top: 1rem;
+}
+
+.retrofit-form-buttons button {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.retrofit-form-buttons button[type=submit] {
+  background: var(--fi-accent, #26efe9);
+}
+
+@media (max-height: 720px) {
+  .retrofit-form-dialog-partner { padding: 1rem; }
+  .retrofit-form-dialog-partner p { margin: .45rem 0 .65rem; }
+  .retrofit-form-dialog-partner .retrofit-form-values {
+    gap: .25rem .8rem;
+    margin-bottom: .65rem;
+    padding: .6rem;
+  }
+  .retrofit-form-dialog-partner label { margin-bottom: .45rem; }
+  .retrofit-form-dialog-partner .retrofit-form-buttons { margin-top: .6rem; }
+}
+
+.retrofit-form-receipt {
+  margin: .25rem 0;
+  padding: .65rem .8rem;
+  color: var(--fi-ink, #0e0e0e);
+  background: var(--fi-paper, #f0f1f0);
+  border-inline-start: 4px solid currentColor;
+}
+
+@media (max-width: 30rem) {
+  .retrofit-form-buttons button {
+    width: 100%;
+  }
+}
+
+.retrofit-form-receipt p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.retrofit-form-receipt details {
+  margin-top: .35rem;
+}
+
+.retrofit-form-receipt details p {
+  margin-top: .4rem;
+}

@@ -918,6 +918,18 @@
       "rule": "client limits",
       "suite": "unit",
       "file": "tests/inference/session.test.ts",
+      "title": "demo-origin free sessions starts eight demo sessions in one hour and still admits a first-party visitor"
+    },
+    {
+      "rule": "client limits",
+      "suite": "unit",
+      "file": "tests/inference/session.test.ts",
+      "title": "demo-origin free sessions caps each demo origin and first-party session independently per network"
+    },
+    {
+      "rule": "client limits",
+      "suite": "unit",
+      "file": "tests/inference/session.test.ts",
       "title": "judge code guessing refuses further codes after 10 attempts from one client in an hour, even the right one"
     },
     {
@@ -3768,7 +3780,7 @@
       "rule": "production peer host",
       "suite": "unit",
       "file": "tests/routes/peer-host.test.ts",
-      "title": "peer route with fixturesEnabled false serves index.html with its own page CSP: no scripts, no framing, no connections"
+      "title": "peer route with fixturesEnabled false serves index.html with its own page CSP: own scripts only, no framing"
     },
     {
       "rule": "production peer host",
@@ -8970,31 +8982,31 @@
       "rule": "publishing",
       "suite": "unit",
       "file": "tests/publish/files.test.ts",
-      "title": "published agent files bakery: the files are the install bundle's bytes, with the BYOK router and no /api/inference"
+      "title": "published agent files bakery: the files use the installed BYOK router with a dry-run form inventory"
     },
     {
       "rule": "publishing",
       "suite": "unit",
       "file": "tests/publish/files.test.ts",
-      "title": "published agent files spaOnly: the files are the install bundle's bytes, with the BYOK router and no /api/inference"
+      "title": "published agent files spaOnly: the files use the installed BYOK router with a dry-run form inventory"
     },
     {
       "rule": "publishing",
       "suite": "unit",
       "file": "tests/publish/files.test.ts",
-      "title": "published agent files agentified: the files are the install bundle's bytes, with the BYOK router and no /api/inference"
+      "title": "published agent files agentified: the files use the installed BYOK router with a dry-run form inventory"
     },
     {
       "rule": "publishing",
       "suite": "unit",
       "file": "tests/publish/files.test.ts",
-      "title": "published agent files hostile: the files are the install bundle's bytes, with the BYOK router and no /api/inference"
+      "title": "published agent files hostile: the files use the installed BYOK router with a dry-run form inventory"
     },
     {
       "rule": "publishing",
       "suite": "unit",
       "file": "tests/publish/files.test.ts",
-      "title": "published agent files noindexPage: the files are the install bundle's bytes, with the BYOK router and no /api/inference"
+      "title": "published agent files noindexPage: the files use the installed BYOK router with a dry-run form inventory"
     },
     {
       "rule": "publishing",
@@ -9006,7 +9018,7 @@
       "rule": "publishing",
       "suite": "unit",
       "file": "tests/publish/files.test.ts",
-      "title": "published agent files the bridge manifest shares no action, module, page or catalog"
+      "title": "published agent files the bridge manifest loads Retrofit's shared-read action module"
     },
     {
       "rule": "publishing",
@@ -9612,7 +9624,7 @@
       "rule": "publishing",
       "suite": "playwright",
       "file": "publish.spec.ts",
-      "title": "published sites the published bridge gives a framing site no action and no access"
+      "title": "published sites the published bridge shares both reads and keeps its framed document private"
     },
     {
       "rule": "publishing",
@@ -13351,6 +13363,1068 @@
       "suite": "db",
       "file": "tests/db/purge.db.test.ts",
       "title": "the adapter purges through the function, and checkReady passes with every migration"
+    },
+    {
+      "rule": "confirmed forms",
+      "suite": "playwright",
+      "file": "form-actions.spec.ts",
+      "title": "the bakery preview reviews the request without contacting the bakery"
+    },
+    {
+      "rule": "confirmed forms",
+      "suite": "playwright",
+      "file": "form-actions.spec.ts",
+      "title": "the installed bakery confirms, declines and recovers without sending personal details to the model"
+    },
+    {
+      "rule": "demo inference",
+      "suite": "playwright",
+      "file": "bundle-install.spec.ts",
+      "title": "the allow-listed bakery assistant uses Retrofit free AI without a visitor key"
+    },
+    {
+      "rule": "shared website actions",
+      "suite": "unit",
+      "file": "tests/bundle/files.test.ts",
+      "title": "self-hosted bundle files installs shared reads and defaults the shared form partner list to empty"
+    },
+    {
+      "rule": "shared website actions",
+      "suite": "playwright",
+      "file": "partner-booking.spec.ts",
+      "title": "Harbor asks permission, reads from the bakery bridge, and confirms a private booking in the bakery window"
+    },
+    {
+      "rule": "shared website actions",
+      "suite": "playwright",
+      "file": "partner-booking.spec.ts",
+      "title": "Harbor can reopen a blocked bakery window and the visitor can cancel without a POST"
+    },
+    {
+      "rule": "demo rehearsal",
+      "suite": "unit",
+      "file": "tests/tools/demo-install.test.ts",
+      "title": "install the actual Retrofit download into a disposable bakery copy copies every site entry and appends the exact hosting rules while preserving the original site"
+    },
+    {
+      "rule": "demo rehearsal",
+      "suite": "unit",
+      "file": "tests/site/legal-texts.test.ts",
+      "title": "publishing in the privacy notice and the terms explains where details typed in the form confirmation dialog go"
+    },
+    {
+      "rule": "demo rehearsal",
+      "suite": "playwright",
+      "file": "demo-arc.spec.ts",
+      "title": "the bakery demo scores, reviews, installs, publishes and confirms two private bookings"
+    },
+    {
+      "rule": "confirmed form recovery",
+      "suite": "playwright",
+      "file": "form-actions.spec.ts",
+      "title": "the preview links to a skipped search form on its source page"
+    },
+    {
+      "rule": "partner confirmation recovery",
+      "suite": "unit",
+      "file": "tests/agent/action-window-timeout.test.ts",
+      "title": "closes a booking window opened after the 120-second handshake deadline without sending an action"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session blocks personal authorization against the actual document base and forwards checked absolute URLs"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session falls back to memory when the browser blocks storage"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session invalidates the tab token on chat status 401 without retrying the request"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session invalidates the tab token on chat status 403 without retrying the request"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session keeps a personal key on its own provider and blocks it from the Retrofit router"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session keys the cached token to both the exact page origin and router"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session only intercepts exact free and draft models URLs and never attaches the marker to other methods"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session preserves an authorized Request and its body after checking the exact endpoint"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session refreshes a live cached token once if the server refuses it during boot"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session refreshes on reload after the lower of server expiry and 15 minutes (5-minute server expiry)"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session refreshes on reload after the lower of server expiry and 15 minutes (75-minute server expiry)"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session refuses an expired credential in an already-open tab without sending another request"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session rejects a relative marker URL when the document base points to another origin"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session requests a cookie-free session and restricts where its in-memory bearer goes"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session shows the free-session refusal and opens the assistant without a credential"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session suppresses only keyless model probes of the current draft provider after a key is cleared"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "demo assistant session uses one public session across the initial boot and seven same-tab reloads"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "keeps a saved key's provider and uses the existing direct default for a loose key"
+    },
+    {
+      "rule": "demo inference session safety",
+      "suite": "unit",
+      "file": "tests/agent/demo-ai.test.ts",
+      "title": "opens settings when a saved personal key points to the Retrofit origin"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions blocks an identical repeat after the POST aborts"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions checks native number constraints before showing the dialog"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions checks the live form again before posting and reports an HTTP 422 without merchant text"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions closes a form before showing the visitor inputs when the action origin changes"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions closes a form before showing the visitor inputs when the field name changes"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions closes a form before showing the visitor inputs when the input type changes"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions closes a form before showing the visitor inputs when the method changes"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions closes a form before showing the visitor inputs when the read-only rule changes"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions closes a form before showing the visitor inputs when the submit button name changes"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions consumes approval only for the exact call and only once"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions explains an installed origin mismatch without fetching another origin"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions keeps a published dry run read-only even when the owner site has the same origin"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions keeps bounded merchant response text in the visitor display only"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions never authorizes a form whose review was closed before submission"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions posts once with fresh hidden values and keeps echoed details and the reference out of the model receipt"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions preserves multipart form data and lets the browser choose the boundary"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions refuses a missing required personal value before POST"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions refuses a too-short personal value before POST"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions refuses ambiguous live duplicates when the email pattern differs"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions refuses ambiguous live duplicates when the hidden value differs"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions refuses ambiguous live duplicates when the number step differs"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions refuses ambiguous live duplicates when the numeric default differs"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions refuses direct execution and sends nothing after a decline"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions refuses to review a combined call containing a form action"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions registers an irreversible local tool only when the runtime can confirm"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions selects the same-page form whose native rules match the captured action"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions sends one POST when same-page forms have identical controls, rules and hidden values"
+    },
+    {
+      "rule": "confirmed form safety",
+      "suite": "unit",
+      "file": "tests/agent/site-actions.test.ts",
+      "title": "confirmed form actions shows a dry-run receipt and makes no merchant fetch"
+    },
+    {
+      "rule": "partner origin policy",
+      "suite": "unit",
+      "file": "tests/agent/site-bridge.test.ts",
+      "title": "generated site bridges accepts the exact named Harbor fixture only from the loopback bakery fixture"
+    },
+    {
+      "rule": "partner origin policy",
+      "suite": "unit",
+      "file": "tests/agent/site-bridge.test.ts",
+      "title": "generated site bridges keeps the public reads when the bounded form inventory request aborts"
+    },
+    {
+      "rule": "partner origin policy",
+      "suite": "unit",
+      "file": "tests/agent/site-bridge.test.ts",
+      "title": "generated site bridges offers only booking, order and contact to an exact allow-listed origin"
+    },
+    {
+      "rule": "partner origin policy",
+      "suite": "unit",
+      "file": "tests/agent/site-bridge.test.ts",
+      "title": "generated site bridges retains reads without writes when the owner list is empty, missing or malformed ({\"bookingPartners\":[\"data:text/plain,wrong\"]})"
+    },
+    {
+      "rule": "partner origin policy",
+      "suite": "unit",
+      "file": "tests/agent/site-bridge.test.ts",
+      "title": "generated site bridges retains reads without writes when the owner list is empty, missing or malformed ({\"bookingPartners\":[\"http://127.0.0.1:3010\"]})"
+    },
+    {
+      "rule": "partner origin policy",
+      "suite": "unit",
+      "file": "tests/agent/site-bridge.test.ts",
+      "title": "generated site bridges retains reads without writes when the owner list is empty, missing or malformed ({\"bookingPartners\":[\"http://demo-harbor.fixture.test:3010\"]})"
+    },
+    {
+      "rule": "partner origin policy",
+      "suite": "unit",
+      "file": "tests/agent/site-bridge.test.ts",
+      "title": "generated site bridges retains reads without writes when the owner list is empty, missing or malformed ({\"bookingPartners\":[\"http://harbor.example\"]})"
+    },
+    {
+      "rule": "partner origin policy",
+      "suite": "unit",
+      "file": "tests/agent/site-bridge.test.ts",
+      "title": "generated site bridges retains reads without writes when the owner list is empty, missing or malformed ({\"bookingPartners\":[\"https://*.harbor.example\"]})"
+    },
+    {
+      "rule": "partner origin policy",
+      "suite": "unit",
+      "file": "tests/agent/site-bridge.test.ts",
+      "title": "generated site bridges retains reads without writes when the owner list is empty, missing or malformed ({\"bookingPartners\":[\"https://harbor.example\",\"*\"]})"
+    },
+    {
+      "rule": "partner origin policy",
+      "suite": "unit",
+      "file": "tests/agent/site-bridge.test.ts",
+      "title": "generated site bridges retains reads without writes when the owner list is empty, missing or malformed ({\"bookingPartners\":[\"https://harbor.example/\"]})"
+    },
+    {
+      "rule": "partner origin policy",
+      "suite": "unit",
+      "file": "tests/agent/site-bridge.test.ts",
+      "title": "generated site bridges retains reads without writes when the owner list is empty, missing or malformed ({\"bookingPartners\":[\"https://harbor.example/path\"]})"
+    },
+    {
+      "rule": "partner origin policy",
+      "suite": "unit",
+      "file": "tests/agent/site-bridge.test.ts",
+      "title": "generated site bridges retains reads without writes when the owner list is empty, missing or malformed ({\"bookingPartners\":[\"https://secrets@harbor.example\"]})"
+    },
+    {
+      "rule": "partner origin policy",
+      "suite": "unit",
+      "file": "tests/agent/site-bridge.test.ts",
+      "title": "generated site bridges retains reads without writes when the owner list is empty, missing or malformed ({\"bookingPartners\":[]})"
+    },
+    {
+      "rule": "partner origin policy",
+      "suite": "unit",
+      "file": "tests/agent/site-bridge.test.ts",
+      "title": "generated site bridges retains reads without writes when the owner list is empty, missing or malformed (undefined)"
+    },
+    {
+      "rule": "partner origin policy",
+      "suite": "unit",
+      "file": "tests/agent/site-bridge.test.ts",
+      "title": "generated site bridges serves both public reads from the publication without requesting the install-only config"
+    },
+    {
+      "rule": "partner confirmation safety",
+      "suite": "unit",
+      "file": "tests/agent/write-window.test.ts",
+      "title": "partner write confirmation cancels the approval when its window is closed"
+    },
+    {
+      "rule": "partner confirmation safety",
+      "suite": "unit",
+      "file": "tests/agent/write-window.test.ts",
+      "title": "partner write confirmation keeps an invalid argument and a changed live form out of the dialog"
+    },
+    {
+      "rule": "partner confirmation safety",
+      "suite": "unit",
+      "file": "tests/agent/write-window.test.ts",
+      "title": "partner write confirmation posts once on the owner origin and returns a fixed receipt without typed data or merchant text"
+    },
+    {
+      "rule": "partner confirmation safety",
+      "suite": "unit",
+      "file": "tests/agent/write-window.test.ts",
+      "title": "partner write confirmation rejects an untrusted caller or window before any fetch or modal ({\"context\":{\"popup\":false,\"framed\":false,\"origin\":\"https://bakery.example\"},\"callerOrigin\":\"https://harbor.example\",\"reason\":{}})"
+    },
+    {
+      "rule": "partner confirmation safety",
+      "suite": "unit",
+      "file": "tests/agent/write-window.test.ts",
+      "title": "partner write confirmation rejects an untrusted caller or window before any fetch or modal ({\"context\":{\"popup\":true,\"framed\":false,\"origin\":\"https://bakery.example\"},\"callerOrigin\":\"https://outsider.example\",\"reason\":{}})"
+    },
+    {
+      "rule": "partner confirmation safety",
+      "suite": "unit",
+      "file": "tests/agent/write-window.test.ts",
+      "title": "partner write confirmation rejects an untrusted caller or window before any fetch or modal ({\"context\":{\"popup\":true,\"framed\":false,\"origin\":\"https://outsider.example\"},\"callerOrigin\":\"https://harbor.example\",\"reason\":{}})"
+    },
+    {
+      "rule": "partner confirmation safety",
+      "suite": "unit",
+      "file": "tests/agent/write-window.test.ts",
+      "title": "partner write confirmation rejects an untrusted caller or window before any fetch or modal ({\"context\":{\"popup\":true,\"framed\":true,\"origin\":\"https://bakery.example\"},\"callerOrigin\":\"https://harbor.example\",\"reason\":{}})"
+    },
+    {
+      "rule": "partner confirmation safety",
+      "suite": "unit",
+      "file": "tests/agent/write-window.test.ts",
+      "title": "partner write confirmation returns the cancellation receipt without a POST"
+    },
+    {
+      "rule": "partner confirmation safety",
+      "suite": "unit",
+      "file": "tests/agent/write-window.test.ts",
+      "title": "partner write confirmation throws a safe unknown outcome when the POST connection fails"
+    },
+    {
+      "rule": "bakery form contract",
+      "suite": "unit",
+      "file": "tests/demo/bakery.test.ts",
+      "title": "bakery forms accepts contact and newsletter requests and checks their required fields"
+    },
+    {
+      "rule": "bakery form contract",
+      "suite": "unit",
+      "file": "tests/demo/bakery.test.ts",
+      "title": "bakery forms accepts independent requests for the same table and leaves visitor details out of the receipt"
+    },
+    {
+      "rule": "bakery form contract",
+      "suite": "unit",
+      "file": "tests/demo/bakery.test.ts",
+      "title": "bakery forms refuses {\"date\":\"2026-12-07\"} with a readable error"
+    },
+    {
+      "rule": "bakery form contract",
+      "suite": "unit",
+      "file": "tests/demo/bakery.test.ts",
+      "title": "bakery forms refuses {\"date\":\"2027-02-31\"} with a readable error"
+    },
+    {
+      "rule": "bakery form contract",
+      "suite": "unit",
+      "file": "tests/demo/bakery.test.ts",
+      "title": "bakery forms refuses {\"email\":\"invalid\"} with a readable error"
+    },
+    {
+      "rule": "bakery form contract",
+      "suite": "unit",
+      "file": "tests/demo/bakery.test.ts",
+      "title": "bakery forms refuses {\"name\":\"\"} with a readable error"
+    },
+    {
+      "rule": "bakery form contract",
+      "suite": "unit",
+      "file": "tests/demo/bakery.test.ts",
+      "title": "bakery forms refuses {\"party\":\"0\"} with a readable error"
+    },
+    {
+      "rule": "bakery form contract",
+      "suite": "unit",
+      "file": "tests/demo/bakery.test.ts",
+      "title": "bakery forms refuses {\"party\":\"1.5\"} with a readable error"
+    },
+    {
+      "rule": "bakery form contract",
+      "suite": "unit",
+      "file": "tests/demo/bakery.test.ts",
+      "title": "bakery forms refuses {\"party\":\"13\"} with a readable error"
+    },
+    {
+      "rule": "bakery form contract",
+      "suite": "unit",
+      "file": "tests/demo/bakery.test.ts",
+      "title": "bakery forms refuses {\"seating\":\"roof\"} with a readable error"
+    },
+    {
+      "rule": "bakery form contract",
+      "suite": "unit",
+      "file": "tests/demo/bakery.test.ts",
+      "title": "bakery forms refuses {\"time\":\"02:00\"} with a readable error"
+    },
+    {
+      "rule": "bakery form contract",
+      "suite": "unit",
+      "file": "tests/demo/bakery.test.ts",
+      "title": "scores the bakery before installation and classifies its real forms"
+    },
+    {
+      "rule": "bakery form contract",
+      "suite": "unit",
+      "file": "tests/demo/bakery.test.ts",
+      "title": "serves the installed bundle above the bakery files and applies its exact header rules"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "asks to read again when the snapshot has no submit-handler finding"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "checks the write destination /account/confirm"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "checks the write destination /api/%6Cogin"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "checks the write destination /api/newsletter"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "checks the write destination /checkout"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "checks the write destination /contact"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "checks the write destination /login"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifies a whole radio group as personal if any of its labels identify personal data"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm recognizes Book a table and separates its personal fields"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm recognizes Contact us and separates its personal fields"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm recognizes Contacto and separates its personal fields"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm recognizes Haz tu pedido and separates its personal fields"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm recognizes Join the newsletter and separates its personal fields"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm recognizes Place your order and separates its personal fields"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm recognizes Reserva una mesa and separates its personal fields"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm recognizes Survey choices and separates its personal fields"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm recognizes Suscríbete al boletín and separates its personal fields"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm refuses unsupported forms with a reason (method=\"get\" <input name=\"q\">)"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm refuses unsupported forms with a reason (method=\"post\" <input name=\"secret\" type=\"password\">)"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm refuses unsupported forms with a reason (method=\"post\" <input name=\"upload\" type=\"file\">)"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm refuses unsupported forms with a reason (method=\"post\" <input type=\"hidden\" name=\"csrf\">)"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm refuses unsupported forms with a reason (method=\"post\" action=\"https://another.example/submit\" <input name=\"q\">)"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm refuses unsupported forms with a reason (method=\"post\" action=\"javascript:void(0)\" <input name=\"q\">)"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm refuses unsupported forms with a reason (method=\"post\" enctype=\"text/plain\" <input name=\"q\">)"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm refuses unsupported forms with a reason (method=\"post\" onsubmit=\"\" <input name=\"q\">)"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "classifyForm supports personal-only forms and keeps party-size labels with the agent"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "keeps accessible and placeholder indicators out of agent fields"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "keeps English address parts and birth dates personal"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "keeps French address parts and birth dates personal"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "keeps German address parts and birth dates personal"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "keeps Italian address parts and birth dates personal"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "keeps Portuguese address parts and birth dates personal"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "keeps Spanish address parts and birth dates personal"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "refuses actions rewritten by redaction and controls hidden by markup"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "refuses ambiguous method or encoding keywords and hidden fields that collide with visible names"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "refuses forms with read-only controls or secondary named submit buttons"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "reports the specific reason when a form uses <input name=\"__proto__\">"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "reports the specific reason when a form uses <input name=\"note\"><input name=\"note\">"
+    },
+    {
+      "rule": "form privacy and eligibility",
+      "suite": "unit",
+      "file": "tests/forms/classify.test.ts",
+      "title": "uses private address and birth-date names and autocomplete even without a label"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools builds a unique bounded name for other forms even when the heading would collide with a suffix"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools derives the contract's booking, message and signup tools from the bakery HTML"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools directs visitors to the source page when a form has no action"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools excludes opaque controls with untrusted or missing descriptions"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools excludes unsafe or unsupported controls: <input name=\"cardNumber\" type=\"text\">"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools excludes unsafe or unsupported controls: <input name=\"code\" autocomplete=\"one-time-code\">"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools excludes unsafe or unsupported controls: <input name=\"enabled\" type=\"checkbox\">"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools excludes unsafe or unsupported controls: <input name=\"number\" autocomplete=\"cc-number\">"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools excludes unsafe or unsupported controls: <input name=\"personal-pin\" type=\"number\">"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools excludes unsafe or unsupported controls: <input name=\"user\" autocomplete=\"username\">"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools excludes unsafe or unsupported controls: <input name=\"verification_code\" inputmode=\"numeric\">"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools identifies opaque fields and maps only trusted labels to numeric option values"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools keeps address and birth dates in the confirmation form and out of model arguments"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools keeps cross-page same-signature forms with opaque hidden controls separate"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools keeps forms with opaque step bases separate across pages without storing their defaults"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools keeps same-endpoint forms with different native rules as distinct actions"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools leaves out a tool schema that exceeds the default router size limit"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools numbers repeated kinds, skips the seventh form and explains exclusions"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools offers one action when same-page forms only differ in an opaque step base"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools reserves action slots for distinct forms ahead of repeats with hidden controls"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools reserves action slots for distinct forms ahead of repeats with legacy metadata"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools retains the same executable actions after the publication size cap"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools separates hidden fields and keeps arbitrary site labels out of the model schema"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools uses one action for an equivalent footer across pages before reserving room for booking"
+    },
+    {
+      "rule": "generated form safety",
+      "suite": "unit",
+      "file": "tests/generate/forms.test.ts",
+      "title": "generated form tools writes the exact form artifact for preview, published and installed targets"
+    },
+    {
+      "rule": "demo inference access",
+      "suite": "unit",
+      "file": "tests/inference/demo-access.test.ts",
+      "title": "demo inference preflight grants only the requesting origin, method and runtime headers"
+    },
+    {
+      "rule": "demo inference access",
+      "suite": "unit",
+      "file": "tests/inference/demo-access.test.ts",
+      "title": "demo inference preflight refuses invalid preflight {\"access-control-request-headers\":\"authorization, x-api-key\"} without CORS"
+    },
+    {
+      "rule": "demo inference access",
+      "suite": "unit",
+      "file": "tests/inference/demo-access.test.ts",
+      "title": "demo inference preflight refuses invalid preflight {\"access-control-request-method\":\"DELETE\"} without CORS"
+    },
+    {
+      "rule": "demo inference access",
+      "suite": "unit",
+      "file": "tests/inference/demo-access.test.ts",
+      "title": "demo inference preflight refuses invalid preflight {\"origin\":\"https://bakery.thecreativetoken.com, https://other.example\"} without CORS"
+    },
+    {
+      "rule": "demo inference access",
+      "suite": "unit",
+      "file": "tests/inference/demo-access.test.ts",
+      "title": "demo inference preflight refuses invalid preflight {\"origin\":\"https://bakery.thecreativetoken.com/\"} without CORS"
+    },
+    {
+      "rule": "demo inference access",
+      "suite": "unit",
+      "file": "tests/inference/demo-access.test.ts",
+      "title": "demo inference preflight refuses invalid preflight {\"origin\":\"https://unlisted.thecreativetoken.com\"} without CORS"
+    },
+    {
+      "rule": "demo inference access",
+      "suite": "unit",
+      "file": "tests/inference/demo-access.test.ts",
+      "title": "demo inference preflight refuses invalid preflight {\"sec-fetch-site\":\"same-origin\"} without CORS"
+    },
+    {
+      "rule": "demo rehearsal installation",
+      "suite": "unit",
+      "file": "tests/tools/demo-install.test.ts",
+      "title": "install the actual Retrofit download into a disposable bakery copy accepts the same argument order from the CLI"
+    },
+    {
+      "rule": "demo rehearsal installation",
+      "suite": "unit",
+      "file": "tests/tools/demo-install.test.ts",
+      "title": "install the actual Retrofit download into a disposable bakery copy refuses an existing assistant root even when it is empty"
+    },
+    {
+      "rule": "demo rehearsal installation",
+      "suite": "unit",
+      "file": "tests/tools/demo-install.test.ts",
+      "title": "install the actual Retrofit download into a disposable bakery copy refuses an existing bridge root even when it is empty"
+    },
+    {
+      "rule": "demo rehearsal installation",
+      "suite": "unit",
+      "file": "tests/tools/demo-install.test.ts",
+      "title": "install the actual Retrofit download into a disposable bakery copy refuses an existing hidden file before writing any other bundle entry"
+    },
+    {
+      "rule": "demo rehearsal installation",
+      "suite": "unit",
+      "file": "tests/tools/demo-install.test.ts",
+      "title": "install the actual Retrofit download into a disposable bakery copy refuses an existing runtime root even when it is empty"
+    },
+    {
+      "rule": "demo rehearsal installation",
+      "suite": "unit",
+      "file": "tests/tools/demo-install.test.ts",
+      "title": "install the actual Retrofit download into a disposable bakery copy refuses symbolic links in the bundle and in paths the installer would use"
+    },
+    {
+      "rule": "demo rehearsal installation",
+      "suite": "unit",
+      "file": "tests/tools/demo-install.test.ts",
+      "title": "install the actual Retrofit download into a disposable bakery copy refuses the original bakery even when it is reached through a symbolic link"
+    },
+    {
+      "rule": "demo rehearsal installation",
+      "suite": "unit",
+      "file": "tests/tools/demo-install.test.ts",
+      "title": "install the actual Retrofit download into a disposable bakery copy rejects a conflicting existing header for the same path"
+    },
+    {
+      "rule": "demo rehearsal installation",
+      "suite": "unit",
+      "file": "tests/tools/demo-install.test.ts",
+      "title": "install the actual Retrofit download into a disposable bakery copy rejects a second concurrent installation at the exclusive lock and keeps a complete installation"
+    },
+    {
+      "rule": "demo rehearsal installation",
+      "suite": "unit",
+      "file": "tests/tools/demo-install.test.ts",
+      "title": "install the actual Retrofit download into a disposable bakery copy reports a rollback failure while preserving a concurrently added file and other bakery data"
+    },
+    {
+      "rule": "demo rehearsal installation",
+      "suite": "unit",
+      "file": "tests/tools/demo-install.test.ts",
+      "title": "install the actual Retrofit download into a disposable bakery copy rolls back installed files when the Vercel configuration changes and permits a retry"
     }
   ],
   "repairs": {

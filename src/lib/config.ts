@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { PLANS, type PlanId } from "./billing/plans";
 import type { PlanPrices } from "./billing/state";
+import { DEMO_BAKERY_FIXTURE_ORIGIN, PEER_FIXTURE_ORIGIN, PEER_ORIGIN, RETROFIT_ORIGIN } from "./peer/host";
 
 export class ConfigError extends Error {
   constructor(
@@ -56,6 +57,10 @@ export interface Config {
   readonly cronSecret: string | null;
   /** Phase 6: Retrofit's free inference path. */
   readonly free: FreeConfig;
+  /** Other origins that can start a short-lived session in the public free AI pool. */
+  readonly freeAiDemoOrigins: readonly string[];
+  /** Optional partner origin for the Harbor demo assistant. */
+  readonly demoBakeryOrigin: string | null;
   /** Phase 7: the Supabase store. Required on Vercel; null off Vercel without it (memory store). */
   readonly supabase: SupabaseConfig | null;
 }
@@ -166,6 +171,39 @@ function parseOrigin(name: string, raw: string): string {
   return u.origin;
 }
 
+const DEMO_DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+thecreativetoken\.com$/;
+const DEMO_FIXTURE_ORIGINS = new Set([DEMO_BAKERY_FIXTURE_ORIGIN, PEER_FIXTURE_ORIGIN]);
+const BAKERY_FIXTURE_ORIGINS = new Set([DEMO_BAKERY_FIXTURE_ORIGIN]);
+
+function parseDemoOrigin(name: string, value: string, fixturesEnabled: boolean, localOrigins: ReadonlySet<string>): string {
+  const origin = parseOrigin(name, value);
+  const url = new URL(origin);
+  const owned = url.protocol === "https:" && url.hostname.length <= 253 && DEMO_DOMAIN.test(url.hostname);
+  if (origin !== value || (!owned && (!fixturesEnabled || !localOrigins.has(origin)))) {
+    throw new ConfigError(name, "must name an exact HTTPS subdomain origin of thecreativetoken.com");
+  }
+  return origin;
+}
+
+function loadDemoOrigins(env: Env, fixturesEnabled: boolean): readonly string[] {
+  const name = "FREE_AI_DEMO_ORIGINS";
+  const raw = env[name]?.trim();
+  if (!raw) return Object.freeze([]);
+  const origins = raw.split(",").map((entry) => parseDemoOrigin(name, entry.trim(), fixturesEnabled, DEMO_FIXTURE_ORIGINS));
+  return Object.freeze([...new Set(origins)]);
+}
+
+function loadDemoBakeryOrigin(env: Env, fixturesEnabled: boolean, publicOrigin: string): string | null {
+  const name = "DEMO_BAKERY_ORIGIN";
+  const raw = env[name]?.trim();
+  if (!raw) return null;
+  const origin = parseDemoOrigin(name, raw, fixturesEnabled, BAKERY_FIXTURE_ORIGINS);
+  if ([publicOrigin, RETROFIT_ORIGIN, PEER_ORIGIN].includes(origin)) {
+    throw new ConfigError(name, "must name a separate bakery origin");
+  }
+  return origin;
+}
+
 export function isOnVercel(env: Env): boolean {
   return Boolean(env.VERCEL || env.VERCEL_ENV);
 }
@@ -215,6 +253,8 @@ export function loadConfig(env: Env): Config {
   if (onVercel && !cronSecret) throw new ConfigError("CRON_SECRET", "is required on Vercel");
 
   const free = loadFreeConfig(env, onVercel);
+  const freeAiDemoOrigins = loadDemoOrigins(env, fixturesEnabled);
+  const demoBakeryOrigin = loadDemoBakeryOrigin(env, fixturesEnabled, publicOrigin);
   if (free.upstreamTimeoutMs > 50_000) throw new ConfigError("FREE_UPSTREAM_TIMEOUT_MS", "must be at most 50000 (maxDuration 60 s)");
 
   const supabase = loadSupabaseConfig(env, onVercel);
@@ -226,7 +266,7 @@ export function loadConfig(env: Env): Config {
   const billing = loadBillingConfig(env);
   const accountSitesPerDay = Object.freeze(Object.fromEntries(PLANS.map(({ id, limits }) => [id, parsePositive(env, `ACCOUNT_SITES_PER_DAY_${id.toUpperCase()}`, limits.sitesPerDay)])) as Record<PlanId, number>);
 
-  return Object.freeze({ ...numbers, publicOrigin, sessionSecret, onVercel, fixturesEnabled, billingStart, billing, accountSitesPerDay, cronSecret, free, supabase });
+  return Object.freeze({ ...numbers, publicOrigin, sessionSecret, onVercel, fixturesEnabled, billingStart, billing, accountSitesPerDay, cronSecret, free, freeAiDemoOrigins, demoBakeryOrigin, supabase });
 }
 
 /**

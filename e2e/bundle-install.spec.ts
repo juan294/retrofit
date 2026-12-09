@@ -6,6 +6,11 @@ import path from "node:path";
 import { test, expect } from "./fixtures/csp";
 import { analyzeFixture, mockOtari, OTARI } from "./support/agent";
 import { expectIconsWithoutEmoji } from "./support/emoji";
+import { BAKERY_ORIGIN, analyzeBakery, askForBooking, downloadBakeryBundle, expectPrivateDetails, serveDemoBakery } from "./support/demo-bakery";
+import { resetUpstreamLog, upstreamLog } from "./support/mock-upstream";
+
+// Browser traces can retain in-memory tokens from the inference requests.
+test.use({ trace: "off" });
 
 const installed = "http://127.0.0.1:3015";
 
@@ -85,5 +90,50 @@ test("an expired result removes the download and offers a new analysis", async (
   } finally {
     const reset = await request.post("/test-fixtures/clock", { data: { offsetMs: 0 } });
     expect(reset.ok()).toBe(true);
+  }
+});
+
+test("the allow-listed bakery assistant uses Retrofit free AI without a visitor key", async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  await resetUpstreamLog();
+  const before = await serveDemoBakery();
+  const bundle = await (async () => {
+    try {
+      await analyzeBakery(page);
+      return await downloadBakeryBundle(page, testInfo);
+    } finally {
+      await before.close();
+    }
+  })();
+  try {
+    const bakery = await serveDemoBakery({ installed: bundle.installed });
+    try {
+      let sessionStarts = 0;
+      page.on("request", request => {
+        if (new URL(request.url()).pathname === "/api/inference/session" && request.method() === "POST") sessionStarts++;
+      });
+      await page.goto(BAKERY_ORIGIN + "/assistant/");
+      await expect(page.locator("#assistant-status")).toHaveText("Using Retrofit's free AI.");
+      for (let reload = 0; reload < 7; reload++) {
+        await page.reload();
+        await expect(page.locator("#assistant-status")).toHaveText("Using Retrofit's free AI.");
+      }
+      expect(sessionStarts).toBe(1);
+      await expect(page.getByPlaceholder("Paste your API key")).toBeHidden();
+      await askForBooking(page);
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: "Don't send" }).click();
+      await expect(page.locator("#ns-msgs")).toContainText("You declined. Nothing was sent.");
+      expect(bakery.posts).toEqual([]);
+      const chats = (await upstreamLog()).filter(row => row.path === "chat");
+      expect(chats).toHaveLength(2);
+      expect(chats.every(row => row.authorization === "Bearer otk_server_e2e_only" && row.cookie === "")).toBe(true);
+      expectPrivateDetails(chats.flatMap(({ body }) => body ? [body] : []));
+    } finally {
+      await bakery.close();
+    }
+  } finally {
+    await bundle.clean();
   }
 });

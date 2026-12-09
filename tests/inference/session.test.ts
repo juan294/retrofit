@@ -46,6 +46,21 @@ describe("POST /api/inference/session", () => {
     expect(res.headers.get("set-cookie")).not.toContain("Secure");
   });
 
+  it("preserves the first-party cookie on a same-origin deployment alias", async () => {
+    const { d, claimsOf } = setup({ FREE_AI_DEMO_ORIGINS: "https://bakery.thecreativetoken.com" });
+    const origin = "https://retrofit-alias.vercel.app";
+    const request = new Request(`${origin}/api/inference/session`, {
+      method: "POST",
+      headers: { origin, "sec-fetch-site": "same-origin" },
+    });
+    const response = await handleSession(request, d);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toContain("HttpOnly");
+    expect(response.headers.get("access-control-allow-origin")).toBeNull();
+    expect(claimsOf(response)?.origin).toBeUndefined();
+    expect(await response.json()).not.toHaveProperty("token");
+  });
+
   // Fails if renewal mints a new sid, or does not extend the expiry and the stored record's TTL.
   it("renews a valid cookie with the same sid and pool", async () => {
     const { d, clock, claimsOf } = setup();
@@ -111,6 +126,95 @@ describe("POST /api/inference/session", () => {
     }
     expect(storeDump(d.backing)).not.toContain("inference:session:");
     expect((await handleSession(sessionReq({ fetchSite: null, origin: PUBLIC_ORIGIN }), d)).status).toBe(200);
+  });
+});
+
+describe("demo-origin free sessions", () => {
+  const origin = "http://127.0.0.1:3012";
+  const demo = { origin, fetchSite: "cross-site" };
+  const enabled = { FREE_AI_DEMO_ORIGINS: origin };
+  const harbor = { origin: "https://demo-harbor.thecreativetoken.com", fetchSite: "cross-site" };
+  const bothDemos = { FREE_AI_DEMO_ORIGINS: [origin, harbor.origin].join(",") };
+
+  it("issues an origin-bound public token for 15 minutes without setting or renewing a cookie", async () => {
+    const { d, clock, claimsOf } = setup(enabled);
+    const cookieResponse = await handleSession(sessionReq(), d);
+    const cookieClaim = claimsOf(cookieResponse)!;
+    const res = await handleSession(sessionReq({ ...demo, cookie: cookieFrom(cookieResponse) }), d);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("access-control-allow-origin")).toBe(origin);
+    expect(res.headers.get("access-control-allow-credentials")).toBeNull();
+    expect(res.headers.get("vary")).toContain("Origin");
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const payload = (await res.json()) as { pool: string; token: string; expiresAt: string };
+    expect(payload).toEqual({ pool: "public", token: expect.any(String), expiresAt: new Date(clock.now() + 15 * 60_000).toISOString() });
+    const claims = verifySession(payload.token, d.config.sessionSecret, clock.now())!;
+    expect(claims).toMatchObject({ origin, pool: "public" });
+    expect(claims.sid).not.toBe(cookieClaim.sid);
+    expect(await d.store.get(sessionKey(claims.sid))).toEqual({ version: 1, pool: "public", createdAt: clock.now() });
+    expect(await readSession(sessionReq({ cookie: `retrofit_session=${payload.token}` }), d)).toBeNull();
+    expect(await d.store.get(sessionKey(cookieClaim.sid))).toMatchObject({ version: 1 });
+  });
+
+  it("starts eight demo sessions in one hour and still admits a first-party visitor", async () => {
+    const { d, clock } = setup(bothDemos);
+    const hourStart = Date.parse("2026-12-08T10:00:00Z");
+    for (let quarter = 0; quarter < 4; quarter++) {
+      clock.set(hourStart + quarter * 15 * 60_000);
+      expect((await handleSession(sessionReq(demo), d)).status).toBe(200);
+      expect((await handleSession(sessionReq(harbor), d)).status).toBe(200);
+    }
+    expect((await handleSession(sessionReq(), d)).status).toBe(200);
+  });
+
+  it("caps each demo origin and first-party session independently per network", async () => {
+    const harborAlt = { ...harbor, origin: harbor.origin + ":8443" };
+    const { d, clock } = setup({
+      FREE_AI_DEMO_ORIGINS: bothDemos.FREE_AI_DEMO_ORIGINS + "," + harborAlt.origin,
+      FREE_SESSIONS_PER_CLIENT_HOUR: "1",
+    });
+    clock.set(Date.parse("2026-12-08T10:59:00Z"));
+    expect((await handleSession(sessionReq(), d)).status).toBe(200);
+    expect((await handleSession(sessionReq(), d)).status).toBe(429);
+    expect((await handleSession(sessionReq(demo), d)).status).toBe(200);
+    const limited = await handleSession(sessionReq(demo), d);
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("access-control-allow-origin")).toBe(origin);
+    expect(limited.headers.get("set-cookie")).toBeNull();
+    expect(await limited.json()).toMatchObject({
+      error: "session_limit", message: sessionTexts.sessionLimit, retryAt: "2026-12-08T11:00:00.000Z",
+    });
+    expect((await handleSession(sessionReq(harbor), d)).status).toBe(200);
+    expect((await handleSession(sessionReq(harborAlt), d)).status).toBe(200);
+    expect((await handleSession(sessionReq(harborAlt), d)).status).toBe(429);
+    expect((await handleSession(sessionReq({ ...demo, ip: "198.51.100.20" }), d)).status).toBe(200);
+    clock.advance(60_000);
+    expect((await handleSession(sessionReq(demo), d)).status).toBe(200);
+  });
+
+  it("refuses contradictions and disallowed origins before looking up or creating a session", async () => {
+    const { d } = setup(enabled);
+    for (const o of [
+      { origin, fetchSite: "same-origin" },
+      { origin: "https://other.example", fetchSite: "same-origin" },
+      { origin: PUBLIC_ORIGIN, fetchSite: "cross-site" },
+      { origin: "null", fetchSite: "same-origin" },
+    ]) {
+      const res = await handleSession(sessionReq(o), d);
+      expect(res.status).toBe(403);
+      expect(res.headers.get("access-control-allow-origin")).toBeNull();
+      expect(await res.json()).toMatchObject({ message: sessionTexts.crossOrigin });
+    }
+    expect(storeDump(d.backing)).not.toContain("inference:session:");
+  });
+
+  it("keeps judge upgrades first party only", async () => {
+    const { d } = setup(enabled);
+    const res = await handleJudgeUpgrade(judgeReq({ code: CODE }, demo), d);
+    expect(res.status).toBe(403);
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(storeDump(d.backing)).not.toContain("inference:session:");
   });
 });
 

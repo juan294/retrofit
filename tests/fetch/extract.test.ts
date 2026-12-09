@@ -120,12 +120,12 @@ describe("extractPage privacy", () => {
     expect(p.forms[0]?.inputs[0]?.label).toBe(`Your email (e.g. ${EMAIL_PLACEHOLDER})`);
   });
 
-  // Fails if any form value, placeholder-free default or checked state leaks into the extract.
-  it("never records form values", () => {
+  // Fails if a current field value, hidden token or textarea default leaks into the extract.
+  it("never records filled-in or hidden form values", () => {
     const p = page(
       '<main><form method="POST" action="/order"><input type="hidden" name="csrf" value="tok-SECRET-1">' +
         '<input name="qty" value="SECRET-2"><textarea name="note">SECRET-3</textarea>' +
-        '<select name="size"><option value="SECRET-4" selected>Large</option></select></form></main>',
+        '<select name="size"><option value="large" selected>Large</option></select></form></main>',
     );
     expect(JSON.stringify(p)).not.toMatch(/SECRET/);
   });
@@ -143,7 +143,7 @@ describe("extractPage forms and links", () => {
         "<form><input name='q'></form></main></body></html>",
     );
     expect(p.forms).toHaveLength(2);
-    expect(p.forms[0]).toEqual({
+    expect(p.forms[0]).toMatchObject({
       method: "post",
       action: "https://bakery.example/shop/order?x=1",
       inputs: [
@@ -357,4 +357,35 @@ describe("extractor output always validates", () => {
     expect(JSON.stringify(snapshot)).not.toContain("jane%40example.com");
     expect(snapshot.pages[0]!.links.every((l) => l.href.length <= 4096)).toBe(true);
   });
+});
+
+describe("form action metadata", () => {
+  it("keeps labels and constraints while discarding defaults and hidden values", () => {
+    const { forms } = page(`<h2>Reservations</h2><section><form method="post" enctype="multipart/form-data" onsubmit="">
+      <label>Party size <input name="party" type="number" required min="1" max="12" value="99"></label>
+      <label>Note <textarea name="note" maxlength="24" placeholder="Optional detail">Private note</textarea></label>
+      <label>Seat <select name="seat"><option value="inside">Inside</option><option>Patio</option></select></label>
+      <label>Yes <input type="radio" name="highchair" value="yes"></label>
+      <label>No <input type="radio" name="highchair" value="no" checked></label>
+      <label>Email <input name="email" autocomplete="email"></label>
+      <input type="hidden" name="csrf" value="secret-token" placeholder="ignore this">
+      <button>Book a table</button>
+    </form></section><form aria-label="Newsletter"></form>`);
+    expect(forms[0]).toMatchObject({ heading: "Reservations", submitLabel: "Book a table", enctype: "multipart/form-data", hasInlineHandler: true });
+    expect(forms[0]?.inputs).toMatchObject([
+      { name: "party", required: true, min: "1", max: "12" },
+      { name: "note", type: "textarea", maxLength: 24, placeholder: "Optional detail" },
+      { name: "seat", type: "select", options: [{ value: "inside", label: "Inside" }, { value: "Patio", label: "Patio" }] },
+      { name: "highchair", options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] },
+      { name: "highchair" }, { name: "email", autocomplete: "email" }, { name: "csrf", hidden: true },
+    ]);
+    expect(JSON.stringify(forms)).not.toMatch(/secret-token|ignore this|Private note|99/);
+    expect(forms[1]).toMatchObject({ heading: "Newsletter", enctype: "application/x-www-form-urlencoded", hasInlineHandler: false });
+  });
+});
+
+it("uses the visible button label without recording the submit value", () => {
+  const { forms } = page('<form method="post"><button name="command" value="internal-command">Book a table</button></form>');
+  expect(forms[0]?.submitLabel).toBe("Book a table");
+  expect(JSON.stringify(forms)).not.toContain("internal-command");
 });

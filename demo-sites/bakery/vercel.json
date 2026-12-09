@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "outputDirectory": "public",
+  "cleanUrls": true,
+  "git": { "deploymentEnabled": false },
+  "redirects": [{ "source": "/book", "destination": "/#book", "permanent": false }],
+  "rewrites": [{ "source": "/api/newsletter", "destination": "/api/contact?form=newsletter" }]
+}

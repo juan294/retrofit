@@ -17,6 +17,10 @@ ${sitePaths.map((path) => "- `site/" + path + "`").join("\n")}
 2. Merge the rules for your host into its existing configuration. Use \`hosting/_headers\` in the root \`_headers\` file on Netlify or Cloudflare Pages, \`hosting/htaccess-snippet.txt\` in the root \`.htaccess\` on Apache, or \`hosting/vercel-headers.json\` in the project's \`vercel.json\` on Vercel. Apply the CORS rules only to the listed public files. Allow other sites to frame \`bridge/action-bridge.html\`. If your site has a content security policy, allow your AI router in \`connect-src\`.
 3. Publish over HTTPS and open \`/assistant/\`. Ask a question and follow the source link. Add a link to \`/assistant/\` in your site's menu.
 
+### Share form actions with a partner
+
+Other sites can ask your assistant to read the public site snapshot. To let a trusted partner ask for a booking, order or contact request, add its exact HTTPS origin to \`bookingPartners\` in \`bridge/partners.json\`. Use the scheme and hostname (and a port if needed), such as \`https://partner.example\`. The list starts empty. A visitor reviews the request in a window on your site and enters their personal details there before sending it. Keep your approved list when you replace the bundle.
+
 ## What visitors need
 
 Visitors enter their own AI provider key in AI model settings and choose **Save and start**. The default router is Otari. To change the default, edit \`llm_router.base_url\`, \`llm_router.byok_router\` and \`llm_router.model\` in \`agent-manifest.json\`. Set the same model in the network file's \`llm_config.model_name\`. Choose a router that supports browser requests and a model that supports tool calls.

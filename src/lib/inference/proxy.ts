@@ -1,8 +1,8 @@
-import { isSameOrigin } from "@/lib/analysis/run";
 import { json } from "@/lib/api/json";
 import { clientIdFromRequest, ttlUntil } from "@/lib/fetch/limits";
 import { openAlert, overrunAlert } from "@/lib/ops/alert";
 import type { ServerDeps } from "@/lib/server/runtime";
+import { inferenceCaller, withDemoCors } from "./demo-access";
 import { CountersUnavailable, FREE_PLACEHOLDER_KEY, HOLD_MESSAGE, UNAVAILABLE_MESSAGE } from "./errors";
 import { type OverrunAlert, createHold, holdId, recordOverrun } from "./hold";
 import { type Pool, counterDepsOf, createLedger } from "./ledger";
@@ -10,14 +10,15 @@ import { callCap, createQuota, refusal, type QuotaRefusal } from "./quota";
 import { redact, redactText } from "./redact";
 import { reservationFor, usageCharge } from "./reservation";
 import { type ChatRequest, parseChatRequest } from "./schema";
-import { readSession, sessionTexts } from "./session";
+import { DEMO_BEARER_PREFIX, readDemoSession, readSession, sessionTexts } from "./session";
+import type { SessionClaims } from "./token";
 
 /**
  * Retrofit's free inference proxy (phase-6.md "Proxy"; parent plan "Free path
  * responses are buffered", "Free path authentication", "Spend control").
  *
- * POST /api/inference/v1/chat/completions takes only `Authorization: Bearer
- * retrofit-free` plus the HttpOnly session cookie, bounds the request, reserves
+ * POST /api/inference/v1/chat/completions takes the first-party placeholder and
+ * HttpOnly cookie, or an origin-bound demo bearer. It bounds the request, reserves
  * its cost bound before anything reaches the provider, makes exactly one
  * upstream POST with the server key of the session's pool, reads the whole
  * upstream stream, reconciles the reported usage and answers with all events in
@@ -54,6 +55,9 @@ function capped({ reason, message, retryAt }: QuotaRefusal, now: number): Respon
   return res;
 }
 const held = () => apiError(429, HOLD_MESSAGE, "rate_limit_error", "free_paused");
+const crossOrigin = () => apiError(403, sessionTexts.crossOrigin, "permission_error", "cross_origin");
+const expired = () => apiError(401, sessionTexts.expired, "authentication_error", "session_expired");
+const invalidKey = () => apiError(401, AUTH_MESSAGE, "authentication_error", "invalid_api_key");
 
 type Logger = (event: string, fields?: Record<string, unknown>) => void;
 
@@ -65,6 +69,16 @@ function logger(deps: ServerDeps): Logger {
 }
 
 const describeError = (e: unknown): string => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
+
+async function authorizeDemo(request: Request, deps: ServerDeps, origin: string): Promise<SessionClaims | Response> {
+  try {
+    const session = await readDemoSession(request, deps, origin);
+    return session === "cross_origin" ? crossOrigin() : session ?? expired();
+  } catch (e) {
+    logger(deps)("demo session store unavailable", { error: describeError(e) });
+    return unavailable();
+  }
+}
 
 const networkId = (request: Request, deps: ServerDeps): string => clientIdFromRequest(request, deps.config, deps.clock());
 
@@ -205,35 +219,36 @@ function sseBody(events: readonly unknown[]): Response {
   return new Response(text, { status: 200, headers: { "content-type": "text/event-stream", "cache-control": "no-store" } });
 }
 
-/**
- * POST /api/inference/v1/chat/completions. Statuses: 200 one buffered SSE body;
- * 400 schema or size refusal; 401 any credential but `Bearer retrofit-free`, or
- * no valid session; 403 cross-origin; 429 a cap or the overrun hold; 502 any
- * upstream failure (non-OK, timeout, broken or incomplete stream, visitor
- * disconnect); 503 counters unavailable or no server key for the pool.
- */
+/** Both entry transports feed the same public and judge quota, ledger and upstream path. */
 export async function handleChat(request: Request, deps: ServerDeps, opts: { signal?: AbortSignal } = {}): Promise<Response> {
-  const log = logger(deps);
-  const free = deps.config.free;
-
-  if (!isSameOrigin(request, deps.config)) return apiError(403, sessionTexts.crossOrigin, "permission_error", "cross_origin");
-  // Exact match: a visitor key (or anything else) is refused, never forwarded and never logged.
-  if (request.headers.get("authorization") !== `Bearer ${FREE_PLACEHOLDER_KEY}`) {
-    log("refused a request without the placeholder key");
-    return apiError(401, AUTH_MESSAGE, "authentication_error", "invalid_api_key");
+  const caller = inferenceCaller(request, deps.config);
+  if (caller.type === "denied") return crossOrigin();
+  if (caller.type === "demo") {
+    const session = await authorizeDemo(request, deps, caller.origin);
+    const answer = session instanceof Response ? session : await completeChat(request, deps, session, opts);
+    return withDemoCors(answer, caller.origin);
   }
 
-  let sid: string;
-  let pool: Pool;
+  // Exact match. A visitor key or demo bearer cannot use the cookie path.
+  const log = logger(deps);
+  if (request.headers.get("authorization") !== `Bearer ${FREE_PLACEHOLDER_KEY}`) {
+    log("refused a request without the placeholder key");
+    return invalidKey();
+  }
+
+  let session: Awaited<ReturnType<typeof readSession>>;
   try {
-    const session = await readSession(request, deps);
-    if (!session) return apiError(401, sessionTexts.expired, "authentication_error", "session_expired");
-    ({ sid, pool } = session.claims);
+    session = await readSession(request, deps);
   } catch (e) {
     log("session store unavailable", { error: describeError(e) });
     return unavailable();
   }
+  return session ? completeChat(request, deps, session.claims, opts) : expired();
+}
 
+async function completeChat(request: Request, deps: ServerDeps, { sid, pool }: SessionClaims, opts: { signal?: AbortSignal }): Promise<Response> {
+  const log = logger(deps);
+  const free = deps.config.free;
   const serverKey = keyFor(deps, pool);
   if (!serverKey) {
     log("no server key configured", { pool });
@@ -393,9 +408,16 @@ async function callUpstream(request: Request, deps: ServerDeps, serverKey: strin
   }
 }
 
-/** GET /api/inference/v1/models: only the free model, in the OpenAI list shape. Public: the runtime calls it without credentials. */
-export function handleModels(deps: Pick<ServerDeps, "config">): Response {
-  return json(200, { object: "list", data: [{ id: deps.config.free.model, object: "model", created: 0, owned_by: "retrofit" }] });
+/** The model list is public on Retrofit itself. The demo must present its scoped bearer. */
+export async function handleModels(request: Request, deps: ServerDeps): Promise<Response> {
+  const caller = inferenceCaller(request, deps.config, true);
+  if (caller.type === "denied") return crossOrigin();
+  const list = () => json(200, { object: "list", data: [{ id: deps.config.free.model, object: "model", created: 0, owned_by: "retrofit" }] });
+  if (caller.type === "demo") {
+    const session = await authorizeDemo(request, deps, caller.origin);
+    return withDemoCors(session instanceof Response ? session : list(), caller.origin);
+  }
+  return request.headers.get("authorization")?.startsWith(DEMO_BEARER_PREFIX) ? invalidKey() : list();
 }
 
 export type StatusReason = "no_session" | "not_configured" | "hold" | "unavailable" | "session_calls" | "judge_session_calls" | "judge_network_calls" | "public_pool" | "judge_pool" | "ledger";

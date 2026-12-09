@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 export const JSON_TYPE = "application/json";
-const TYPES: Record<string, string> = { ".js": "text/javascript; charset=utf-8", ".html": "text/html; charset=utf-8", ".json": JSON_TYPE };
+const TYPES: Record<string, string> = { ".js": "text/javascript; charset=utf-8", ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": JSON_TYPE };
 
 /** An agent file: never cached, sniffed or indexed. */
 export function respond(status: number, body: BodyInit, contentType: string): Response {

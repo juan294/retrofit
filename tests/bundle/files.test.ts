@@ -67,6 +67,17 @@ describe("self-hosted bundle files", () => {
     expect(JSON.parse(files.get("site/links.json")!.toString())).toEqual({ version: 1, networks: {} });
   });
 
+  it("installs shared reads and defaults the shared form partner list to empty", async () => {
+    const files = await unpack(snapshots.get("bakery")!);
+    const bridge = JSON.parse(files.get("site/bridge/agent-manifest.json")!.toString());
+    expect(bridge.actions).toEqual({ version: 1, module: "./bridge-actions.js" });
+    for (const module of ["bridge-actions", "bridge-partners", "write-window"]) {
+      expect(files.get(`site/bridge/${module}.js`)?.equals(await readFile(`public/site-assets/${module}.js`))).toBe(true);
+    }
+    expect(JSON.parse(files.get("site/bridge/partners.json")!.toString())).toEqual({ bookingPartners: [] });
+    expect(files.get("README.md")!.toString()).toContain("bridge/partners.json");
+  });
+
   it("points the assistant at the site root and dates its page, greeting and instructions", async () => {
     const snapshot = snapshots.get("bakery")!;
     const date = snapshot.fetchedAt.slice(0, 10);

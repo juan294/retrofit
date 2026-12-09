@@ -119,6 +119,8 @@ describe("preview files", () => {
     expect(bridge.headers.get("content-type")).toBe("text/html; charset=utf-8");
     expect(await bridge.text()).toBe(await readFile(path.join(ASSETS, "bridge", "action-bridge.html"), "utf8"));
     expectPreviewHeaders(bridge);
+    expect(await (await get(["bridge", "agent-manifest.json"])).json()).toEqual({ networks: [{ name: g.networkName }], actions: { version: 1 } });
+    expect((await get(["bridge", "bridge-actions.js"])).status).toBe(404);
   }, 30_000);
 
   // Fails if the manifest's hocon and the served network file name disagree (the runtime would 404 the network).
@@ -167,4 +169,27 @@ describe("preview file allowlist", () => {
     expect(await res.json()).toEqual({ error: "not_found" });
     expectPreviewHeaders(res);
   }, 30_000);
+});
+
+it("serves the form inventory and browser assets only to the preview owner", async () => {
+  const { get } = await ready();
+  const inventory = await get(["site-forms.json"]);
+  expect(inventory.status).toBe(200);
+  expectPreviewHeaders(inventory);
+  expect(await inventory.json()).toMatchObject({ mode: "dryRun", actions: expect.arrayContaining([
+    expect.objectContaining({ kind: "order" }), expect.objectContaining({ kind: "contact" }),
+  ]), skipped: [] });
+  for (const [file, type] of [
+    ["site-actions.js", "text/javascript; charset=utf-8"],
+    ["form-dialog.js", "text/javascript; charset=utf-8"],
+    ["form-submit.js", "text/javascript; charset=utf-8"],
+    ["form-dialog.css", "text/css; charset=utf-8"],
+  ] as const) {
+    const response = await get([file]);
+    expect(response.status, file).toBe(200);
+    expect(response.headers.get("content-type")).toBe(type);
+    expectPreviewHeaders(response);
+    expect((await get([file], null)).status).toBe(404);
+  }
+  expect((await get(["site-forms.json"], null)).status).toBe(404);
 });

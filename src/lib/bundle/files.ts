@@ -1,7 +1,7 @@
 import { agentJsonFiles, asJson } from "@/lib/generate/agent-json";
-import { generateNetwork, validatedHost, type NetworkValidator } from "@/lib/generate/network";
+import { generateNetwork, validatedHost, type DemoInferenceConfig, type NetworkValidator } from "@/lib/generate/network";
 import type { Snapshot } from "@/lib/snapshot/types";
-import { bundleAssets } from "./assets";
+import { bundleAssets, bundleDemoAiAsset } from "./assets";
 import { assistantHtml, assistantScript } from "./assistant";
 import { bundleReadme, hostingFiles } from "./readme";
 import type { PreparedZipData } from "./zip";
@@ -16,10 +16,11 @@ function textEntries(files: Record<string, string>): BundleEntry[] {
   return Object.entries(files).map(([path, text]) => ({ path, bytes: Buffer.from(text) }));
 }
 
-/** Files for an owner's static installation. Only site-content.json carries fetched page data. */
-export async function bundleFiles(snapshot: Snapshot, validate?: NetworkValidator) {
-  const generated = generateNetwork({ snapshot, target: "bundle" }, { validate });
-  const { manifest, networkName } = generated;
+/** Static assistant, public page snapshots and form structure for the site owner. */
+export async function bundleFiles(snapshot: Snapshot, validate?: NetworkValidator, inference?: DemoInferenceConfig) {
+  const generated = generateNetwork({ snapshot, target: "bundle", inference }, { validate });
+  const { manifest, networkName, siteForms, demoRouter } = generated;
+  const formKinds = [...new Set(siteForms.actions.map(({ kind }) => kind))];
   const host = validatedHost(snapshot.host);
   const date = snapshot.fetchedAt.slice(0, 10);
   // A colon cannot appear in a Windows filename. Leave room for "retrofit-", the date and ".zip" within 255 bytes.
@@ -28,13 +29,15 @@ export async function bundleFiles(snapshot: Snapshot, validate?: NetworkValidato
   const agentMcp = asJson(manifest.agent_mcp);
   const site: BundleEntry[] = [
     ...await bundleAssets(),
+    ...(demoRouter ? [await bundleDemoAiAsset()] : []),
     ...textEntries({
       ...agentJsonFiles(generated),
+      "bridge/partners.json": asJson({ bookingPartners: [] }),
       "agent-mcp.json": agentMcp,
       ".well-known/nsdeploy.json": asJson(manifest.linking),
       ".well-known/nsdeploy-agent.json": agentMcp,
-      "assistant/index.html": assistantHtml(host, date),
-      "assistant/site.js": assistantScript(host, date),
+      "assistant/index.html": assistantHtml(host, date, formKinds.length > 0),
+      "assistant/site.js": assistantScript(host, date, formKinds, demoRouter ? { router: demoRouter, byok: manifest.llm_router.byok_router } : undefined),
     }),
   ];
   const entries = [

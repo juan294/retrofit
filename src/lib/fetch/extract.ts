@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { load, type CheerioAPI } from "cheerio";
 import {
+  FORM_NATIVE_CONSTRAINTS,
   KEPT_HEADERS,
   MAX_FORMS,
   MAX_FORM_INPUTS,
@@ -202,8 +203,11 @@ function extractLinks($: CheerioAPI, base: string, host: string): LinkExtract[] 
   return [...links.values()];
 }
 
+const STEP_BASE_TYPES = new Set(["number", "date", "datetime-local", "time", "month", "week"]);
+
 function extractForms($: CheerioAPI, pageUrl: string, base: string): FormExtract[] {
   const labelText = (el: unknown): string | null => {
+    if (!el) return null;
     const text = cleanText(nodeText(el as DomNode, LABEL_SKIP), 2048);
     return text || null;
   };
@@ -214,37 +218,116 @@ function extractForms($: CheerioAPI, pageUrl: string, base: string): FormExtract
     const target = $(l).attr("for");
     if (target !== undefined && !labelFor.has(target)) labelFor.set(target, l);
   }
-  return $("form")
-    .toArray()
-    .slice(0, MAX_FORMS)
-    .map((form) => {
-      const $form = $(form);
-      const method = clip(($form.attr("method") ?? "get").trim().toLowerCase() || "get", 32);
-      const actionAttr = ($form.attr("action") ?? "").trim();
-      const action = (actionAttr && scrubUrlOrNull(httpUrl(actionAttr, base))) || pageUrl;
-      const inputs: FormInput[] = $form
-        .find("input, select, textarea")
-        .toArray()
-        .slice(0, MAX_FORM_INPUTS)
-        .map((field) => {
-          const $field = $(field);
-          const tag = (field as unknown as DomNode).name?.toLowerCase() ?? "input";
-          const type = tag === "input" ? clip(($field.attr("type") ?? "text").trim().toLowerCase() || "text", 64) : tag;
-          const hidden = type === "hidden";
-          const name = $field.attr("name");
-          let label: string | null = null;
-          if (!hidden) {
-            const id = $field.attr("id");
-            const forLabel = id ? labelFor.get(id) : undefined;
-            const wrapping = $field.closest("label").get(0);
-            const aria = $field.attr("aria-label");
-            label =
-              (forLabel && labelText(forLabel)) || (wrapping && labelText(wrapping)) || (aria ? cleanText(aria, 2048) || null : null);
-          }
-          return { name: name === undefined ? null : clip(scrubEmails(name), 1024), type, label, hidden };
-        });
-      return { method, action, inputs };
+  const byId = new Map<string, DomNode>();
+  for (const element of $("[id]").toArray()) {
+    const id = $(element).attr("id");
+    if (id && !byId.has(id)) byId.set(id, element);
+  }
+  const forms = [];
+  let heading = "";
+  for (const element of $("h1,h2,h3,h4,h5,h6,form").toArray()) {
+    if (element.name === "form") {
+      forms.push({ form: element, heading });
+      if (forms.length === MAX_FORMS) break;
+    } else if (!$(element).closest("form").length) {
+      heading = labelText(element) ?? heading;
+    }
+  }
+  const externallyAssociated = new Set($("[form]").toArray().map((field) => $(field).attr("form")));
+  return forms.map(({ form, heading }) => {
+    const $form = $(form);
+    const method = clip(($form.attr("method") ?? "get").toLowerCase() || "get", 32);
+    const actionAttr = ($form.attr("action") ?? "").trim();
+    const resolved = actionAttr ? httpUrl(actionAttr, base) : new URL(pageUrl);
+    const action = scrubUrlOrNull(resolved);
+    const enctype = clip(($form.attr("enctype") ?? "application/x-www-form-urlencoded").toLowerCase(), 64);
+    const controls = $form.find("input, select, textarea").toArray();
+    const submitters = $form.find('button:not([type="button" i],[type="reset" i]),input[type="submit" i]');
+    const submit = submitters.first();
+    let unsupportedControls = controls.length > MAX_FORM_INPUTS ||
+      externallyAssociated.has($form.attr("id") ?? "") ||
+      $form.find("[form],[formaction],[formmethod],[formenctype],[dirname],select[multiple],input[type=image i]").length > 0 ||
+      submitters.filter("[name]").length > 0;
+    let hasStepBaseValue = false;
+    const radios = new Map<string, FormInput>();
+    const inputs: FormInput[] = controls.slice(0, MAX_FORM_INPUTS).map((field) => {
+      const $field = $(field);
+      const tag = field.name.toLowerCase();
+      const rawType = $field.attr("type") ?? "text";
+      const type = tag === "input" ? clip(rawType.trim().toLowerCase() || "text", 64) : tag;
+      if (tag === "input" && rawType !== rawType.trim()) unsupportedControls = true;
+      const hidden = type === "hidden";
+      const rawName = $field.attr("name");
+      const name = rawName === undefined ? null : clip(scrubEmails(rawName), 1024);
+      if (rawName !== undefined && rawName !== name) unsupportedControls = true;
+      const id = $field.attr("id");
+      const forLabel = id ? labelFor.get(id) : undefined;
+      const wrapping = $field.closest("label").get(0);
+      const label = hidden ? null : (forLabel && labelText(forLabel)) || (wrapping && labelText(wrapping)) ||
+        cleanText($field.attr("aria-label") ?? "", 2048) || null;
+      const input: FormInput = { name, type, label, hidden };
+      if ($field.is("[disabled]") || $field.closest("fieldset[disabled]").length) input.disabled = true;
+      if (hidden) return input;
+      if (name && !input.disabled && STEP_BASE_TYPES.has(type) && $field.attr("value") !== undefined) {
+        hasStepBaseValue = true;
+      }
+      if (name && !input.disabled && ($field.is("[readonly]") || $field.closest('[hidden],[aria-hidden="true"],[inert]').length)) {
+        unsupportedControls = true;
+      }
+      const ariaLabelledBy = ($field.attr("aria-labelledby") ?? "").trim().split(/\s+/).slice(0, 10)
+        .map((id) => labelText(byId.get(id))).filter(Boolean).join(" ");
+      const accessibleLabel = cleanText(`${$field.attr("aria-label") ?? ""} ${ariaLabelledBy}`, 2048);
+      if (accessibleLabel && accessibleLabel !== label) input.accessibleLabel = accessibleLabel;
+      if ($field.is("[required]")) input.required = true;
+      for (const key of ["min", "max", "autocomplete", "placeholder"] as const) {
+        const value = cleanText($field.attr(key) ?? "", 256);
+        if (value) input[key] = value;
+      }
+      input.nativeConstraints = {};
+      for (const key of FORM_NATIVE_CONSTRAINTS) {
+        const value = $field.attr(key);
+        if (value === undefined) continue;
+        if (value.length > 256 || scrubEmails(value) !== value) unsupportedControls = true;
+        else input.nativeConstraints[key] = value;
+      }
+      const maxLength = $field.attr("maxlength");
+      if (maxLength && /^\d+$/.test(maxLength) && Number.isSafeInteger(Number(maxLength))) input.maxLength = Number(maxLength);
+      function addOption(target: FormInput, value: string, label: string) {
+        target.options ??= [];
+        if (target.options.length >= 50 || value.length > 256 || scrubEmails(value) !== value) {
+          unsupportedControls = true;
+        } else {
+          target.options.push({ value, label: clip(label, 256) });
+        }
+      }
+      if (type === "select") {
+        for (const option of $field.find("option:not([disabled])").toArray().slice(0, 51)) {
+          const $option = $(option);
+          if ($option.closest("optgroup[disabled]").length) continue;
+          const text = $option.text().trim().replace(/\s+/g, " ");
+          addOption(input, $option.attr("value") ?? text, cleanText($option.attr("label") ?? text, 256));
+        }
+      }
+      if (type === "radio" && name && !input.disabled) {
+        const first = radios.get(name) ?? input;
+        radios.set(name, first);
+        if (input.required) first.required = true;
+        const value = $field.attr("value") ?? "on";
+        addOption(first, value, label ?? cleanText(value, 256));
+      }
+      return input;
     });
+    return {
+      method, action: action ?? pageUrl, enctype, inputs,
+      heading: cleanText($form.attr("aria-label") ?? heading, 2048),
+      submitLabel: cleanText(submit.attr("aria-label") ??
+        (submit.is("input") ? submit.attr("value") ?? "" : submit.text()), 2048),
+      hasInlineHandler: $form.attr("onsubmit") !== undefined,
+      ...(action && action === resolved?.href && !resolved.username && !resolved.password ? {} : { invalidAction: true }),
+      ...(unsupportedControls ? { unsupportedControls } : {}),
+      ...(hasStepBaseValue ? { hasStepBaseValue } : {}),
+    };
+  });
 }
 
 function scrubUrlOrNull(url: URL | null): string | null {

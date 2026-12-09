@@ -4,6 +4,24 @@ All notable changes to Retrofit are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-09
+
+### Added
+
+- Assistants can fill eligible website forms for bookings, orders, messages and sign-ups. Visitors review the request and enter personal details in a separate dialog. On an installed assistant, confirmation sends the form directly to the website. Private previews and published Retrofit pages run the same dialog as a dry run.
+- Installed assistants can offer confirmed forms to partner sites their owner lists. The request opens a confirmation window on the form owner's site.
+- Retrofit-owned demo origins on an allow-list can use Retrofit's free AI within the public limits. The Harbor tours demo can ask Larch & Loaf Bakery for information and open its booking window after consent.
+
+### Changed
+
+- The privacy notice explains that a publication keeps the field names, labels, choices and rules of eligible forms. They also explain that details typed in the confirmation dialog go only to the website that owns the form, and that a demo site keeps its short-lived free AI token in the current browser tab.
+- Each allow-listed demo origin has its own hourly limit for new free AI sessions per network. Model calls still share the public pool's limits.
+- The free AI model list (`/api/inference/v1/models`) now answers only Retrofit's own pages, requests with no browser origin and allow-listed demo origins. Other browser origins get 403, as the session and chat endpoints already did.
+
+### Fixed
+
+- Published and installed assistants now share their public content search and structured records with peer agents (AS-M1).
+
 ## [0.5.0] - 2026-11-29
 
 ### Added
@@ -109,6 +127,10 @@ First public release, live at https://retrofit.thecreativetoken.com.
 - S3: a visitor's EU Otari key is sent to Otari's US host and gets HTTP 421; the free path is not affected.
 - S4: some vendored runtime text is below WCAG AA contrast; the runtime's action review dialog is untested in dark mode.
 
+[0.6.0]: https://github.com/juan294/retrofit/releases/tag/v0.6.0
+[0.5.0]: https://github.com/juan294/retrofit/releases/tag/v0.5.0
+[0.4.0]: https://github.com/juan294/retrofit/releases/tag/v0.4.0
+[0.3.1]: https://github.com/juan294/retrofit/releases/tag/v0.3.1
 [0.3.0]: https://github.com/juan294/retrofit/releases/tag/v0.3.0
 [0.2.0]: https://github.com/juan294/retrofit/releases/tag/v0.2.0
 [0.1.0]: https://github.com/juan294/retrofit/releases/tag/v0.1.0

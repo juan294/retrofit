@@ -2,6 +2,7 @@ import type { Page, Request } from "@playwright/test";
 import { CALLER_E2E_ORIGIN } from "@/lib/test-fixtures/origins";
 import { expect } from "../fixtures/csp";
 import { connectKey, mockOtari } from "./agent";
+import { enableFixtureActionIds } from "./fixture-crypto";
 import { last, lastToolResult, systemText, toolNames, type ChatBody, type MockRouter, type Script } from "./mock-router";
 
 const userText = (b: ChatBody) => [...b.messages].reverse().find((m) => m.role === "user")?.content ?? "";
@@ -85,21 +86,7 @@ export interface CallerSession {
 export async function openCaller(page: Page, origin = CALLER_E2E_ORIGIN, script: Script = callerScript): Promise<CallerSession> {
   const requests: Request[] = [];
   page.on("request", (r) => requests.push(r));
-  // Test-only shim: the http fixture callers are not secure contexts, so crypto.randomUUID is
-  // missing; the runtime calls it for site actions (runner.js:358). Production origins are HTTPS.
-  await page.addInitScript(() => {
-    if (typeof crypto.randomUUID !== "function") {
-      Object.defineProperty(crypto, "randomUUID", {
-        value: () => {
-          const b = crypto.getRandomValues(new Uint8Array(16));
-          b[6] = (b[6]! & 0x0f) | 0x40;
-          b[8] = (b[8]! & 0x3f) | 0x80;
-          const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
-          return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}` as `${string}-${string}-${string}-${string}-${string}`;
-        },
-      });
-    }
-  });
+  await enableFixtureActionIds(page, origin);
   const router = await mockOtari(page, script);
   await page.goto(`${origin}/`);
   await connectKey(page);

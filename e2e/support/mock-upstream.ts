@@ -1,7 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { previewScript } from "./agent";
 import { callerScript } from "./caller";
+import { bookingScript } from "./demo-bakery";
 import { sse, toolNames, type ChatBody } from "./mock-router";
+import { isPartnerBakeryTurn, partnerBakeryScript } from "./partner-bakery";
 
 /** Path of the mock Otari API on the 3013 test server (host 127.0.0.1). FREE_UPSTREAM_URL points here. */
 export const UPSTREAM_PATH = "/otari/v1";
@@ -44,7 +46,9 @@ export function upstreamRoutes() {
         return;
       }
       const preview = toolNames(body).includes("content_specialist") || /snapshot|content_specialist/.test(body.messages[0]?.content ?? "");
-      const turn = (preview ? previewScript : callerScript)(body);
+      const localBooking = toolNames(body).includes("website_request_booking") && userText(body).startsWith("Request a table");
+      const script = isPartnerBakeryTurn(body) ? partnerBakeryScript : localBooking ? bookingScript : preview ? previewScript : callerScript;
+      const turn = script(body);
       res.writeHead(200, { "content-type": "text/event-stream" }).end(sse(turn, UPSTREAM_MODEL));
     },
     "/otari/_log": (_req: IncomingMessage, res: ServerResponse) => {

@@ -34,10 +34,12 @@ function resolvePublished(host: string, segments: readonly string[]): PublishedF
       return { kind: "generated", body: (g) => g.network };
     case "site-content.json":
       return { kind: "generated", body: (g) => g.siteContent };
+    case "site-forms.json":
+      return { kind: "generated", body: (g) => g.siteForms };
     case "links.json":
       return { kind: "fixed", body: EMPTY_LINKS };
     case "bridge/agent-manifest.json":
-      return { kind: "fixed", body: bridgeManifest(networkName) };
+      return { kind: "fixed", body: bridgeManifest(networkName, true) };
     default: {
       const file = PUBLISHED_ASSETS.get(name);
       return file === undefined ? null : { kind: "asset", file };
@@ -48,7 +50,7 @@ function resolvePublished(host: string, segments: readonly string[]): PublishedF
 const error = (status: number, code: string, message: string) => jsonResponse(status, { error: code, message });
 const notFound = () => error(404, "not_found", PUBLISHED_PAGE_TEXT.filesNotFound);
 
-/** An agent JSON file, with the install bundle's bytes: any site may read it, so other agent sites can call the published network. */
+/** Any origin may read these JSON files so other sites can call the published network. */
 function agentJson(body: unknown): Response {
   const response = respond(200, asJson(body), JSON_TYPE);
   response.headers.set("access-control-allow-origin", "*");
@@ -57,8 +59,8 @@ function agentJson(body: unknown): Response {
 
 /**
  * GET /s/[host]/[...file]: a published site's agent files, for any visitor, with no cookie read. The
- * JSON files are the install bundle's (`target: "bundle"`: the visitor's own key, no Retrofit inference);
- * the scripts and the bridge page are Retrofit's own files, served at this URL so that content-actions.js
+ * JSON files use the visitor's own key and describe the site's forms in dry-run mode.
+ * The scripts and the bridge page are Retrofit's own files, served at this URL so that content-actions.js
  * finds ./site-content.json beside it. The same 404 for an unknown, unpublished or paused host, a host in
  * another form and any other path; 503 when the account data is unavailable. Nothing is cached, so the
  * files end with the publication. Only a file that holds site data loads the snapshot.
@@ -70,7 +72,7 @@ export async function handlePublishedFile(deps: PublishedFileDeps, rawHost: stri
   try {
     if (file.kind === "generated") {
       const site = await deps.accounts.getPublicSnapshot(host);
-      return site ? agentJson(file.body(generateNetwork({ snapshot: site.snapshot, target: "bundle" }, { validate: deps.validate }))) : notFound();
+      return site ? agentJson(file.body(generateNetwork({ snapshot: site.snapshot, target: "published" }, { validate: deps.validate }))) : notFound();
     }
     if (!(await deps.accounts.getPublicSite(host))) return notFound();
     if (file.kind === "fixed") return agentJson(file.body);

@@ -69,8 +69,9 @@ test.describe("published sites", () => {
     await context.close();
 
     const out = execFileSync(process.execPath, ["tools/agentic-web/scripts/check_partner.mjs", networkUrl(CLAIM_HOST)], { timeout: 15_000, encoding: "utf8" });
-    expect(out).toContain("Its bridge shares no actions");
+    expect(out).toContain(`Its bridge loads ${pageUrl(CLAIM_HOST)}/bridge/bridge-actions.js.`);
     expect(out).not.toMatch(/Error:|redirects to/);
+    await test.info().attach("published partner check", { body: out, contentType: "text/plain" });
   });
 
   // Fails if the badge is missing, cached wrongly or not embeddable, the sitemap misses the page, or unpublishing leaves any of them.
@@ -207,9 +208,7 @@ test.describe("published sites", () => {
     expect(badge).not.toMatch(/hostile|Ignore/i);
   });
 
-  // Origin isolation. Fails if the published bridge shares any action with a site that frames it, answers it with anything but an empty
-  // catalog, or the framing site can read the frame (the visitor is signed in on Retrofit).
-  test("the published bridge gives a framing site no action and no access", async ({ page }) => {
+  test("the published bridge shares both reads and keeps its framed document private", async ({ page }) => {
     await publishedOwner(page, CLAIM_HOST, "bridge");
     await page.goto(fixtureOrigin("bakery.fixture.test"));
     const result = await page.evaluate(async (url) => {
@@ -233,17 +232,22 @@ test.describe("published sites", () => {
           port.postMessage(message);
         });
       const catalog = await ask({ id: 1, type: "catalog" });
-      const execute = await ask({ id: 2, type: "execute", name: "search_site_content", args: { query: "x" }, requestId: "r1" });
+      const read = await ask({ id: 2, type: "execute", name: "search_site_content", args: { query: "hours" }, requestId: "r1" });
+      const write = await ask({ id: 3, type: "execute", name: "request_booking", args: {}, requestId: "r2" });
       let readable = false;
       try {
         readable = Boolean(frame.contentWindow?.document);
       } catch {
         readable = false;
       }
-      return { catalog, execute, readable };
+      return { catalog, read, write, readable };
     }, `${pageUrl(CLAIM_HOST)}/bridge/action-bridge.html`);
-    expect(result.catalog).toEqual({ id: 1, ok: true, value: [] });
-    expect(result.execute).toMatchObject({ ok: false });
+    expect(result.catalog).toEqual({ id: 1, ok: true, value: [
+      expect.objectContaining({ name: "search_site_content", effect: "read" }),
+      expect.objectContaining({ name: "get_site_records", effect: "read" }),
+    ] });
+    expect(result.read).toMatchObject({ ok: true, value: { results: expect.arrayContaining([expect.objectContaining({ excerpt: expect.stringMatching(/hours/i) })]) } });
+    expect(result.write).toMatchObject({ ok: false, error: "Action is not exposed to this caller." });
     expect(result.readable).toBe(false);
   });
 

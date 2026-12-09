@@ -59,6 +59,7 @@ describe("privacy notice accuracy", () => {
     expect(privacy).not.toContain("number of tokens");
     expect(privacy).toContain("usage and cost counts");
     expect(privacy).toContain("never stores the conversation");
+    expect(privacy).toContain("keeps this token in the current browser tab so a reload can reuse it");
   });
 
   // P2-R3. Fails if the notice hides the sign-in email (sent through Supabase Auth with Amazon SES) or says other email is sent.
@@ -127,8 +128,15 @@ describe("publishing in the privacy notice and the terms", () => {
 
   // Fails if the notice is wrong about what a publication keeps: agentSnapshot's fields, the report, the dates and the last refresh's code.
   it("says what is kept of a published site, and what is not", () => {
-    expect(privacy).toContain("the host, the time of the read, the address, title and text of each page (pages marked noindex are left out), the structured records, and the score with its checks, with the dates of the publish and the latest refresh and the result code of a failed refresh");
-    expect(privacy).toContain("It keeps no links, forms or other page code.");
+    expect(privacy).toContain("the host, the time of the read, the address, title and text of each page (pages marked noindex are left out), the structured records, the eligible forms' field names, labels, choices and rules, and the score with its checks");
+    expect(privacy).toContain("The saved form structure contains no filled-in values, hidden field values or page code.");
+    expect(privacy).toContain("The eligible form structure is also public.");
+  });
+
+  it("explains where details typed in the form confirmation dialog go", () => {
+    expect(privacy).toContain("An installed assistant sends the details directly to the website that owns the form when you confirm.");
+    expect(privacy).toContain("Retrofit's analysis and AI services, the AI provider and the requesting partner site do not receive what you type in the dialog.");
+    expect(privacy).toContain("The dialog in a Retrofit preview or published page is a dry run. It sends nothing to the website.");
   });
 
   // Fails if the notice does not say how to unpublish, or promises more than the badge's cache allows.

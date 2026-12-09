@@ -1,3 +1,6 @@
+import { isPrivatePath } from "@/lib/fetch/private-path";
+import { classifyForm } from "@/lib/forms/classify";
+
 // The Snapshot is Retrofit's saved, public-only copy of a website. It is a superset of the
 // organizers' site-content.json (agentic-web skills/agentify-website/references/live_url_mode.md
 // step 2), read by the vendored public/preview-assets/content-actions.js. That module reads only:
@@ -38,17 +41,42 @@ export interface SiteRecord {
 /** Records keyed by collection name, for example `products` or `opening_hours`. */
 export type RecordCollections = Record<string, SiteRecord[]>;
 
+export const FORM_NATIVE_CONSTRAINTS = ["minlength", "pattern", "step", "multiple", "size"] as const;
+type FormNativeConstraints = Partial<Record<(typeof FORM_NATIVE_CONSTRAINTS)[number], string>>;
+
 export interface FormInput {
   name: string | null;
   type: string;
   label: string | null;
   hidden: boolean;
+  disabled?: boolean;
+  required?: boolean;
+  options?: { label: string; value: string }[];
+  min?: string;
+  max?: string;
+  maxLength?: number;
+  autocomplete?: string;
+  placeholder?: string;
+  accessibleLabel?: string;
+  nativeConstraints?: FormNativeConstraints;
 }
 
 export interface FormExtract {
   method: string;
   action: string;
   inputs: FormInput[];
+  enctype?: string;
+  submitLabel?: string;
+  heading?: string;
+  hasInlineHandler?: boolean;
+  invalidAction?: boolean;
+  unsupportedControls?: boolean;
+  hasStepBaseValue?: boolean;
+}
+
+export interface FormOmission {
+  pageUrl: string;
+  reason: string;
 }
 
 export interface LinkExtract {
@@ -121,7 +149,7 @@ export interface Snapshot {
 
 /** What an agent's files are generated from (generateNetwork), and all a published site keeps of its pages. */
 export interface AgentSnapshot extends Pick<Snapshot, "source" | "host" | "fetchedAt" | "records"> {
-  pages: Pick<SnapshotPage, "url" | "title" | "text" | "noindex">[];
+  pages: (Pick<SnapshotPage, "url" | "title" | "text" | "noindex"> & { forms?: FormExtract[] })[];
 }
 
 /** Exactly the organizers' site-content.json shape. */
@@ -176,15 +204,50 @@ export function toSiteContent(snapshot: AgentSnapshot): SiteContent {
 }
 
 /**
- * The part of a snapshot that a published site keeps: nothing but what its files are generated from. No links,
- * forms, JSON-LD, headers, probe bodies or per-page records, and no page marked noindex (no file shows it).
+ * The part of a snapshot that a published site keeps: nothing but what its files are generated from. Keeps eligible form
+ * structure on indexable pages, alongside their public text. No raw page code or probe responses.
  */
-export function agentSnapshot(snapshot: AgentSnapshot): AgentSnapshot {
+export function agentSnapshot(snapshot: AgentSnapshot, onFormOmitted?: (omission: FormOmission) => void): AgentSnapshot {
+  const origin = new URL(snapshot.source).origin;
+  // Bound the publication growth even when a crawl has hundreds of large forms.
+  let formBytes = 256 * 1024;
+  const seenForms = new Set<string>();
   return {
     source: snapshot.source,
     host: snapshot.host,
     fetchedAt: snapshot.fetchedAt,
-    pages: snapshot.pages.filter((page) => !page.noindex).map(({ url, title, text, noindex }) => ({ url, title, text, noindex })),
+    pages: snapshot.pages.filter((page) => !page.noindex).map(({ url, title, text, noindex, forms }) => {
+      const kept: FormExtract[] = [];
+      const page = new URL(url);
+      if (page.origin === origin && !page.username && !page.password && !isPrivatePath(page.pathname)) {
+        for (const entry of forms ?? []) {
+          const classified = classifyForm(entry, origin);
+          if (!classified.eligible) {
+            onFormOmitted?.({ pageUrl: url, reason: classified.reason ?? "The assistant does not support this form." });
+            continue;
+          }
+          const clean = form(entry, "$.forms");
+          // Hidden values and legacy constraints are unavailable in the snapshot. Do not equate them across pages.
+          const localOnly = clean.hasStepBaseValue ||
+            clean.inputs.some((field) => !field.disabled && (field.hidden || !field.nativeConstraints));
+          const identity = JSON.stringify([
+            classified.kind, classified.kind === "other" ? clean.heading : null,
+            clean.method, clean.action, clean.enctype ?? "application/x-www-form-urlencoded",
+            clean.inputs, localOnly ? url : null,
+          ]);
+          if (seenForms.has(identity)) continue;
+          const size = Buffer.byteLength(JSON.stringify(entry)) + 1;
+          if (size > formBytes) {
+            onFormOmitted?.({ pageUrl: url, reason: "The saved form inventory is full." });
+            continue;
+          }
+          formBytes -= size;
+          seenForms.add(identity);
+          kept.push(clean);
+        }
+      }
+      return { url, title, text, noindex, ...(kept.length ? { forms: kept } : {}) };
+    }),
     records: copyRecords(snapshot.records),
   };
 }
@@ -316,20 +379,51 @@ function records(value: unknown, path: string): RecordCollections {
 
 function form(value: unknown, path: string): FormExtract {
   const input = obj(value, path);
-  return {
+  const out: FormExtract = {
     method: str(input.method, `${path}.method`, 32),
     action: httpUrl(input.action, `${path}.action`),
     inputs: arr(input.inputs, `${path}.inputs`, MAX_FORM_INPUTS).map((item, i) => {
-      const field = obj(item, `${path}.inputs[${i}]`);
       const at = `${path}.inputs[${i}]`;
-      return {
+      const field = obj(item, at);
+      const result: FormInput = {
         name: strOrNull(field.name, `${at}.name`, 1024),
         type: str(field.type, `${at}.type`, 64),
         label: strOrNull(field.label, `${at}.label`, 2048),
         hidden: bool(field.hidden, `${at}.hidden`),
       };
+      for (const key of ["disabled", "required"] as const) {
+        if (field[key] !== undefined) result[key] = bool(field[key], `${at}.${key}`);
+      }
+      if (result.hidden) return result;
+      for (const key of ["min", "max", "autocomplete", "placeholder"] as const) {
+        if (field[key] !== undefined) result[key] = str(field[key], `${at}.${key}`, 256);
+      }
+      if (field.accessibleLabel !== undefined) result.accessibleLabel = str(field.accessibleLabel, `${at}.accessibleLabel`, 2048);
+      if (field.maxLength !== undefined) result.maxLength = int(field.maxLength, `${at}.maxLength`);
+      if (field.nativeConstraints !== undefined) {
+        const constraints = obj(field.nativeConstraints, `${at}.nativeConstraints`);
+        result.nativeConstraints = {};
+        for (const key of FORM_NATIVE_CONSTRAINTS) {
+          if (constraints[key] !== undefined) result.nativeConstraints[key] = str(constraints[key], `${at}.nativeConstraints.${key}`, 256);
+        }
+      }
+      if (field.options !== undefined) {
+        result.options = arr(field.options, `${at}.options`, 50).map((option, j) => {
+          const optionPath = `${at}.options[${j}]`;
+          const entry = obj(option, optionPath);
+          return { value: str(entry.value, `${optionPath}.value`, 256), label: str(entry.label, `${optionPath}.label`, 256) };
+        });
+      }
+      return result;
     }),
   };
+  for (const key of ["enctype", "submitLabel", "heading"] as const) {
+    if (input[key] !== undefined) out[key] = str(input[key], `${path}.${key}`, 2048);
+  }
+  for (const key of ["hasInlineHandler", "invalidAction", "unsupportedControls", "hasStepBaseValue"] as const) {
+    if (input[key] !== undefined) out[key] = bool(input[key], `${path}.${key}`);
+  }
+  return out;
 }
 
 function page(value: unknown, path: string): SnapshotPage {
