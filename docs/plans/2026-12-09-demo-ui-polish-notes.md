@@ -106,3 +106,13 @@ Juan asked for the release with "/rpi-release" and authorized finishing it after
 - Tag `v0.7.0` at `cf1d37f`; GitHub release https://github.com/juan294/retrofit/releases/tag/v0.7.0.
 - Rollback target: v0.6.0 `dpl_BsMkQSMJk7vqydWWcp3JQTPK7Adr`.
 - Next, each needing Juan's authorization by name: the v0.7.0 bundle download, the reinstall into `retrofit-demo/bakery-after-v0.7.0/` and the bakery redeploy. Film sign-off stays with Juan.
+
+## Bakery bundle download and reinstall (2026-12-09)
+
+Juan authorized the download and the reinstall ("go ahead with the bakery download and reinstall"). The redeploy was not authorized and was not done.
+
+- **Download:** from Juan's signed-in Chrome profile, the analysis page `/r/823905479d06a95d1ff539a18c196a9b` (the analysis used for the v0.6.0 download) served `bundle.zip` with HTTP 200, `application/zip`, 684,330 bytes, SHA-256 `01734d21…15da4`. Stored as `retrofit-demo/bundles/retrofit-demo-bakery.thecreativetoken.com-2026-12-09-v0.7.0.zip`, next to the unchanged v0.6.0 ZIP (`15fdc8aa…81d7`). All 71 entry paths are relative. Extracted to `retrofit-demo/bundle-extracted-v0.7.0/`; the v0.6.0 extraction is kept.
+- **Bundle comparison:** only the expected differences. The v0.7.0 bundle adds `site/assistant/retrofit-assistant.css`, `site/assistant/retrofit-widget.css` and `site/assistant/fonts/` (four WOFF2 files and two SIL OFL 1.1 license files), and changes `site/assistant/index.html`. The README adds those files to its list and the font license credit.
+- **Install:** `retrofit-demo/bakery-after-v0.7.0/` is a fresh `cp -Rp` of `bakery-before/` (identical by `diff -rq`, including the `.vercel` link to `demo-bakery`). `node tools/demo/install-bundle.mjs` exited 0. `public/bridge/partners.json` was set to Harbor's exact origin only. `.source-commit` records the bundle and analysis.
+- **Comparison with `bakery-after/`:** `vercel.json` and `public/bridge/partners.json` are identical. Only `public/assistant/index.html`, the two new style sheets and `public/assistant/fonts/` differ (plus the `.source-commit` marker). Every relative file reference in the installed `index.html` and style sheets resolves.
+- Next, needing Juan's authorization: the bakery redeploy from `bakery-after-v0.7.0/` and the booking check (runbook step 5). Film sign-off stays with Juan.

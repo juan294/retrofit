@@ -159,7 +159,7 @@
         "node tools/release/analyze-evidence.mjs cf1d37f --production .local/evidence/production/dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3/dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3 (ACCEPTED, 24 cases)"
       ],
       "rollback_deployment": "dpl_BsMkQSMJk7vqydWWcp3JQTPK7Adr",
-      "pending": "The bakery bundle download, reinstall and redeploy each need Juan's authorization; the bakery still serves its v0.6.0 install dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7."
+      "pending": "The v0.7.0 bundle is downloaded and installed into retrofit-demo/bakery-after-v0.7.0/ (not deployed). The bakery redeploy needs Juan's authorization; the bakery still serves its v0.6.0 install dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7."
     }
   ]
 }
