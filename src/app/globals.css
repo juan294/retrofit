@@ -2062,3 +2062,97 @@
     }
   }
 }
+
+@layer components {
+  .fi-score-view-link {
+    align-self: flex-start;
+    color: var(--fi-paper);
+    text-decoration: underline;
+  }
+  .fi-score-view-link:hover {
+    color: var(--fi-accent);
+  }
+  .fi-score-view-link:focus-visible {
+    outline-color: var(--fi-paper);
+  }
+
+  .fi-score-view {
+    container: score-view / size;
+    min-block-size: 100dvh;
+    block-size: 100dvh;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+  }
+  .fi-score-view .fi-nav {
+    justify-content: space-between;
+  }
+  .fi-score-certificate {
+    align-self: center;
+    justify-self: center;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    inline-size: min(calc(100% - 2 * var(--fi-page-pad)), 145rem);
+    margin-block: 1.25rem;
+    padding: clamp(16px, 3cqi, 80px);
+    gap: clamp(12px, 1.4cqb, 26px);
+    background: var(--fi-accent);
+  }
+  .fi-score-identity h1 {
+    margin-block-start: 0.25em;
+    font-size: clamp(24px, 3.5cqi, 100px);
+  }
+  .fi-score-identity .fi-published-host,
+  .fi-score-identity .fi-published-host > span {
+    font-size: inherit;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .fi-score-stamp {
+    width: clamp(78px, 8cqi, 200px);
+    background: var(--fi-paper);
+  }
+  .fi-score-stamp .fi-display {
+    font-size: clamp(11px, 1.2cqi, 30px);
+  }
+  .fi-score-stamp .fi-mono {
+    font-size: clamp(9px, 0.7cqi, 18px);
+  }
+  .fi-score-result,
+  .fi-score-empty,
+  .fi-score-checks,
+  .fi-score-record {
+    grid-column: 1 / -1;
+  }
+  .fi-score-result {
+    font-size: clamp(96px, min(30cqi, 38cqb), 960px);
+    line-height: 0.85;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  .fi-score-result small {
+    font-size: 0.22em;
+    letter-spacing: 0;
+  }
+  .fi-score-empty {
+    font-size: clamp(50px, 14cqi, 320px);
+  }
+  .fi-score-checks {
+    font-size: clamp(24px, 3.2cqi, 88px);
+  }
+  .fi-score-record {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem 1.5rem;
+    margin-block-start: 0.4em;
+    border-top: var(--fi-line) solid var(--fi-ink);
+    padding-block-start: 0.75em;
+    font-size: clamp(15px, 1.25cqi, 32px);
+  }
+  .fi-score-record a {
+    text-decoration: underline;
+    font-weight: 700;
+  }
+}

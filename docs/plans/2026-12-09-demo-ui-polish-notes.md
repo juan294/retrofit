@@ -37,7 +37,19 @@ Planner reads: the brief, `docs/plans/2026-12-08-agent-acts-demo{,-notes}.md`, `
 
 | Phase | Status | Candidate | Evidence |
 | --- | --- | --- | --- |
-| 1 | Not started | | |
+| 1 | Implemented and reviewed | Phase 1 gate commit | Sealed receipt and analyzer in the phase archive |
 | 2 | Not started | | |
 | 3 | Not started | | |
 | 4 | Not started | | |
+
+## Implementation handoff
+
+On 2026-12-09 Juan authorized all four phases in order, local integration into `develop` and removal of the task worktree. The accepted plan and its phase files were committed together as `2ab08ea` on top of `9534c1b`. Implementation uses `work/demo-ui-polish` at `/Users/juan/code/retrofit-worktrees/demo-ui-polish`. The project has no `.rpi/project/rpi-implement.md` overlay or declared override. Film approval and the production actions listed in Phase 4 belong to Juan.
+
+The integration checkout retains screenshots in `.local/design/demo-ui-polish/shots/` and each full verification receipt, sealed reports, log and analyzer result under `.local/design/demo-ui-polish/gates/`. The phase number and full commit identify each archived run. The gate database uses the project's disposable lifecycle on the local Docker Desktop daemon. Each test owns and stops its fixture servers.
+
+## Deviations
+
+Phase 1 uses the same stored check-count display on the report and the certificate. Review found duplicate count rules in the first version. Sharing `ChecksPassed` in `src/components/analysis/ScoreReport.tsx` addressed that finding while preserving the report's group breakdown. The simplify pass checked component reuse, route error handling, CSS and per-request reads. The null-score case keeps its report link.
+
+The score implementer owned the Phase 1 code and its tests. The integration owner reviewed the implementation and browser evidence independently. Two render cases and three browser stories demonstrated RED on the baseline. Focused logs are in `.local/design/demo-ui-polish/phase-1/`. The screenshot host and score come from the local published fixture. The production bakery remains a separate recording subject.
