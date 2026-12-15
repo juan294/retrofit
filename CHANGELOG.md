@@ -6,7 +6,7 @@ All notable changes to Retrofit are recorded here. The format follows [Keep a Ch
 
 ### Fixed
 
-- The Harbor tours demo asks Larch & Loaf Bakery about its opening hours, address, menu and prices, and whenever the visitor asks it to contact the bakery. Before, it often gave only a link to the bakery's page for these questions.
+- The Harbor tours guide is told to ask Larch & Loaf Bakery about its opening hours, address, menu and prices, and whenever the visitor asks it to ask or contact the bakery. Before, it often gave only a link to the bakery's page for these questions. Requests to the bakery still leave out the visitor's personal details.
 
 ## [0.7.0] - 2026-12-09
 

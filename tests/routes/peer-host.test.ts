@@ -215,7 +215,7 @@ describe("Harbor chat and bakery link", () => {
     }
   });
 
-  it("emits the exact installed bakery ref and consent label while preserving the conformance fixtures", () => {
+  it("emits the exact installed bakery ref, consent label and bakery triggers while preserving the conformance fixtures", () => {
     const manifest = JSON.parse(peerFile(PEER_FIXTURE_HOST, "/agent-manifest.json", local)!.body);
     expect(manifest.allowed_peers).toEqual(["https://retrofit.thecreativetoken.com", bakery]);
     expect(manifest.peer_policy.mode).toBe("closed");
@@ -233,6 +233,11 @@ describe("Harbor chat and bakery link", () => {
     expect(network.tools[0].instructions).toMatch(/site_127_0_0_1_3012[^\n]*asks you to ask or contact the bakery/);
     expect(network.tools[0].instructions).toContain("For a question, send the visitor's question.");
     expect(network.tools[0].instructions).toContain("If the bakery offers no table action for a table request, or the call fails, give the bakery's page");
+    expect(network.tools[0].instructions).not.toContain("If no table action is offered");
+    // The wider trigger keeps the privacy and once-per-turn limits for every request.
+    expect(network.tools[0].instructions).toContain("Ask only once per turn.");
+    expect(network.tools[0].instructions).toContain("In every request, leave out the visitor's name, email address, phone number, home address and any booking code.");
+    expect(network.tools[0].instructions).toContain("Never ask for personal details or offer the bakery's form in this chat.");
     expect(network.tools[0].instructions).toContain("the bakery's own window");
     expect(network.tools[0].instructions).toContain(bakery + "/");
     for (const variant of ["/harbor_loop.network.json", "/harbor_invalid.network.json"]) {
