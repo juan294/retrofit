@@ -4,6 +4,8 @@ This is the single release procedure for Retrofit. Native `rpi-release` delegate
 
 ## Present readiness
 
+Retrofit and Harbor have served v0.7.1 since 15 December 2026. Deployment `dpl_Bm2Vd52jbqVspoz348gLraktvMZC` runs merge `c647e12`. All 24 production checks passed. The owner checks, tag and GitHub Release are pending. The separate bakery installation remains on v0.7.0. [Deployment record](../plans/2026-12-15-record-id-performance-notes.md#production-deployment-of-v071) · [Release notes](2026-12-15-v0.7.1-notes.md)
+
 v0.1.0 (2026-11-20), v0.2.0 (2026-11-22, `7aa6eb1`), v0.3.0 (2026-11-28, `a585f14`) and v0.3.1 (2026-11-28, `9efc974`, deployment `dpl_3qyUAkdyp8jD4N9ugHSAWtLyo56q`) are released; the machine-readable record is `.rpi/release-profile.json`. v0.4.0 shipped score/v2 on 2026-11-28 at `3fb6789`, deployment `dpl_BSPKNwxqEj7AhKjAjHQ2xEP1gfTN`. Each production step of a release needs Juan's authorization by name.
 
 v0.5.0 (`3c3ec98`, deployment `dpl_2a3XaJE1kCpuFtYUf7fdSxRqA7HY`) was tagged on 2026-12-09. v0.6.0 shipped the confirmed form actions and the demo sites on 2026-12-09 at `792d46a`, deployment `dpl_Gb9A51NNwCGab8LfVpDdpenc2oNt`. See [its release notes](2026-12-09-v0.6.0-notes.md) for scope, accepted known issues and the rollback target.

@@ -2,13 +2,17 @@
 
 Deliver one 4K master, 1:57 long, with Juan explaining the project in his own words over actual browser footage. Open on Larch & Loaf Bakery. A visitor on the Harbor tour site wants lunch after a tour. By the end, Harbor can ask the bakery about its hours and help the visitor request a table. The bakery still uses the booking form we saw in the first shot.
 
-## Production status · 9 December 2026
+## Production status · 15 December 2026
+
+Retrofit and Harbor now run [v0.7.1](../plans/2026-12-15-record-id-performance-notes.md#production-deployment-of-v071) on `dpl_Bm2Vd52jbqVspoz348gLraktvMZC`. Harbor's updated instructions tell the guide when to ask the bakery. The bakery keeps its v0.7.0 installation.
+
+## Recording baseline · 9 December 2026
 
 The v0.6.0 before and after takes are recorded. The three v0.7.0 retakes show the full-screen score, the installed assistant and Harbor. Use the existing footage for the original bakery and its private preview. Wait for the release operator’s cues before recording the new screens. [Deployment and recording record](../plans/2026-12-08-agent-acts-demo-notes.md)
 
 | Destination | Recording baseline |
 | --- | --- |
-| Retrofit and Harbor | Both serve v0.7.0 commit `cf1d37f` at `dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3`. Harbor’s network links to the bakery. |
+| Retrofit and Harbor | Both served v0.7.0 commit `cf1d37f` at `dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3` for the December 9 baseline. Harbor’s network links to the bakery. |
 | Bakery | Before deployment `dpl_6PyFsRQaPkwNwyP6XD9ohFq9qm51` scored 40. Installed deployment `dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7` scored 71. The v0.7.0 reinstall `dpl_Dy4XyN7FotKZtBSHdd3pn79FC5Z6` now serves the bakery and its assistant at https://demo-bakery.thecreativetoken.com/assistant/. The saved report shows 10 of 15 checks passed. [Published report](https://retrofit.thecreativetoken.com/s/demo-bakery.thecreativetoken.com) |
 
 ## When to roll

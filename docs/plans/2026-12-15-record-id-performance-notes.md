@@ -1,6 +1,6 @@
 # Record ID performance implementation
 
-[2026-12-15-record-id-performance.md](2026-12-15-record-id-performance.md) has one phase. Juan approved all phases, local integration into `develop` and removal of the task branch. No publication or deployment.
+[2026-12-15-record-id-performance.md](2026-12-15-record-id-performance.md) has one phase. Juan approved all phases, local integration into `develop` and removal of the task branch. The [production deployment](#production-deployment-of-v071) had separate approval.
 
 ## Phase 1
 
@@ -64,4 +64,17 @@ The combined source passed the paired comparison again. For 1,000 same-name SKUs
 
 The merge `b2ebd5fc0168f5faae796e21f3505953206cfb67` passed the 501 focused tests. The full gate passed 14 of 15 checks. The evidence analyzer rejected the commit because `rpi-installation` exited 2. All 232 browser cases completed as expected and the database wrapper verified removal. The private evidence directory retains `verification-2.json`, `analysis-2.log` and `gate-2-reports/`.
 
-The commit containing the updated handoff follows the separate tooling sync. Its full SHA is recorded by the local gate in `.rpi/local/verification.json` and `.local/evidence/current/attempt.json`. Verify that both name the integration tip. Require all 15 checks, evidence acceptance and verified database teardown on this commit before the local fast-forward. Confirm the same commit on `develop`, then remove both merged task branches. No separate worktree was created for the performance change.
+After the tooling sync, `7bb28bed9299ca3b2f3f4cacd5f7695f123d80a4` passed all 15 checks. The analyzer accepted all 2,424 required cases. The database wrapper confirmed teardown and lock release. Local `develop` advanced to this commit and both merged task branches were removed. The final integration reports are in `.local/runs/record-ids-317db34/gate-3-reports/`.
+
+## Production deployment of v0.7.1
+
+On 15 December 2026 Juan authorized a backup check, one production push and one run of the 24 live checks. The [release notes](../release/2026-12-15-v0.7.1-notes.md) include both Harbor changes, compatibility limits and accepted issues. The optional project overlay `.rpi/project/rpi-release.md` was absent. No procedure overrides applied.
+
+- The tested merge `c647e123dce94803365b1d4146309a8d695fa362` has first parent `cf1d37f2edfc86a6e86236e0257bee28795aa179` and second parent `914ad84010fa6f3d28d41f2ad5b69b01c47d9e6a`. The [develop run](https://github.com/juan294/retrofit/actions/runs/49491177056) passed before promotion. Source review and the local security checks for both branch comparisons found no actionable issues.
+- The detached merge passed all 15 local checks, including 2,601 unit tests, 125 database tests, three performance tests and 232 browser outcomes. The analyzer accepted all 2,424 required cases without exceptions. Statement coverage reached 93.69% and branch coverage reached 87.89%. The gate removed its database and released the test ports.
+- The merge benchmark measured 151.694 ms before and 3.978 ms after for 1,000 same-name SKUs (38.14×). The distinct-name case measured 1.02×. These figures apply to synthetic page extraction.
+- Supabase reported the 15 December physical backup complete. No migration, Auth change, environment change or bakery reinstall was necessary. The single push to `main` deployed `dpl_Bm2Vd52jbqVspoz348gLraktvMZC` to Retrofit and Harbor. [Main CI](https://github.com/juan294/retrofit/actions/runs/49495238057) passed all 35 steps on the first attempt for this merge. Vercel created no Preview deployment.
+- The production analyzer accepted all 24 cases at 09:16 Madrid time. The deployment URL and both aliases matched the same deployment before and after the checks. All 14 browser tests passed on their first attempt, including two live model cases. Five concurrent analyses completed in 15.95 seconds. The sign-in check used the SES simulator.
+- Real inbox sign-in, the owner’s claim, publication and embedded badge checks, final acceptance, the annotated tag and the GitHub Release remain pending.
+
+The local evidence is in `.local/release/v0.7.1/`. The production reports are in `.local/evidence/production/dpl_Bm2Vd52jbqVspoz348gLraktvMZC/`. The [rollback procedure](../release/2026-12-15-v0.7.1-notes.md#rollback) targets v0.7.0 deployment `dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3` and requires Juan’s approval.

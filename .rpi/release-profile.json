@@ -169,7 +169,15 @@
   ],
   "prepared_release": {
     "version": "v0.7.1",
-    "status": "release-candidate: Wave A gate on the local main merge",
+    "status": "deployed, awaiting owner checks and publication",
+    "commit": "c647e123dce94803365b1d4146309a8d695fa362",
+    "date": "2026-12-15",
+    "deployment": "dpl_Bm2Vd52jbqVspoz348gLraktvMZC",
+    "deployment_authorized": true,
+    "evidence": [
+      "docs/plans/2026-12-15-record-id-performance-notes.md#production-deployment-of-v071",
+      "node tools/release/analyze-evidence.mjs c647e123dce94803365b1d4146309a8d695fa362 --production .local/evidence/production/dpl_Bm2Vd52jbqVspoz348gLraktvMZC (ACCEPTED, 24 cases)"
+    ],
     "notes": "docs/release/2026-12-15-v0.7.1-notes.md",
     "rollback_deployment": "dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3",
     "production_release_authorized": false
