@@ -496,8 +496,32 @@ function recordFields(type: string, node: { [key: string]: JsonValue }): Fields 
 class RecordBuilder {
   readonly records: RecordCollections = {};
   private readonly contents = new Map<string, string>();
+  private readonly collisions = new Map<string, { next: number; seen: Set<string> }>();
 
   constructor(private readonly url: string) {}
+
+  /** Return the first free ID, or null if identical content precedes that gap. */
+  private generatedId(collection: string, base: string, content: string): string | null {
+    const key = `${collection}\n${base}`;
+    const first = this.contents.get(key);
+    if (first === undefined) return base;
+    if (first === content) return null;
+
+    // Only index the contiguous prefix. A site may supply an explicit -3 while -2 is still free.
+    let group = this.collisions.get(key);
+    if (!group) {
+      group = { next: 2, seen: new Set() };
+      this.collisions.set(key, group);
+    }
+    if (group.seen.has(content)) return null;
+    for (;;) {
+      const id = `${base}-${group.next++}`;
+      const existing = this.contents.get(`${collection}\n${id}`);
+      group.seen.add(existing ?? content);
+      if (existing === undefined) return id;
+      if (existing === content) return null;
+    }
+  }
 
   add(collection: string, type: string, node: { [key: string]: JsonValue }, fields: Fields): void {
     const clean: Record<string, string | string[]> = {};
@@ -515,11 +539,9 @@ class RecordBuilder {
         .update(JSON.stringify([type, name, this.url, name ? "" : content]))
         .digest("hex")
         .slice(0, 16);
-      id = `${type.toLowerCase().slice(0, 100)}-${hash}`;
-      for (let n = 2; this.contents.has(`${collection}\n${id}`); n += 1) {
-        if (this.contents.get(`${collection}\n${id}`) === content) return;
-        id = `${type.toLowerCase().slice(0, 100)}-${hash}-${n}`;
-      }
+      const generated = this.generatedId(collection, `${type.toLowerCase().slice(0, 100)}-${hash}`, content);
+      if (generated === null) return;
+      id = generated;
     }
     this.contents.set(`${collection}\n${id}`, content);
     bucket.push({ id, type: type.slice(0, 200), url: this.url, ...clean } as SiteRecord);

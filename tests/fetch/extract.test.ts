@@ -389,3 +389,58 @@ it("uses the visible button label without recording the submit value", () => {
   expect(forms[0]?.submitLabel).toBe("Book a table");
   expect(JSON.stringify(forms)).not.toContain("internal-command");
 });
+
+describe("record ID collisions", () => {
+  const base = "product-66f609e61572f751";
+  const shirt = (sku: string, id?: string) => ({ "@type": "Product", name: "T-shirt", sku, "@id": id });
+  const a = shirt("A"), c = shirt("C"), d = shirt("D");
+  const ordered = [[base, "A"], [base + "-2", "C"], [base + "-3", "D"]];
+
+  function read(items: unknown[], source = "https://shop.example/") {
+    const html = ld({ "@type": "ItemList", itemListElement: items });
+    return extractPage({ url: source, html, headers: {} }).records;
+  }
+
+  it.each([
+    { reason: "a duplicate consumes no suffix", items: [a, c, c, d, a], expected: ordered },
+    { reason: "an explicit suffix counts when reached", items: [a, shirt("C", base + "-2"), c, d], expected: ordered },
+    { reason: "an occupied ID keeps its first writer", items: [a, c, shirt("D", base + "-2"), d], expected: ordered },
+    {
+      reason: "a gap before matching explicit content is filled first",
+      items: [shirt("C", base + "-3"), a, c, d],
+      expected: [[base + "-3", "C"], [base, "A"], [base + "-2", "C"], [base + "-4", "D"]],
+    },
+  ])("$reason", ({ items, expected }) => {
+    expect(read(items).products?.map(r => [r.id, r.sku])).toEqual(expected);
+  });
+
+  it("isolates collections, names and pages and indexes late explicit inserts", () => {
+    const classAt = (startDate: string) => ({ "@type": "Event", name: "Workshop", startDate });
+    const first = classAt("2026-12-01"), second = classAt("2026-12-02");
+    const hat = { ...a, name: "Hat" };
+    const items = [a, first, hat, c, second, shirt("D", base + "-3"), second, d,
+      { ...hat, sku: "C" }, shirt("E"), { ...first, "@id": base + "-3" }];
+    const result = read(items);
+    const hatId = result.products![1]!.id;
+    expect(hatId).not.toBe(base);
+    expect(result.products?.map(r => r.id)).toEqual([base, hatId, base + "-2", base + "-3", hatId + "-2", base + "-4"]);
+    const eventId = result.events![0]!.id;
+    expect(result.events?.map(r => r.id)).toEqual([eventId, eventId + "-2", base + "-3"]);
+    expect(read(items, "https://shop.example/other").products?.[0]?.id).not.toBe(base);
+    expect(read(items)).toEqual(result);
+  });
+
+  it("starts a fresh sequence after excluding a noindex page", () => {
+    const input = { url: "https://shop.example/", html: ld([a, c]) };
+    expect(extractPage({ ...input, headers: { "x-robots-tag": "noindex" } }).records).toEqual({});
+    expect(extractPage({ ...input, headers: {} }).records.products?.map(r => r.id)).toEqual([base, base + "-2"]);
+  });
+
+  it("falls back to content for unnamed products and ignores overlong explicit IDs", () => {
+    const unnamed = { "@type": "Product", sku: "A" };
+    const records = read([unnamed, unnamed, { ...unnamed, sku: "B" }, shirt("A", "x".repeat(201)), c]);
+    expect(records.products?.map(r => r.sku)).toEqual(["A", "B", "A", "C"]);
+    expect(records.products?.[1]?.id).toMatch(/^product-[a-f0-9]{16}$/);
+    expect(records.products?.slice(2).map(r => r.id)).toEqual([base, base + "-2"]);
+  });
+});
