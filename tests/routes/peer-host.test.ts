@@ -228,6 +228,11 @@ describe("Harbor chat and bakery link", () => {
     expect(network.tools[0].tools).toEqual(["tour_specialist", ref]);
     expect(network.link_labels).toEqual({ [ref]: "Larch & Loaf Bakery" });
     expect(network.tools[0].instructions).toMatch(/site_127_0_0_1_3012.*lunch.*coffee/);
+    // Questions about the bakery itself, and direct requests to ask it, go to the bakery instead of a link.
+    expect(network.tools[0].instructions).toMatch(/site_127_0_0_1_3012[^\n]*opening hours/);
+    expect(network.tools[0].instructions).toMatch(/site_127_0_0_1_3012[^\n]*asks you to ask or contact the bakery/);
+    expect(network.tools[0].instructions).toContain("For a question, send the visitor's question.");
+    expect(network.tools[0].instructions).toContain("If the bakery offers no table action for a table request, or the call fails, give the bakery's page");
     expect(network.tools[0].instructions).toContain("the bakery's own window");
     expect(network.tools[0].instructions).toContain(bakery + "/");
     for (const variant of ["/harbor_loop.network.json", "/harbor_invalid.network.json"]) {
