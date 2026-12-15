@@ -4,13 +4,15 @@ All notable changes to Retrofit are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-15
+
 ### Changed
 
 - Retrofit extracts product records faster on pages where many variants share a name. Each variant keeps the same record ID and position in the list.
 
 ### Fixed
 
-- The Harbor tours guide is told to ask Larch & Loaf Bakery about its opening hours, address, menu and prices, and whenever the visitor asks it to ask or contact the bakery. Before, it often gave only a link to the bakery's page for these questions. Requests to the bakery still leave out the visitor's personal details.
+- The Harbor tours guide is told to ask Larch & Loaf Bakery about its opening hours, address, menu and prices, and whenever the visitor asks it to ask or contact the bakery. Before, it often gave only a link to the bakery's page for these questions. The instructions tell the guide to leave the visitor's personal details out of every request.
 
 ## [0.7.0] - 2026-12-09
 
@@ -150,6 +152,7 @@ First public release, live at https://retrofit.thecreativetoken.com.
 - S3: a visitor's EU Otari key is sent to Otari's US host and gets HTTP 421; the free path is not affected.
 - S4: some vendored runtime text is below WCAG AA contrast; the runtime's action review dialog is untested in dark mode.
 
+[0.7.1]: docs/release/2026-12-15-v0.7.1-notes.md
 [0.7.0]: docs/release/2026-12-09-v0.7.0-notes.md
 [0.6.0]: https://github.com/juan294/retrofit/releases/tag/v0.6.0
 [0.5.0]: https://github.com/juan294/retrofit/releases/tag/v0.5.0

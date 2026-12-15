@@ -166,5 +166,12 @@
         "evidence": "docs/plans/2026-12-09-demo-ui-polish-notes.md"
       }
     }
-  ]
+  ],
+  "prepared_release": {
+    "version": "v0.7.1",
+    "status": "release-candidate: Wave A gate on the local main merge",
+    "notes": "docs/release/2026-12-15-v0.7.1-notes.md",
+    "rollback_deployment": "dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3",
+    "production_release_authorized": false
+  }
 }
