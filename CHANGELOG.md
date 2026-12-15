@@ -4,6 +4,10 @@ All notable changes to Retrofit are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Changed
+
+- Retrofit extracts product records faster on pages where many variants share a name. Each variant keeps the same record ID and position in the list.
+
 ### Fixed
 
 - The Harbor tours guide is told to ask Larch & Loaf Bakery about its opening hours, address, menu and prices, and whenever the visitor asks it to ask or contact the bakery. Before, it often gave only a link to the bakery's page for these questions. Requests to the bakery still leave out the visitor's personal details.
