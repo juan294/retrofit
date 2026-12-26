@@ -32,7 +32,7 @@ export const robotsKey = (origin: string) => `robots:${origin}`;
 export function createRobots(deps: RobotsDeps): Robots {
   const clock = deps.clock ?? systemClock;
   const inflight = new Map<string, Promise<RobotsRecord>>();
-  // Every hop calls check() and then crawlDelay() on the same text; keep the last parse.
+  // Successive hops often use the same origin and text. Keep the last parse.
   // A Crawl-delay applies from the robots.txt request on: the pacer measures it from the host's latest request.
   let last: { readonly robotsUrl: string; readonly text: string; readonly rules: ReturnType<typeof robotsParser> } | undefined;
 
@@ -77,14 +77,10 @@ export function createRobots(deps: RobotsDeps): Robots {
     async check(url, opts) {
       const record = await load(url, opts ?? {});
       if (record.kind === "unavailable") throw new RobotsUnavailable(url.host, new Date(record.retryAt));
-      if (record.kind === "rules" && rulesFor(record.text, `${url.origin}/robots.txt`).isAllowed(url.href, ROBOTS_AGENT) === false) {
-        throw new RobotsBlocked(url.host);
-      }
-    },
-    async crawlDelay(origin) {
-      const record = await deps.store.get<RobotsRecord>(robotsKey(origin));
-      if (record?.kind !== "rules") return undefined;
-      return rulesFor(record.text, `${origin}/robots.txt`).getCrawlDelay(ROBOTS_AGENT);
+      if (record.kind === "allow") return undefined;
+      const rules = rulesFor(record.text, `${url.origin}/robots.txt`);
+      if (rules.isAllowed(url.href, ROBOTS_AGENT) === false) throw new RobotsBlocked(url.host);
+      return rules.getCrawlDelay(ROBOTS_AGENT);
     },
   };
 }

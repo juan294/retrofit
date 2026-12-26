@@ -1,5 +1,5 @@
 import { visitorTexts } from "../analysis/texts";
-import { NotPublicError, RobotsBlocked, RobotsUnavailable } from "../fetch/errors";
+import { CrawlClockError, HomeAddressError, HomeUnavailable, InvalidRedirect, NotPublicError, RobotsBlocked, RobotsUnavailable, TooManyRedirects } from "../fetch/errors";
 import { crawlSite, LeaseLost } from "../fetch/crawl";
 import type { FetchContext } from "../fetch/http";
 import type { Snapshot } from "../snapshot/types";
@@ -16,6 +16,9 @@ export interface WorkerDeps<R = unknown> extends JobDeps {
 export type WorkerOutcome = "ready" | "failed" | "joined" | "lease-lost" | "busy" | "skipped";
 
 export function failureFor(e: unknown): CrawlFailure {
+  if (e instanceof HomeUnavailable) return { code: e.code, message: visitorTexts.homeUnavailable, retryAt: e.retryAt.toISOString() };
+  if (e instanceof HomeAddressError || e instanceof TooManyRedirects || e instanceof InvalidRedirect) return { code: "home_address", message: visitorTexts.homeAddress };
+  if (e instanceof CrawlClockError) return { code: e.code, message: visitorTexts.unavailable };
   if (e instanceof RobotsBlocked) return { code: "robots_blocked", message: visitorTexts.robotsBlocked };
   if (e instanceof RobotsUnavailable) return { code: "robots_unavailable", message: "Retrofit could not read this site's robots rules, so it stopped.", retryAt: e.retryAt.toISOString() };
   if (e instanceof NotPublicError) return { code: "not_public", message: visitorTexts.notPublic };

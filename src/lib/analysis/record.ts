@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Config } from "@/lib/config";
-import { isQueueExpired, readJobMarkingStale, type CrawlFailure, type CrawlJob, type JobDeps } from "@/lib/crawl/jobs";
+import { homeRetryAt, legacyHomeFailure, isQueueExpired, readJobMarkingStale, type CrawlFailure, type CrawlJob, type JobDeps } from "@/lib/crawl/jobs";
 import type { Snapshot } from "@/lib/snapshot/types";
 import type { Store } from "@/lib/store/types";
 import { setAccountAnalysisHost } from "./account-list";
@@ -102,6 +102,7 @@ export function isExpired(a: Pick<Analysis, "expiresAt">, now: number): boolean 
 }
 
 function failureView(f: CrawlFailure | undefined): VisitorFailure {
+  if (f?.code === "home_unavailable" && homeRetryAt(f) === null) return { code: "unavailable", message: visitorTexts.unavailable };
   const code = f?.code ?? "unavailable";
   const retryAt = f?.retryAt ? new Date(f.retryAt) : undefined;
   const valid = retryAt && !Number.isNaN(retryAt.getTime()) ? retryAt : undefined;
@@ -123,7 +124,11 @@ export async function readAnalysisView<R>(deps: JobDeps, analysis: Analysis<R>):
   if (isExpired(analysis, now)) {
     return { status: "expired", step: "expired", failure: { code: "expired", message: visitorTexts.expired(new Date(analysis.expiresAt)) }, analysis };
   }
-  if (analysis.snapshot !== undefined) return { status: "ready", step: "ready", analysis };
+  if (analysis.snapshot !== undefined) {
+    const failure = legacyHomeFailure(analysis.snapshot, analysis.readyAt ?? analysis.createdAt);
+    if (failure) return { status: "failed", step: "failed", failure: failureView(failure), analysis };
+    return { status: "ready", step: "ready", analysis };
+  }
 
   const job = await readJobMarkingStale<Snapshot, R>(deps, analysis.jobId, { followJoins: false });
   if (!job) {

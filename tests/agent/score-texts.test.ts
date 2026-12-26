@@ -27,6 +27,17 @@ type Agent = { name: string; instructions?: string };
 const guide = () => JSON.stringify((JSON.parse(read("public/retrofit_guide.network.json")) as { tools?: Agent[] }).tools ?? null);
 
 describe("the published score texts", () => {
+  it("distinguishes a timed outage from an address that needs correction on both surfaces", () => {
+    const correction = "Retrofit could not read this site. Check that the address opens in a browser. Ask the user for a corrected address before trying once more.";
+    expect(agentTexts.crawl_error).toBe(correction);
+    for (const section of [surface1, surface2]) {
+      expect(section).toContain(`"${correction}"`);
+      expect(section).not.toContain("works only over http");
+    }
+    expect(surface1).toContain('"The home page is temporarily unavailable. Try again after {retryAt}."');
+    expect(surface2).toContain('"The home page is temporarily unavailable. Tell the user to try again after {retryAt} (in {retryAfterSeconds} seconds)."');
+  });
+
   // Fails if /bot or the tool publishes another text than the contract's.
   it("are the contract's, word for word", async () => {
     const action = await toolDescription();

@@ -1,3 +1,4 @@
+import { json, report, running } from "./score-replies";
 // Retrofit's shared score_site action (public/bridge/bridge-actions.js). Partner sites that
 // call retrofit_guide load Retrofit's action bridge in a hidden frame; the bridge registers
 // this module's actions and shares the ones whose callerOrigins match the caller
@@ -35,6 +36,7 @@ async function entriesOf(moduleUrl: string): Promise<Entry[]> {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -54,13 +56,7 @@ describe("Retrofit's action bridge shares score_site", () => {
   });
 
   it("asks Retrofit's own score API from the bridge frame and maps a ready answer", async () => {
-    const body = {
-      status: "ready",
-      scoreVersion: "score/v2",
-      host: "bakery.example",
-      score: 62,
-      checks: Array.from({ length: 16 }, (_, i) => ({ id: `c${i}`, group: "g", weight: 1, result: "pass", rule: "r", evidence: "e" })),
-    };
+    const body = bridgeReport();
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);
     const [shared] = await entriesOf(bridgeModuleUrl);
@@ -103,20 +99,13 @@ describe("a partner network that runs retrofit_guide gets website_score_site", (
   });
 });
 
+const bridgeReport = () => report({ url: "https://bakery.example/", finalUrl: "https://bakery.example/", host: "bakery.example", score: 62 });
+
 describe("score_site polls inside one bridge call", () => {
   // The runtime opens a new bridge frame for every partner call (runtime/action-transport.js), so state kept
   // between calls is lost. The shared action waits and asks again within one call instead, below the caller's
   // 180 s execute timeout.
-  const running = () => new Response(JSON.stringify({ status: "running" }), { status: 202, headers: { "content-type": "application/json" } });
-  const ready = () =>
-    new Response(
-      JSON.stringify({ status: "ready", scoreVersion: "score/v2", host: "bakery.example", score: 62, checks: Array.from({ length: 16 }, (_, i) => ({ id: `c${i}` })) }),
-      { status: 200, headers: { "content-type": "application/json" } },
-    );
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  const ready = () => json(200, bridgeReport());
 
   async function runWith(answers: (() => Response)[]) {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -143,6 +132,43 @@ describe("score_site polls inside one bridge call", () => {
     expect(calls[2]! - calls[1]!).toBeGreaterThanOrEqual(20_000);
   });
 
+  it("stops polling when a running score encounters a timed home refusal", async () => {
+    const body = { status: "error", error: "unavailable", retryAt: "2026-12-27T00:00:05.321Z", retryAfterSeconds: 1, message: "do not echo" };
+    const outage = () => new Response(JSON.stringify(body), { status: 503, headers: { "Retry-After": "1" } });
+    const { result, calls } = await runWith([running, outage, ready]);
+    expect(calls).toEqual([0, 20_000]);
+    expect(result).toEqual({
+      ok: false, status: "error", error: "unavailable", retryAfterSeconds: 1,
+      reason: "The home page is temporarily unavailable. Tell the user to try again after 2026-12-27T00:00:05.321Z (in 1 second).",
+    });
+  });
+
+  it.each(["message", "header"])("will not poll after a 202 missing the %s", async (missing) => {
+    const body = { status: "running", retryAfterSeconds: 20, message: missing === "message" ? undefined : "running" };
+    const invalid = () => new Response(JSON.stringify(body), { status: 202, headers: missing === "header" ? {} : { "Retry-After": "20" } });
+    const { result, calls } = await runWith([invalid, ready]);
+    expect(calls).toEqual([0]);
+    expect(result.error).toBe("unexpected_response");
+  });
+
+  it("does not poll on a malformed running answer", async () => {
+    const invalid = () => new Response(JSON.stringify({ status: "running", retryAfterSeconds: 1 }), { status: 202 });
+    const { result, calls } = await runWith([invalid, ready]);
+    expect(calls).toEqual([0]);
+    expect(result.error).toBe("unexpected_response");
+    expect(result.reason).toContain(new URL("../", bridgeModuleUrl).href);
+  });
+
+  it("requires a user-supplied correction after one 502 and makes no follow-up call", async () => {
+    const refused = () => new Response(JSON.stringify({ status: "error", error: "crawl_error", message: "do not echo" }), { status: 502 });
+    const { result, calls } = await runWith([refused, ready]);
+    expect(calls).toEqual([0]);
+    expect(result).toEqual({
+      ok: false, status: "error", error: "crawl_error",
+      reason: "Retrofit could not read this site. Check that the address opens in a browser. Ask the user for a corrected address before trying once more.",
+    });
+  });
+
   it("stops within the caller's execute timeout and tells the model not to call again", async () => {
     const { result, calls, elapsed } = await runWith([running]);
     expect(result).toMatchObject({ ok: false, status: "running", reason: "The score is still running after several checks. Tell the user to try again in a few minutes." });
@@ -154,7 +180,7 @@ describe("score_site polls inside one bridge call", () => {
 
 describe("the page's own score_site keeps one request per call", () => {
   it("returns running after one request, for the model to call again", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ status: "running" }), { status: 202 }));
+    const fetchMock = vi.fn(async () => running());
     vi.stubGlobal("fetch", fetchMock);
     const [local] = await entriesOf(siteModuleUrl);
     const result = await local!.execute({ url: "bakery.example" }, { requestId: "l1" });

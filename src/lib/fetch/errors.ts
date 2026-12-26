@@ -11,6 +11,14 @@ export class NotPublicError extends Error {
   }
 }
 
+/** A malformed Location, distinct from a well-formed target refused by the network guard. */
+export class InvalidRedirect extends NotPublicError {
+  constructor() {
+    super("invalid redirect target");
+    this.name = "InvalidRedirect";
+  }
+}
+
 export class RobotsBlocked extends Error {
   readonly code = "robots_blocked" as const;
   constructor(readonly host: string) {
@@ -27,6 +35,32 @@ export class RobotsUnavailable extends Error {
   ) {
     super(`robots.txt on ${host} could not be read; retry after ${retryAt.toISOString()}`);
     this.name = "RobotsUnavailable";
+  }
+}
+
+export const HOME_RETRY_SECONDS = 120;
+
+export class HomeUnavailable extends Error {
+  readonly code = "home_unavailable" as const;
+  constructor(readonly retryAt: Date) {
+    super("The home page is temporarily unavailable");
+    this.name = "HomeUnavailable";
+  }
+}
+
+export class HomeAddressError extends Error {
+  readonly code = "home_address" as const;
+  constructor() {
+    super("The home page address did not return a successful response");
+    this.name = "HomeAddressError";
+  }
+}
+
+export class CrawlClockError extends Error {
+  readonly code = "unavailable" as const;
+  constructor() {
+    super("The crawl clock is unavailable");
+    this.name = "CrawlClockError";
   }
 }
 

@@ -12,7 +12,7 @@ export interface StartControllerOptions {
   readonly clearTimer?: (id: unknown) => void;
   readonly onState: (s: StartState) => void;
   /** The result of each start, never after dispose. After a success the state stays busy (the page navigates). */
-  readonly onResult: (r: AnalysisRequestResult) => void;
+  readonly onResult: (r: AnalysisRequestResult, submittedUrl: string) => void;
 }
 
 export interface StartController {
@@ -56,7 +56,7 @@ export function createStartController(o: StartControllerOptions): StartControlle
       inFlight = false;
       if (abort.signal.aborted) return;
       o.onState({ busy: r.ok, waiting: null });
-      o.onResult(r);
+      o.onResult(r, url);
     });
   }
 

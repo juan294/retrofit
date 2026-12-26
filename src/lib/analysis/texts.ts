@@ -41,6 +41,8 @@ export const visitorTexts = {
   dailyLimit: "Retrofit reached today's analysis limit. Try again tomorrow.",
   queueExpired: "Retrofit is too busy right now. Try again in a few minutes.",
   notPublic: "This address is not a public website.",
+  homeUnavailable: "The home page is temporarily unavailable.",
+  homeAddress: "Retrofit could not read this home page. Check the address in a browser and correct it before trying again.",
   crawlError: "Retrofit could not read this site.",
   expired: (expiresAt: Date) => `This preview expired on ${formatDate(expiresAt)}. Analyze the site again.`,
   otherBrowser: "This preview belongs to another browser. Analyze the site again to get your own.",
@@ -67,6 +69,10 @@ export function visitorFailure(code: string, o: { retryAt?: Date } = {}): string
       return o.retryAt ? visitorTexts.robotsUnavailable(o.retryAt) : visitorTexts.unavailable;
     case "not_public":
       return visitorTexts.notPublic;
+    case "home_unavailable":
+      return o.retryAt ? visitorTexts.homeUnavailable : visitorTexts.unavailable;
+    case "home_address":
+      return visitorTexts.homeAddress;
     case "crawl_error":
       return visitorTexts.crawlError;
     case "queue_expired":
@@ -118,8 +124,9 @@ export const agentTexts = {
     const r = retryParts(retryAfterSeconds, retryAt);
     return `Retrofit could not read this site's robots rules, so it stopped. Call again after ${r.time} UTC (in ${r.minutes} minutes) with the same URL.`;
   },
+  homeUnavailable: (at: Date) => `The home page is temporarily unavailable. Try again after ${at.toISOString()}.`,
   crawl_error:
-    "Retrofit could not read this site. It did not answer in time, redirected too many times or refused the connection. Check that the address opens in a browser. If the site works only over http, call again once with an address that starts with http://.",
+    "Retrofit could not read this site. Check that the address opens in a browser. Ask the user for a corrected address before trying once more.",
   stale: "This score took too long. Call again now with the same URL to start a new one.",
   queue_expired: "Retrofit is too busy right now. Try again in a few minutes.",
   client_limit: (limit: number, retryAfterSeconds: number, retryAt: Date) => {

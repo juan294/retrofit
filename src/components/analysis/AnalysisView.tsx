@@ -16,7 +16,8 @@ import { SaveReportButton } from "./SaveReportButton";
 import { SignInForm } from "../SignInForm";
 import { buttonState } from "../useOneAtATime";
 import { ScoreReport, type ReportView } from "./ScoreReport";
-import { localizeRetry } from "./retry-time";
+import { retryMessage } from "./retry-time";
+import { useRetryDeadline } from "./useRetryDeadline";
 import { COUNTING_ATTEMPTS } from "./request";
 import { createStartController, type StartController, type StartState } from "./start-controller";
 import { pollAction, pollDelay } from "./poll";
@@ -166,8 +167,8 @@ function ReadyReport({ id, report, canSave }: { id: string; report: Report; canS
   );
 }
 
-/** Failures that a new analysis of the same address can fix. Retry is hidden until any retryAt has passed. */
-const RETRYABLE = new Set(["stale", "queue_expired", "crawl_error", "robots_unavailable", "unavailable", "expired", "counting"]);
+/** Failures that a new analysis of the same address can fix. An address error needs a correction first. */
+const RETRYABLE = new Set(["stale", "queue_expired", "crawl_error", "home_unavailable", "robots_unavailable", "unavailable", "expired", "counting"]);
 
 function AnalysisFailure({ failure, inputOrigin }: { failure: Failure; inputOrigin: string }) {
   const router = useRouter();
@@ -188,13 +189,14 @@ function AnalysisFailure({ failure, inputOrigin }: { failure: Failure; inputOrig
     return () => controller.dispose();
   }, [autoRetry, inputOrigin, router]);
   const shown = retryError ?? failure;
+  const blocked = useRetryDeadline(shown.retryAt);
   return (
     <div className="fi-analysis-failure">
       <Notice tone="action" title="Analysis stopped" role="alert">
-        <p>{waiting ?? localizeRetry(shown.message, shown.retryAt)}</p>
+        <p>{waiting ?? retryMessage(shown, blocked)}</p>
         <div className="fi-analysis-recovery">
-          {RETRYABLE.has(failure.code) && !(failure.retryAt && Date.parse(failure.retryAt) > Date.now()) ? (
-            <Button onClick={() => busy || starts.current?.start(inputOrigin)} {...buttonState(true, busy)}>
+          {RETRYABLE.has(failure.code) && shown.code !== "home_address" ? (
+            <Button onClick={() => busy || blocked || starts.current?.start(inputOrigin)} {...buttonState(true, busy || blocked)}>
               {busy ? "Starting…" : failure.code === "expired" ? "Analyze again" : "Retry"}
             </Button>
           ) : null}

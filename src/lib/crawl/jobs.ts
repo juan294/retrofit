@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { visitorTexts } from "../analysis/texts";
+import { HOME_RETRY_SECONDS } from "../fetch/errors";
 import { SCORE_VERSION } from "../score/definitions";
 import type { Config } from "../config";
 import type { Clock, Store } from "../store/types";
@@ -62,7 +63,10 @@ export function newJobId(): string {
 }
 
 export async function getJob<S, R>(store: Store, id: string): Promise<CrawlJob<S, R> | null> {
-  return store.get<CrawlJob<S, R>>(jobKey(id));
+  const job = await store.get<CrawlJob<S, R>>(jobKey(id));
+  if (job?.status !== "ready") return job;
+  const failure = legacyHomeFailure(job.snapshot, job.updatedAt);
+  return failure ? { ...job, status: "failed", step: "failed", failure, snapshot: undefined, score: undefined } : job;
 }
 
 /** Follows joins (at most 3 hops) to the job that holds the result. */
@@ -121,6 +125,24 @@ export async function readJobMarkingStale<S, R>(deps: JobDeps, id: string, o: { 
   return job;
 }
 
+/** Legacy jobs did not keep Retry-After. Use the original write time, never extend the wait on a read. */
+export function legacyHomeFailure(snapshot: unknown, readyAt: number): CrawlFailure | undefined {
+  const s = snapshot as { finalUrl?: string; pages?: { url: string; status: number }[] } | null;
+  if (typeof s?.finalUrl !== "string" || !Array.isArray(s.pages)) return;
+  const page = s.pages.find((p) => p?.url === s.finalUrl);
+  if (!page || typeof page.status !== "number" || page.status < 300) return;
+  if (page.status === 429 || (page.status >= 500 && page.status < 600)) {
+    const retryAt = new Date(readyAt + HOME_RETRY_SECONDS * 1000).toISOString();
+    return { code: "home_unavailable", message: visitorTexts.homeUnavailable, retryAt };
+  }
+  return { code: "home_address", message: visitorTexts.homeAddress };
+}
+
+export function homeRetryAt(failure: CrawlFailure): number | null {
+  const at = Date.parse(failure.retryAt ?? "");
+  return Number.isFinite(at) && new Date(at).toISOString() === failure.retryAt ? at : null;
+}
+
 function reusable(job: CrawlJob, config: Config, now: number): boolean {
   if (job.status === "ready") {
     const report = job.score;
@@ -163,6 +185,8 @@ function likelyHosts(inputOrigin: string, last: CrawlJob | null): string[] {
 }
 
 export interface StartResult {
+  /** A known temporary failure of this input origin. No new job or analysis may start. */
+  readonly retryAt?: number;
   readonly jobId: string;
   /** True when this call created the job, so the caller must start or queue its worker. */
   readonly created: boolean;
@@ -180,6 +204,11 @@ export async function startOrJoinCrawl(deps: JobDeps, inputOrigin: string, o: St
     const alias = await deps.store.get<Alias>(key);
     if (alias) {
       const job = await resolveJob(deps.store, alias.jobId);
+      if (job?.status === "failed" && job.failure?.code === "home_unavailable" && job.inputOrigin === inputOrigin) {
+        const retryAt = homeRetryAt(job.failure);
+        if (retryAt === null || !Number.isFinite(now)) throw new Error("Invalid home retry time");
+        if (now < retryAt) return { jobId: job.id, created: false, retryAt };
+      }
       const live = job !== null && reusable(job, deps.config, now);
       if (live && !rereadable(job, deps.config, now)) return { jobId: job.id, created: false };
       const rereadHosts = await ownedHosts(job);

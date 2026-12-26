@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryAccountData } from "@/lib/accounts/memory";
 import { handleAnalyze } from "@/lib/api/analyze";
 import { FREE_ANALYSES, FREE_WINDOW_S } from "@/lib/billing/free-limit";
+import { jobKey, originAliasKey } from "@/lib/crawl/jobs";
 import { networkOf } from "@/lib/fetch/limits";
 import { createMemoryBacking, createMemoryStore } from "@/lib/store/memory";
 import type { Store } from "@/lib/store/types";
@@ -86,6 +87,38 @@ describe("the free-analysis limit", () => {
     expect(results.filter((r) => r.status === 200)).toHaveLength(FREE_ANALYSES);
     expect(results.filter((r) => r.status === 403)).toHaveLength(12 - FREE_ANALYSES);
     expect((await analyze(d)).status).toBe(403);
+  });
+
+  it.each(["normal", "lost reply", "missed write"])("returns a known refusal without another analysis and releases each counter once (%s)", async (fault) => {
+    const { d } = await ready(0);
+    const url = "https://down.example.com";
+    expect((await analyze(d, { url })).status).toBe(200);
+    await d.settle();
+    const alias = await d.store.get<{ jobId: string }>(originAliasKey(url));
+    const key = jobKey(alias!.jobId);
+    const retryAt = new Date(d.clock() + 10000).toISOString();
+    await d.store.set(key, { ...await d.store.get<object>(key), status: "failed", failure: { code: "home_unavailable", retryAt } }, 60);
+    const before = [...d.backing.values.entries()];
+    const queue = structuredClone(d.backing.queues);
+    const add = d.store.incrementWindow;
+    const refunds: string[] = [];
+    vi.spyOn(d.store, "incrementWindow").mockImplementation(async (key, ttl, by) => {
+      if (by !== -1 || !key.startsWith("free-analyses:")) return add(key, ttl, by);
+      refunds.push(key);
+      if (fault === "missed write") throw new Error("not sent");
+      const result = await add(key, ttl, by);
+      if (fault === "lost reply") throw new Error("after commit");
+      return result;
+    });
+    const answer = await analyze(d, { url });
+    expect(answer).toMatchObject({ status: 503, body: { error: "home_unavailable", retryAt, retryAfterSeconds: 10 } });
+    expect(answer.res.headers.get("retry-after")).toBe("10");
+    await d.settle();
+    expect([...d.backing.values.entries()]).toEqual(before);
+    expect(d.backing.queues).toEqual(queue);
+    expect(refunds).toHaveLength(2);
+    expect(new Set(refunds).size).toBe(2);
+    for (const k of refunds) expect(d.backing.windows.get(k)?.count).toBe(fault === "missed write" ? 2 : 1);
   });
 
   // Fails if joining another visitor's crawl, or a cached one, is free of the count.

@@ -1,9 +1,9 @@
-import { dispatchQueued, startCrawlJob } from "@/lib/analysis/capacity";
+import { beginInvocation, dispatchQueued, startCrawlJob } from "@/lib/analysis/capacity";
 import { reportBody } from "@/lib/analysis/record";
-import { withDefaultScheme } from "@/lib/analysis/run";
+import { withDefaultScheme } from "@/lib/analysis/address";
 import { agentTexts, COUNTING_RETRY_S, type AgentErrorCode } from "@/lib/analysis/texts";
 import { VISITOR_COOKIE } from "@/lib/analysis/visitor";
-import { isQueueExpired, readJobMarkingStale, type CrawlJob } from "@/lib/crawl/jobs";
+import { homeRetryAt, isQueueExpired, readJobMarkingStale, type CrawlJob } from "@/lib/crawl/jobs";
 import { readApiKey } from "@/lib/billing/api-keys";
 import { accountPlan, billingStarted } from "@/lib/billing/entitlements";
 import { countAccountSite } from "@/lib/billing/daily-sites";
@@ -137,9 +137,8 @@ async function scoreCaller(request: Request, deps: ServerDeps, now: number): Pro
 }
 
 export async function handleScore(request: Request, deps: ServerDeps): Promise<Response> {
-  const invocation = { startedAt: deps.clock() };
-  // Every request dispatches queued work, including the early returns below.
-  deps.waitUntil(dispatchQueued(deps, invocation));
+  const invocation = beginInvocation(deps);
+  if (!invocation) return unavailable();
 
   // Rule 1: method.
   if (request.method === "OPTIONS") return handleScoreOptions();
@@ -187,6 +186,7 @@ export async function handleScore(request: Request, deps: ServerDeps): Promise<R
     const crawl = await startCrawlJob(deps, origin);
     // The site's daily count is undecided: nothing was queued; retry in a moment.
     if (!crawl.ok && crawl.code === "counting") return countingSite();
+    if (!crawl.ok && crawl.code === "home_unavailable") return homeUnavailable(crawl.retryAt, deps.clock());
     if (!crawl.ok) {
       return error("daily_limit", agentTexts.daily_limit, { retryAfterSeconds: secondsUntil(crawl.retryAt, deps.clock()), retryAt: new Date(crawl.retryAt) });
     }
@@ -234,7 +234,15 @@ function respondFor(job: CrawlJob | null, deps: ServerDeps): Response {
   }
 }
 
+function homeUnavailable(at: number | null, now: number): Response {
+  if (at === null || !Number.isFinite(now)) return unavailable();
+  const retryAt = new Date(at);
+  return error("unavailable", agentTexts.homeUnavailable(retryAt), { retryAfterSeconds: Math.max(1, secondsUntil(at, now)), retryAt });
+}
+
 function failureResponse(job: CrawlJob, now: number): Response {
+  if (job.failure?.code === "home_unavailable") return homeUnavailable(homeRetryAt(job.failure), now);
+  if (job.failure?.code === "home_address") return fixed("crawl_error");
   const code = job.failure?.code;
   switch (code) {
     case "robots_blocked":

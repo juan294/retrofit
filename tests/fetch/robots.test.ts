@@ -162,13 +162,13 @@ describe("robots per origin (RFC 9309 section 2.3: scheme and authority)", () =>
   it("keeps an HTTP allow and an HTTPS disallow on one host independent", async () => {
     const store = createMemoryStore({ clock });
     const robots = robotsFor(store);
-    await store.set(robotsKey(https("allow.fixture.test").origin), { kind: "rules", text: "User-agent: *\nDisallow: /\nCrawl-delay: 7\n" }, 3600);
+    await store.set(robotsKey(https("allow.fixture.test").origin), { kind: "rules", text: "User-agent: *\nDisallow: /\nAllow: /open\nCrawl-delay: 7\n" }, 3600);
     await expect(robots.check(u("allow.fixture.test", "/menu"))).resolves.toBeUndefined();
     await expect(robots.check(https("allow.fixture.test", "/menu"))).rejects.toBeInstanceOf(RobotsBlocked);
     // The HTTP rules were fetched over HTTP; the HTTPS decision came from its own record.
     expect(robotsHits("allow.fixture.test")).toBe(1);
-    await expect(robots.crawlDelay(https("allow.fixture.test").origin)).resolves.toBe(7);
-    await expect(robots.crawlDelay(new URL(server.url("allow.fixture.test")).origin)).resolves.toBeUndefined();
+    await expect(robots.check(https("allow.fixture.test", "/open"))).resolves.toBe(7);
+    await expect(robots.check(u("allow.fixture.test", "/open"))).resolves.toBeUndefined();
   });
 
   // Fails if a cached HTTP result suppresses the HTTPS origin's own robots retrieval.
@@ -199,7 +199,7 @@ describe("crawl delay", () => {
     const store = createMemoryStore({ clock });
     const robots = robotsFor(store);
     await guardedFetch(u("delay.fixture.test"), { config, store, robots, pace, lookup: noRealDns });
-    await expect(robots.crawlDelay(new URL(server.url("delay.fixture.test")).origin)).resolves.toBe(5);
+    await expect(robots.check(u("delay.fixture.test"))).resolves.toBe(5);
     // robots.txt request (delay not known yet), then the page request with the full delay. The pacer
     // measures the delay from the robots.txt request (tests/fetch/pacing.test.ts).
     expect(paced).toEqual([
@@ -208,11 +208,11 @@ describe("crawl delay", () => {
     ]);
   });
 
-  // Fails if crawlDelay invents a value for a host without one.
+  // Fails if a cached permission gains a delay that the site never declared.
   it("is undefined when robots.txt sets none", async () => {
     const robots = robotsFor(createMemoryStore({ clock }));
     await robots.check(u("allow.fixture.test"));
-    await expect(robots.crawlDelay(new URL(server.url("allow.fixture.test")).origin)).resolves.toBeUndefined();
+    await expect(robots.check(u("allow.fixture.test"))).resolves.toBeUndefined();
   });
 });
 

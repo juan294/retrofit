@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import http from "node:http";
 import { test, expect } from "./fixtures/csp";
 import { CLAIMS_TEXT } from "@/lib/site/claims-texts";
+import { SAVE_REPORT_TEXT } from "@/lib/site/account-texts";
 import { PUBLISHED_PAGE_TEXT, PUBLISH_TEXT } from "@/lib/site/publish-texts";
 import { networkNameFor } from "@/lib/generate/network";
 import { analyzeFixture, mockOtari, OTARI, submitKey, traceEvents } from "./support/agent";
@@ -19,6 +20,50 @@ test.describe("published sites", () => {
   test.afterEach(async ({ page, request }) => {
     await setClockOffset(request, 0);
     await setOutage(page, false);
+  });
+
+  test("a verified owner's failed reread preserves the saved and published bakery, full-screen score and badge", async ({ page }) => {
+    test.setTimeout(75_000);
+    const host = "owner-retry.fixture.test";
+    await publishedByDns(page, host, "home-outage");
+    const original = await analyzeFixture(page, host);
+    await expect(page.getByTestId("score-total")).toHaveText("62");
+    await page.getByRole("button", { name: SAVE_REPORT_TEXT.button }).click();
+    await expect(page.getByTestId("save-report").getByRole("status")).toContainText(SAVE_REPORT_TEXT.saved);
+    const publicContent = `${pageUrl(host)}/site-content.json`;
+    const before = await page.request.get(publicContent);
+    expect(before.status()).toBe(200);
+    const badge = await page.request.get(badgeUrl(host));
+    expect(await badge.text()).toContain("Agent-ready 62/100");
+    await setClockOffset(page.request, 61 * 60_000);
+    const failed = await analyzeFixture(page, host, (p) => p.getByText(/The home page is temporarily unavailable\. Try again after/));
+    await expect(page.getByRole("button", { name: "Retry" })).toBeDisabled();
+    await expect(page.getByTestId("save-report")).toHaveCount(0);
+    const save = await page.request.post("/api/account/reports", { data: { analysisId: failed }, headers: { origin: RETROFIT_ORIGIN } });
+    expect(save.status()).toBe(409);
+    expect(await save.json()).toMatchObject({ error: "not_ready" });
+    const repeated = await page.request.post("/api/analyze", { data: { url: fixtureOrigin(host) }, headers: { origin: RETROFIT_ORIGIN } });
+    expect(repeated.status()).toBe(503);
+    const status = await page.request.get(`/api/analyze/${failed}`);
+    const { failure } = await status.json();
+    expect(await repeated.json()).toMatchObject({ error: "home_unavailable", retryAt: failure.retryAt });
+    await page.goto("/account");
+    const panel = claimPanel(page, host);
+    await expect(panel.getByTestId("claim-status")).toHaveText(/^Verified on /);
+    const refresh = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/publish");
+    await panelButton(panel, PUBLISH_TEXT.refresh).click();
+    expect((await refresh).status()).toBe(409);
+    await expect(panel.getByTestId("claim-message")).toHaveText(PUBLISH_TEXT.notNewer(claimHostOf(host)));
+    const saved = page.getByTestId("saved-reports").getByRole("link");
+    await expect(saved).toHaveCount(1);
+    await saved.click();
+    await expect(page.getByTestId("score-total")).toHaveText("62");
+    for (const url of [`/r/${original}`, pageUrl(host), `${pageUrl(host)}/score`]) {
+      expect((await page.goto(url))?.status(), url).toBe(200);
+      await expect(page.getByTestId("score-total")).toHaveText("62");
+    }
+    expect(await (await page.request.get(publicContent)).body()).toEqual(await before.body());
+    expect(await (await page.request.get(badgeUrl(host))).body()).toEqual(await badge.body());
   });
 
   // Fails if a visitor without cookies cannot read the report or use the agent with their own key, the page uses Retrofit's free AI or

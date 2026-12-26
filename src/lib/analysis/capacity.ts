@@ -21,7 +21,7 @@ export interface Slot {
 
 export type StartCrawlResult =
   | { readonly ok: true; readonly jobId: string; readonly created: boolean }
-  | { readonly ok: false; readonly code: "daily_limit"; readonly retryAt: number }
+  | { readonly ok: false; readonly code: "daily_limit" | "home_unavailable"; readonly retryAt: number }
   | { readonly ok: false; readonly code: "counting" };
 
 /**
@@ -41,7 +41,8 @@ export async function startCrawlJob(deps: JobDeps, inputOrigin: string, o: Pick<
   const day = utcDay(now);
   const count = () => countOnce(deps.store, `crawl-origin-day:${day}:${shortHash(inputOrigin)}`, `crawl-origins:${day}`, ttlUntil(midnight, now), deps.config.crawlMaxHostsPerDay);
   // An owner's new read is counted before it replaces the cached one, which stays when the cap refuses it.
-  const { jobId, created } = await startOrJoinCrawl(deps, inputOrigin, { ...o, mayReplace: async () => (await count()) === "admitted" });
+  const { jobId, created, retryAt } = await startOrJoinCrawl(deps, inputOrigin, { ...o, mayReplace: async () => (await count()) === "admitted" });
+  if (retryAt !== undefined) return { ok: false, code: "home_unavailable", retryAt };
   if (!created) return { ok: true, jobId, created };
   const decision = await count();
   if (decision !== "admitted") {
@@ -65,6 +66,19 @@ export const START_MARGIN_MS = 10_000;
 export interface Invocation {
   /** When the request that started this invocation arrived (deps.clock()). */
   readonly startedAt: number;
+}
+
+/** Never begin queue work or compute a deadline without a valid start time. */
+export function beginInvocation(deps: ServerDeps): Invocation | null {
+  try {
+    const startedAt = deps.clock();
+    if (!Number.isFinite(startedAt)) return null;
+    const invocation = { startedAt };
+    deps.waitUntil(dispatchQueued(deps, invocation));
+    return invocation;
+  } catch {
+    return null;
+  }
 }
 
 /**

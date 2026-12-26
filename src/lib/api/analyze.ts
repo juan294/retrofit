@@ -1,4 +1,4 @@
-import { dispatchQueued } from "@/lib/analysis/capacity";
+import { beginInvocation } from "@/lib/analysis/capacity";
 import { isSameOrigin, startAnalysis } from "@/lib/analysis/run";
 import { visitorTexts } from "@/lib/analysis/texts";
 import { resolveVisitor } from "@/lib/analysis/visitor";
@@ -33,8 +33,8 @@ function urlFrom(text: string): string | null {
  * Every request, including the early returns, dispatches queued work.
  */
 export async function handleAnalyze(request: Request, deps: ServerDeps): Promise<Response> {
-  const invocation = { startedAt: deps.clock() };
-  deps.waitUntil(dispatchQueued(deps, invocation));
+  const invocation = beginInvocation(deps);
+  if (!invocation) return json(503, { error: "unavailable", message: visitorTexts.unavailable });
   if (!isSameOrigin(request, deps.config)) return json(403, { error: "cross_origin", message: visitorTexts.crossOrigin });
   const visitor = resolveVisitor(request, deps.config);
   try {
@@ -48,14 +48,12 @@ export async function handleAnalyze(request: Request, deps: ServerDeps): Promise
     const free = !account && billingStarted(deps) ? freeCountOf(request, visitor.hash, deps) : null;
     const outcome = await startAnalysis(deps, { rawUrl, ownerHash: visitor.hash, clientId, invocation, accountId: account?.accountId, free });
     if (outcome.ok) return json(200, { id: outcome.id }, visitor.setCookie);
-    if (outcome.code === "counting") {
-      const { status, code, message, retryAfterSeconds } = outcome;
-      const res = json(status, { error: code, message, retryAfterSeconds }, visitor.setCookie);
-      res.headers.set("retry-after", String(retryAfterSeconds));
-      return res;
-    }
-    const { status, code, message, retryAt } = outcome;
-    return json(status, { error: code, message, ...(retryAt ? { retryAt } : {}) }, visitor.setCookie);
+    const { status, code, message } = outcome;
+    const retryAt = "retryAt" in outcome ? outcome.retryAt : undefined;
+    const retryAfterSeconds = "retryAfterSeconds" in outcome ? outcome.retryAfterSeconds : undefined;
+    const res = json(status, { error: code, message, retryAt, retryAfterSeconds }, visitor.setCookie);
+    if (retryAfterSeconds !== undefined) res.headers.set("retry-after", String(retryAfterSeconds));
+    return res;
   } catch (e) {
     console.error("POST /api/analyze failed:", e instanceof Error ? e.message : String(e));
     return json(503, { error: "unavailable", message: visitorTexts.unavailable }, visitor.setCookie);

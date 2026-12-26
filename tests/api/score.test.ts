@@ -29,7 +29,7 @@ const MESSAGES = {
   robots_blocked:
     "This site asks automated tools not to read it. Retrofit stopped and read nothing else. Do not call again for this site. Its owner can allow RetrofitBot in robots.txt.",
   crawl_error:
-    "Retrofit could not read this site. It did not answer in time, redirected too many times or refused the connection. Check that the address opens in a browser. If the site works only over http, call again once with an address that starts with http://.",
+    "Retrofit could not read this site. Check that the address opens in a browser. Ask the user for a corrected address before trying once more.",
   stale: "This score took too long. Call again now with the same URL to start a new one.",
   unavailable: "Retrofit is having trouble. Try again in a few minutes.",
   method_not_allowed: "Use GET /api/score with the website address in the url query parameter.",

@@ -6,6 +6,7 @@
 // retry. Every answer is {ok, status, report | error, reason, field?, retryAfterSeconds?}.
 
 const MAX_URL = 2048;
+const MAX_REPORT_BYTES = 16 * 1024;
 const SPACING_MS = 20_000;
 const REQUEST_TIMEOUT_MS = 35_000;
 const MAX_RUNNING = 6;
@@ -51,7 +52,7 @@ const ERRORS = {
   crawl_error: {
     status: 502,
     reason: () =>
-      "Retrofit could not read this site. It did not answer in time, redirected too many times or refused the connection. Ask the user to check that the address opens in a browser. If the site works only over http, call score_site once with an address that starts with http://.",
+      "Retrofit could not read this site. Check that the address opens in a browser. Ask the user for a corrected address before trying once more.",
   },
   stale: {
     status: 503,
@@ -90,13 +91,33 @@ function fail(code, reason, extra = {}) {
 const unexpected = () => fail("unexpected_response", UNEXPECTED_REASON);
 const network = () => fail("network", NETWORK_REASON);
 
+function httpUrl(value) {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 function isReport(body) {
+  // A redirect or shared destination can legitimately have a different input origin.
   return (
-    plain(body) &&
+    !hasOwn(body, "error") && !hasOwn(body, "retryAfterSeconds") && !hasOwn(body, "retryAt") &&
+    typeof body.host === "string" && httpUrl(body.url) && httpUrl(body.finalUrl)?.host === body.host &&
+    typeof body.summary === "string" && body.summary.trim() && body.webmcp === "not checked" &&
+    [body.fetchedAt, body.cachedUntil].every((v) => typeof v === "string" && Number.isFinite(Date.parse(v))) &&
+    body.total === 16 &&
     (body.scoreVersion === "score/v1" || body.scoreVersion === "score/v2") &&
     Array.isArray(body.checks) &&
-    body.checks.length === 16 &&
-    (body.score === null || Number.isInteger(body.score))
+    body.checks.length === 16 && new Set(body.checks.map((c) => c?.id)).size === 16 &&
+    body.checks.every((c) => plain(c) && typeof c.id === "string" && c.id && typeof c.group === "string" && c.group &&
+      Number.isInteger(c.weight) && ["pass", "fail", "not-checked"].includes(c.result) &&
+      typeof c.rule === "string" && typeof c.evidence === "string") &&
+    body.checked === body.checks.filter((c) => c.result !== "not-checked").length &&
+    body.passed === body.checks.filter((c) => c.result === "pass").length &&
+    (body.score === null || (body.checked >= 3 && Number.isInteger(body.score) && body.score >= 0 && body.score <= 100))
   );
 }
 
@@ -109,12 +130,23 @@ function retryTime(body) {
 }
 
 /** Map one API answer (HTTP status and parsed JSON body) to the action result. */
-function mapAnswer(status, body) {
+function mapAnswer(status, body, retryAfter) {
+  if (!plain(body)) return unexpected();
+  const delay = body.retryAfterSeconds;
+  if (delay === undefined ? retryAfter !== null : !Number.isSafeInteger(delay) || delay < 0 || retryAfter !== String(delay)) return unexpected();
   if (status === 200) return isReport(body) && body.status === "ready" ? { ok: true, status: "ready", report: body } : unexpected();
-  if (status === 202) return plain(body) && body.status === "running" ? { ok: false, status: "running" } : unexpected();
-  if (!plain(body) || typeof body.error !== "string" || !hasOwn(ERRORS, body.error)) return unexpected();
+  if (typeof body.message !== "string" || !body.message.trim() || hasOwn(body, "score") || hasOwn(body, "checks")) return unexpected();
+  if (status === 202) return body.status === "running" && delay === 20 && !hasOwn(body, "error") && !hasOwn(body, "retryAt") ? { ok: false, status: "running" } : unexpected();
+  if (body.status !== "error" || typeof body.error !== "string" || !hasOwn(ERRORS, body.error)) return unexpected();
   const spec = ERRORS[body.error];
   if (spec.status !== status) return unexpected();
+  // Only a home outage has a deadline. The other unavailable replies cover service and counting failures.
+  if (body.error === "unavailable" && hasOwn(body, "retryAt")) {
+    const seconds = body.retryAfterSeconds;
+    if (!retryTime(body) || new Date(body.retryAt).toISOString() !== body.retryAt || seconds < 1) return unexpected();
+    const reason = `The home page is temporarily unavailable. Tell the user to try again after ${body.retryAt} (in ${seconds} ${seconds === 1 ? "second" : "seconds"}).`;
+    return fail(body.error, reason, { retryAfterSeconds: seconds });
+  }
   let reason;
   if (spec.timed) {
     const t = retryTime(body);
@@ -147,30 +179,33 @@ function wait(ms, signal) {
 
 /** GET /api/score on this page's origin, aborted at 35 s or with the runtime's signal. */
 async function requestScore(url, signal) {
+  if (signal?.aborted) return network();
   const controller = new AbortController();
   const onAbort = () => controller.abort();
   signal?.addEventListener("abort", onAbort, { once: true });
   const timer = setTimeout(onAbort, REQUEST_TIMEOUT_MS);
   try {
     let response;
-    let text;
+    let bytes;
     try {
       response = await fetch("/api/score?url=" + encodeURIComponent(url), {
         credentials: "same-origin",
         redirect: "error",
         signal: controller.signal,
       });
-      text = await response.text();
+      bytes = await response.arrayBuffer();
     } catch {
       return network();
     }
+    if (controller.signal.aborted) return network();
+    if (bytes.byteLength > MAX_REPORT_BYTES) return unexpected();
     let body;
     try {
-      body = JSON.parse(text);
+      body = JSON.parse(new globalThis.TextDecoder("utf-8", { fatal: true }).decode(bytes));
     } catch {
       return unexpected();
     }
-    return mapAnswer(response.status, body);
+    return mapAnswer(response.status, body, response.headers.get("Retry-After"));
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
