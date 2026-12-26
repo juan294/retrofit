@@ -183,7 +183,9 @@ it("opposite joins commit only one direction without a deadlock", async () => {
 it("rejects expired demand, stale versions and a lease that expired while waiting", async () => {
   const { id, job, token, ready } = await crawling();
   const a = pending(id);
-  expect(await store.registerAnalysis({ ...a, expiresAt: Date.now() - 1 }, 600)).toBeNull();
+  // The host and the database can differ by more than a millisecond.
+  const now = Number(await query("select floor(extract(epoch from clock_timestamp()) * 1000)::bigint"));
+  expect(await store.registerAnalysis({ ...a, createdAt: now - 60_000, expiresAt: now - 1 }, 600)).toBeNull();
   expect(await store.get(privateKey(id))).toBeNull();
   expect(await store.finishCrawl({ ...ready, version: 4 }, token, 600)).toBe(false);
   expect(await store.finishCrawl(ready, "different", 600)).toBe(false);

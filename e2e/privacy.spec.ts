@@ -49,7 +49,8 @@ test("switching or deleting an account removes account-only report access and pr
   const path = `/r/${id}`;
   const owner = newEmail("report-owner");
   await signIn(page, owner);
-  const other = await browser.newPage();
+  const second = await browser.newContext();
+  const other = await second.newPage();
   const requests = recordAnalysisRequests(other);
   await signIn(other, owner, path);
   await expect(other.getByTestId("score-total")).toHaveText("62");
@@ -62,7 +63,7 @@ test("switching or deleting an account removes account-only report access and pr
   await expect(page).toHaveURL(/\/sign-in\?account=deleted$/);
   await expectMissing(other, path);
   expect(requests).toEqual({ starts: [], reads: [] });
-  await other.close();
+  await second.close();
   await page.goto(path);
   await expect(page.getByTestId("score-total")).toHaveText("62");
   await expect(page.getByRole("link", { name: "Sign in to save this report" })).toBeVisible();

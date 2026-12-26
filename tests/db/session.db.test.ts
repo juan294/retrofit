@@ -98,7 +98,8 @@ it("rechecks the original lease and the previously absent customer under lock", 
   expect(await read(key)).toEqual({ accountId, cancelled: true });
 });
 
-// A held profile lock orders issuance, renewal, sign-out, deletion and a late writer.
+// Hold the checkout lease until deletion owns the profile and a late list writer
+// is waiting on that profile. A lock on the profile itself lets either writer go first.
 it("serializes the deletion with a second client without resurrecting sessions or lists", async () => {
   const accountId = await newAccount(admin);
   const first = hash();
@@ -110,16 +111,17 @@ it("serializes the deletion with a second client without resurrecting sessions o
   expect(await issue(otherAccount, kept)).toBe("active");
   await accounts.saveReport(accountId, report);
   const args = await attempt(accountId);
-  const held = await holdTransaction(`select 1 from public.account_profiles where account_id = '${accountId}' for update`);
+  const held = await holdTransaction(`select 1 from public.leases where key = 'billing-checkout:${accountId}' for update`);
   const deleting = session("delete", first, args);
   let released = false;
   try {
-    await waiterOf(held.pid);
+    const owner = await waiterOf(held.pid);
+    const list = store.putIfAbsent(`account-analyses:${accountId}`, { version: 1, ids: [] }, 600).then(() => true, () => false);
+    await waiterOf(owner);
     const stale = issue(accountId, hash(), { verifiedAt: 1, replaceHash: kept, replaceAccountId: otherAccount });
     const renewal = session("read", other, { now: Date.now() + 86_400_000, renew: true });
     const again = session("delete", other, args);
     const signOut = session("end", other);
-    const list = store.putIfAbsent(`account-analyses:${accountId}`, { version: 1, ids: [] }, 600).then(() => true, () => false);
     await held.release();
     released = true;
     expect(await deleting).toBe(true);
@@ -142,6 +144,24 @@ it("serializes the deletion with a second client without resurrecting sessions o
   expect(await read(recovery)).toEqual({ accountId, cancelled: false });
   await session("end", recovery);
   expect(await read(recovery)).toBeNull();
+}, 60_000);
+
+it("removes the list when its writer owns the profile before deletion", async () => {
+  const accountId = await newAccount(admin);
+  const key = hash();
+  expect(await issue(accountId, key)).toBe("active");
+  const args = await attempt(accountId);
+  const list = `account-analyses:${accountId}`;
+  const held = await holdTransaction(`select public.store_set('${list}', '{"version":1,"ids":[]}', 600)`);
+  const deleting = session("delete", key, args);
+  try {
+    await waiterOf(held.pid);
+  } finally {
+    await held.release();
+  }
+  expect(await deleting).toBe(true);
+  expect(await store.get(list)).toBeNull();
+  await expect(store.putIfAbsent(list, { version: 1, ids: [] }, 600)).rejects.toThrow();
 }, 60_000);
 
 it("does not extend the last second of a session, even when renewal is due", async () => {
