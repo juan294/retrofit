@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import type { ClaimOption } from "@/lib/claims/sources";
-import type { AccountClaimView, ClaimView } from "@/lib/claims/view";
-import type { PublishedView } from "@/lib/publish/view";
+import type { AccountClaimView } from "@/lib/claims/view";
+import { publishedPath } from "@/lib/publish/url";
+import { matchesClaim, matchesSite, type Answer } from "./receipt";
 import { PublishControls } from "../publish/PublishControls";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Field";
@@ -13,16 +14,12 @@ import { ACCOUNT_TEXT } from "@/lib/site/account-texts";
 import { CLAIMS_TEXT as T } from "@/lib/site/claims-texts";
 import { claimStage } from "./claim-stage";
 import { ConfirmButton } from "../ConfirmButton";
-import { postJson, statusOf, type Status } from "../post";
+import { useSessionBinding } from "../AccountForms";
+import { refused, unconfirmed, postJson, statusOf, type Status } from "../post";
 import { StatusMessage } from "../StatusMessage";
 import { useFocusFallback } from "../useFocusFallback";
 import { useHydrated } from "../useHydrated";
 import { buttonState, useOneAtATime } from "../useOneAtATime";
-
-type Answer = { error?: unknown; token?: unknown; claim?: Partial<ClaimView>; site?: PublishedView | null };
-
-/** The claim view of an answer, when it carries a whole one. */
-const viewOf = (answer: Answer | null): ClaimView | null => (typeof answer?.claim?.id === "string" && typeof answer.claim.statusText === "string" ? (answer.claim as ClaimView) : null);
 
 /**
  * "Your sites" on /account: claim a site from a recent analysis or a saved report, and one panel per
@@ -36,7 +33,9 @@ const viewOf = (answer: Answer | null): ClaimView | null => (typeof answer?.clai
  */
 export function ClaimsSection({ claims, options }: { claims: readonly AccountClaimView[]; options: readonly ClaimOption[] }) {
   const router = useRouter();
+  const [reading, refresh] = useTransition();
   const hydrated = useHydrated();
+  const session = useSessionBinding();
   const { busy, run } = useOneAtATime();
   const { heading, section } = useFocusFallback();
   const [tokens, setTokens] = useState<Record<string, string>>({});
@@ -49,6 +48,7 @@ export function ClaimsSection({ claims, options }: { claims: readonly AccountCla
   const [fromServer, setFromServer] = useState(claims);
   if (claims !== fromServer) {
     setFromServer(claims);
+    setTokens(t => Object.fromEntries(claims.filter(c => c.canStartOver && t[c.id]).map(c => [c.id, t[c.id]!])));
     setViews(claims);
   }
 
@@ -57,12 +57,38 @@ export function ClaimsSection({ claims, options }: { claims: readonly AccountCla
 
   /** Posts `body` to `path`; shows the answer's message under `key` (a claim id, or "new": the section); keeps a returned token. */
   const send = (path: string, body: Record<string, string>, key: string) =>
-    run(key, async () => {
+    run(key, async signal => {
+      if (reading) return;
+      const prior = views.find(v => v.id === key);
+      const host = prior?.host ?? body.expectedHost;
+      if (!host) return;
+      const publishing = path.startsWith("/api/publish");
+      const rotating = key === "new" || path === "/api/claims/start-over";
       setStatuses((s) => ({ ...s, new: null, [key]: null }));
-      const res = await postJson<Answer>(path, body);
+      const timeoutMs = publishing || path === "/api/claims/check" ? 45_000 : 30_000;
+      const res = await postJson<Answer>(path, body, { signal, session, timeoutMs });
+      if (signal.aborted) return;
       const status = statusOf(res, T.unavailable, "/account");
       const answer = res.body;
-      const view = viewOf(answer);
+      const view = matchesClaim(answer?.claim, host, prior?.id) ? answer.claim : null;
+      const site = matchesSite(answer?.site, host, window.location.origin) ? answer.site : undefined;
+      const token = answer?.token;
+      const success = res.ok && res.status === (key === "new" ? 201 : 200) && (
+        rotating ? view?.status === "pending" && view.method === (body.method ?? prior?.method) && typeof token === "string" && /^[a-f0-9]{32}$/.test(token) :
+        path === "/api/claims/check" ? !!view && view.method === prior?.method :
+        path === "/api/claims/remove" ? answer?.removed === true :
+        path === "/api/publish" ? !!site && !site.error :
+        path === "/api/publish/remove" && answer?.site === null
+      );
+      if (!success && !refused(res)) {
+        if (rotating) setTokens(t => ({ ...t, [key]: "" }));
+        const text = publishing ? "Retrofit could not confirm the change. Check the publication in your account and open the public page." :
+          rotating ? "Retrofit could not confirm the token. Check this site in your account. Choose Start over if you need a new token." :
+          "Retrofit could not confirm the change. Check your sites before trying again.";
+        setStatuses(s => ({ ...s, new: publishing ? { ok: false, text, href: publishedPath(host), linkText: "Check public page" } : unconfirmed(text) }));
+        refresh(() => router.refresh());
+        return;
+      }
       const shown: Record<string, Status> = { [key]: status };
       if (key === "new" && res.status === 409 && answer?.error === "host_changed") {
         setChoice(null);
@@ -72,22 +98,24 @@ export function ClaimsSection({ claims, options }: { claims: readonly AccountCla
         router.refresh();
       }
       // A publish answer (`key` is the claim's id).
-      if (answer?.site !== undefined) merge(key, { site: answer.site });
-      if (res.ok && view && typeof answer?.token === "string") {
-        const token = answer.token;
+      if (path === "/api/publish" && site && (success || ["not_newer", "generation_failed", "no_analysis", "too_large"].includes(String(answer?.error)))) merge(key, { site });
+      if (path === "/api/publish/remove" && (success || (res.status === 404 && answer?.error === "not_found"))) merge(key, { site: null });
+      if (success && rotating && view && typeof token === "string") {
         setTokens((t) => ({ ...t, [view.id]: token }));
         // The panel says what to do with the token; that it is there is the section's message (a new claim) or the panel's own.
         shown[view.id] = { ok: true, text: key === "new" ? T.addShown[view.method] : `${status.text} ${T.addShown[view.method]}` };
       }
-      if (res.ok && path === "/api/claims/remove") {
-        const host = views.find((v) => v.id === key)?.host;
+      if (success && path === "/api/claims/remove") {
+        setTokens(t => ({ ...t, [key]: "" }));
         setViews((vs) => vs.filter((v) => v.id !== key));
-        shown.new = { ...status, text: host ? `${host}: ${status.text}` : status.text };
-      } else if (view && key !== "new") {
-        merge(view.id, view);
+        shown.new = { ...status, text: `${host}: ${status.text}` };
+      } else if (!publishing && view && prior && (success || (res.status === 409 &&
+          (view.status === "verified" || view.status === "superseded") && answer?.error === view.status))) {
+        if (!view.canStartOver) setTokens(t => ({ ...t, [key]: "" }));
+        merge(view.id, { ...view, site: prior.site });
       }
-      if (res.ok && key === "new") setChoice(undefined);
-      if (res.ok && (key === "new" || path === "/api/claims/remove")) router.refresh();
+      if (success && key === "new") setChoice(undefined);
+      if (success && (key === "new" || path === "/api/claims/remove")) refresh(() => router.refresh());
       setStatuses((s) => ({ ...s, ...shown }));
     });
 
@@ -133,7 +161,7 @@ export function ClaimsSection({ claims, options }: { claims: readonly AccountCla
                 <input type="radio" name="method" value="dns" /> {T.methodDns}
               </label>
             </fieldset>
-            <Button type="submit" display {...buttonState(hydrated && !!selected, busy !== null)}>
+            <Button type="submit" display {...buttonState(hydrated && !!selected, reading || busy !== null)}>
               {busy === "new" ? T.busy : T.claimButton}
             </Button>
           </form>
@@ -146,7 +174,7 @@ export function ClaimsSection({ claims, options }: { claims: readonly AccountCla
       ) : (
         <ul className="fi-claim-cards">
           {views.map((c) => (
-            <ClaimPanel key={c.id} claim={c} token={tokens[c.id] ?? null} status={statuses[c.id] ?? null} working={busy === c.id} hydrated={hydrated} busy={busy !== null} send={(path, body) => send(path, { claimId: c.id, ...body }, c.id)} />
+            <ClaimPanel key={c.id} claim={c} token={tokens[c.id] ?? null} status={statuses[c.id] ?? null} working={busy === c.id} hydrated={hydrated} busy={reading || busy !== null} send={(path, body) => send(path, { claimId: c.id, ...body }, c.id)} />
           ))}
         </ul>
       )}

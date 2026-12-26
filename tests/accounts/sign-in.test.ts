@@ -109,7 +109,7 @@ describe("POST /api/auth/sign-in", () => {
     d.fixtureAuth.fail("signInWithOtp");
     const res = await handleSignIn(signIn({ email: "a@example.test" }), d);
     expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ error: "mail_unavailable", message: "We could not send the sign-in email. Try again later, or email retrofit@thecreativetoken.com." });
+    expect(await res.json()).toEqual({ error: "mail_unavailable", message: "Retrofit could not confirm delivery. Check your email first. If the link is missing or fails, try again or email retrofit@thecreativetoken.com." });
     expect(res.headers.get("set-cookie")).toBeNull();
   });
 

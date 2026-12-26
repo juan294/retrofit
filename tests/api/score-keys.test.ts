@@ -27,7 +27,7 @@ const create = async (d: TestDeps, cookie: string, o = {}) => {
   const res = await handleCreateKey(postRequest("/api/account/keys", {}, { cookie, ...o }), d);
   return { status: res.status, body: (await res.json()) as { key?: string; apiKey?: { id: string; hint: string }; error?: string; message?: string } };
 };
-const revoke = (d: TestDeps, cookie: string, keyId: unknown) => handleRevokeKey(postRequest("/api/account/keys/revoke", { keyId }, { cookie }), d);
+const revoke = (d: TestDeps, cookie: string, keyId: unknown, renderedCookie = cookie) => handleRevokeKey(postRequest("/api/account/keys/revoke", { keyId }, { cookie, renderedCookie }), d);
 let n = 0;
 const score = async (d: TestDeps, auth?: string, o: { ip?: string; url?: string } = {}) => {
   const res = await handleScore(scoreRequest(`?url=${encodeURIComponent(o.url ?? `https://k${++n}.example.com`)}`, { auth, ip: o.ip }), d);
@@ -87,6 +87,10 @@ describe("creating and revoking API keys", () => {
     const { d, cookie } = await setup(-1);
     const { body } = await create(d, cookie);
     const other = await accountCookie(d, OTHER_ACCOUNT);
+    const stale = await revoke(d, cookie, body.apiKey?.id, other);
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: "stale_session" });
+    expect(await d.accounts.listApiKeys(OWNER)).toMatchObject([{ id: body.apiKey?.id }]);
     for (const [who, id, status] of [[other, body.apiKey?.id, 404], [cookie, "nope", 404], [cookie, 7, 404], ["", body.apiKey?.id, 401], [cookie, body.apiKey?.id, 200], [cookie, body.apiKey?.id, 404]] as const) {
       expect((await revoke(d, who, id)).status).toBe(status);
     }

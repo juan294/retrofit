@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { BillingRecord } from "@/lib/accounts/data";
 import { BillingSection } from "@/components/billing/BillingSection";
 import { ApiKeysSection } from "@/components/billing/ApiKeysSection";
@@ -10,6 +10,8 @@ import { billingView } from "@/lib/billing/view";
 import { BILLING_TEXT } from "@/lib/site/billing-texts";
 import { PLAN_TEXT } from "@/lib/site/plan-texts";
 import { ACTIVE, OWNER } from "./setup";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
 const record = (o: Partial<BillingRecord> = {}): BillingRecord => ({ ...ACTIVE, accountId: OWNER, customerId: "cus_secretview", stateAt: "2027-02-01T00:00:00.000Z", ...o });
 const NOW = Date.parse("2027-02-10T00:00:00.000Z");

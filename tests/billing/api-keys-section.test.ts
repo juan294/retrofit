@@ -1,8 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiKeysSection } from "@/components/billing/ApiKeysSection";
 import { API_KEY_TEXT as T } from "@/lib/site/billing-texts";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
 const keys = [
   { id: "k1", hint: "ab12", createdOn: "20 November 2026" },

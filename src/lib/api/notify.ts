@@ -8,7 +8,7 @@ import { readSmallBody } from "./body";
 import { json, limitOr429 } from "./json";
 
 export const notifyTexts = {
-  onTheList: "You're on the list. We will email you when paid plans start.",
+  onTheList: "You're on the notification list.",
   crossOrigin: "Open Retrofit at its own address to join the list.",
   invalidEmail: "Enter a valid email address.",
   limit: (limit: number, retryAt: Date) => `You reached the limit of ${limit} signups per hour. Try again at ${hhmmUtc(retryAt)} UTC.`,

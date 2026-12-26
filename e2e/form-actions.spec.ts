@@ -1,5 +1,6 @@
 import { test, expect } from "./fixtures/csp";
 import { analyzeFixture, connectKey, mockOtari, OTARI } from "./support/agent";
+import { lastToolResult } from "./support/mock-router";
 import {
   BAKERY_ORIGIN, BAKERY_POST, analyzeBakery, askForBooking, bookingArgs, bookingScript, downloadBakeryBundle,
   enterBookingDetails, expectPrivateDetails, serveDemoBakery, visitor,
@@ -50,7 +51,11 @@ test("the installed bakery confirms, declines and recovers without sending perso
   try {
     const bakery = await serveDemoBakery({ installed: bundle.installed });
     try {
-      const router = await mockOtari(page, bookingScript);
+      const router = await mockOtari(page, body => {
+        const result = lastToolResult(body);
+        if (result?.includes("could not check")) return { text: "The bakery form is unavailable. Nothing was sent." };
+        return bookingScript(body);
+      });
       await page.goto(BAKERY_ORIGIN + "/assistant/");
       await expect(page.locator("#assistant-status")).toHaveText("Using Retrofit's free AI.");
       await page.locator(".ns-settings > summary").click();
@@ -66,6 +71,21 @@ test("the installed bakery confirms, declines and recovers without sending perso
       await page.keyboard.press("Escape");
       await expect(chat).toContainText("You declined. Nothing was sent.");
       expect(bakery.posts).toEqual([]);
+
+      for (const check of [1, 2]) {
+        let reads = 0;
+        await page.route(BAKERY_ORIGIN + "/", route => ++reads === check ? route.abort("failed") : route.continue());
+        await askForBooking(page, date);
+        if (check === 2) {
+          await enterBookingDetails(dialog);
+          await dialog.getByRole("button", { name: "Request a table" }).click();
+        }
+        await expect(chat.getByText("The bakery form is unavailable. Nothing was sent.")).toHaveCount(check);
+        expect(reads).toBe(check);
+        await expect(dialog).toHaveCount(0);
+        expect(bakery.posts).toEqual([]);
+        await page.unroute(BAKERY_ORIGIN + "/");
+      }
 
       await askForBooking(page, date);
       await enterBookingDetails(dialog);
@@ -129,6 +149,18 @@ test("the installed bakery confirms, declines and recovers without sending perso
       await dialog.getByRole("button", { name: "Request a table" }).click();
       await expect(chat).toContainText("The bakery received your request.");
       expect(bakery.posts).toHaveLength(2);
+      await page.route(BAKERY_POST, async route => {
+        expect((await route.fetch()).ok()).toBe(true);
+        await route.abort();
+      });
+      await askForBooking(page, date);
+      await enterBookingDetails(dialog);
+      await dialog.getByRole("button", { name: "Request a table" }).click();
+      await expect(chat).toContainText("The request may have gone through. Check the site before repeating it.");
+      await askForBooking(page, date);
+      await expect(chat).toContainText("Check your email or the site before you try again.");
+      await expect(dialog).toHaveCount(0);
+      expect(bakery.posts).toHaveLength(3);
       expectPrivateDetails(router.bodies);
     } finally {
       await bakery.close();

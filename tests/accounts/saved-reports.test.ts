@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { getAnalysis, readAnalysisView, reportBody } from "@/lib/analysis/record";
 import { handleAnalyze } from "@/lib/api/analyze";
-import { handleSaveReport } from "@/lib/api/saved-reports";
+import { checkSavedReport, handleSaveReport } from "@/lib/api/saved-reports";
 import { MAX_SAVED_REPORTS } from "@/lib/accounts/data";
 import { SAVE_REPORT_TEXT } from "@/lib/site/account-texts";
 import { readyBakeryPreview, type ReadyPreview } from "../generate/preview-setup";
@@ -15,6 +15,27 @@ afterEach(async () => {
 
 const save = (analysisId: unknown, cookie: string, o: { cross?: boolean } = {}) =>
   postRequest("/api/account/reports", { analysisId }, { cookie, ...(o.cross ? { fetchSite: "cross-site", origin: "https://evil.example" } : {}) });
+
+it("a lost save reply can be checked only by its owner, for the matching host and read, without writing", async () => {
+  preview = await readyBakeryPreview();
+  const { d, cookie, id } = preview;
+  const session = await accountCookie(d);
+  const credentials = `${cookie}; ${session}`;
+  const check = (withCookie = credentials, renderedCookie = credentials) => {
+    const { headers } = postRequest("/api/account/reports", {}, { cookie: withCookie, renderedCookie });
+    return checkSavedReport(new Request(`https://test.local/api/account/reports?analysisId=${id}`, { headers }), d);
+  };
+  expect((await check()).status).toBe(404);
+  const res = await handleSaveReport(save(id, credentials), d);
+  const { id: saved } = await res.json();
+  expect((await check(cookie)).status).toBe(401);
+  expect((await check(credentials, "")).status).toBe(409);
+  expect((await check(session)).status).toBe(404);
+  const proof = await check();
+  expect(proof.headers.get("cache-control")).toBe("no-store");
+  expect(await proof.json()).toEqual({ id: saved, href: `/account/reports/${saved}`, message: SAVE_REPORT_TEXT.alreadySaved });
+  expect(await d.accounts.listSavedReports(OWNER.userId)).toHaveLength(1);
+});
 
 describe("POST /api/account/reports (Save this report)", () => {
   // Fails if the saved copy differs from the report the results page shows, or is not listed for the account.

@@ -2,10 +2,10 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { test, expect } from "./fixtures/csp";
 import {
-  BAKERY_ORIGIN, bookingArgs, enterBookingDetails, expectPrivateDetails, visitor,
+  BAKERY_ORIGIN, BAKERY_POST, bookingArgs, enterBookingDetails, expectPrivateDetails, visitor,
 } from "./support/demo-bakery";
 import { resetUpstreamLog, upstreamLog } from "./support/mock-upstream";
-import { toolNames, type ChatBody } from "./support/mock-router";
+import { lastToolResult, toolNames, type ChatBody } from "./support/mock-router";
 import {
   askHarbor, HARBOR_BOOK_ANSWER, HARBOR_CANCEL_ANSWER, HARBOR_READ_ANSWER, installPartnerBakery, openBakeryWindow, openHarbor,
 } from "./support/partner-bakery";
@@ -96,3 +96,42 @@ test("Harbor can reopen a blocked bakery window and the visitor can cancel witho
     await bakery.close();
   }
 });
+
+for (const interruption of ["closed popup", "lost reply"] as const) {
+  test(`Harbor never replays a booking after a ${interruption}`, async ({ page }, testInfo) => {
+    test.setTimeout(90_000);
+    await resetUpstreamLog();
+    const bakery = await installPartnerBakery(page, testInfo);
+    try {
+      await openHarbor(page);
+      const book = await askHarbor(page, "book");
+      await book.getByRole("button", { name: "Allow", exact: true }).click();
+      const { popup, dialog } = await openBakeryWindow(page, page.locator(".ns-action-window").last());
+      await expect(dialog).toContainText(/No reply\? Check with 127\.0\.0\.1:3012 before retrying\./);
+      await enterBookingDetails(dialog);
+      if (interruption === "closed popup") {
+        await popup.close();
+      } else {
+        await popup.route(BAKERY_POST, async route => {
+          expect((await route.fetch()).ok()).toBe(true);
+          await route.abort();
+        });
+        await dialog.getByRole("button", { name: "Request a table" }).click();
+      }
+      await expect(page.locator("#ns-msgs")).toContainText("Harbor could not complete the request.");
+      const bodies = await modelBodies();
+      const outcome = bodies.map(lastToolResult).find(result => result?.includes("#request_booking"));
+      // The window can report cancellation before the bridge detects that it closed.
+      if (interruption === "closed popup") {
+        expect(outcome).toMatch(/"ok":false,"reason":"The confirmation window closed before sending|"status":"unknown".*bridge closed/);
+      } else {
+        expect(outcome).toMatch(/"status":"unknown".*Check the site/);
+      }
+      expect(bakery.posts).toHaveLength(interruption === "closed popup" ? 0 : 1);
+      await expect(page.locator(".ns-action-window")).toHaveCount(1);
+      expectPrivateDetails(bodies);
+    } finally {
+      await bakery.close();
+    }
+  });
+}

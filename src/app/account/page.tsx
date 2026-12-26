@@ -1,3 +1,4 @@
+import { AccountForms } from "@/components/AccountForms";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
@@ -61,7 +62,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             })
           : undefined,
       ]);
-      keys = apiKeys.map(apiKeyView);
+      keys = apiKeys.map(k => ({ ...apiKeyView(k), createdAt: k.createdAt }));
       billing = plan;
       reports = saved;
       claims = accountClaimViews(held, published, deps.config);
@@ -76,6 +77,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             <h1 className="fi-display">{T.title}</h1>
           </div>
           <Notice tone="action" role="alert" className="fi-account-alert">{deleteState === "unknown" ? T.deleteUnknown : T.unavailable}</Notice>
+          <a className="underline" href="/account">Reopen account</a>
         </main>
       </PageShell>
     );
@@ -102,43 +104,45 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
 
   return (
     <PageShell form={ACCOUNT_FORM}>
-      <main className="fi-account">
-        <div className="fi-account-heading fi-on-accent">
-          <h1 className="fi-display">{T.title}</h1>
-          <div className="fi-account-identity">
-            <p>{T.signedInAs} <strong data-testid="account-email">{account.email}</strong></p>
-            <SignOut />
+      <AccountForms binding={expectedSession(account.sessionHash)}>
+        <main className="fi-account">
+          <div className="fi-account-heading fi-on-accent">
+            <h1 className="fi-display">{T.title}</h1>
+            <div className="fi-account-identity">
+              <p>{T.signedInAs} <strong data-testid="account-email">{account.email}</strong></p>
+              <SignOut />
+            </div>
           </div>
-        </div>
-        {notice ? <Notice tone="action" role="alert" className="fi-account-alert">{notice}</Notice> : null}
+          {notice ? <Notice tone="action" role="alert" className="fi-account-alert">{notice}</Notice> : null}
 
-        <div className="fi-account-split">
-          {billing === undefined ? null : <BillingSection view={billing} fixtureOrigin={fixtureOriginOf(deps.config)} />}
-          <section className="fi-account-section fi-account-reports">
-            <MonoLabel aria-hidden="true" className="fi-account-label">{T.reportsHeading}</MonoLabel>
-            <h2 className="fi-display fi-account-section-title">{T.reportsHeading}</h2>
-            {reports.length === 0 ? (
-              <p>{T.noReports} <a href="/" className="underline">{T.analyze}</a></p>
-            ) : (
-              <ul className="fi-account-rows" data-testid="saved-reports">
-                {reports.map((r) => (
-                  <li key={r.id} className="fi-account-report">
-                    <span className="fi-account-report-score fi-display">{T.score(r.score)}</span>
-                    <Link href={`/account/reports/${r.id}`} className="fi-account-report-link underline">{r.host}</Link>
-                    <time className="fi-account-date" dateTime={r.fetchedAt}>{T.readOn} {dateText(r.fetchedAt)}</time>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
+          <div className="fi-account-split">
+            {billing === undefined ? null : <BillingSection view={billing} fixtureOrigin={fixtureOriginOf(deps.config)} />}
+            <section className="fi-account-section fi-account-reports">
+              <MonoLabel aria-hidden="true" className="fi-account-label">{T.reportsHeading}</MonoLabel>
+              <h2 className="fi-display fi-account-section-title">{T.reportsHeading}</h2>
+              {reports.length === 0 ? (
+                <p>{T.noReports} <a href="/" className="underline">{T.analyze}</a></p>
+              ) : (
+                <ul className="fi-account-rows" data-testid="saved-reports">
+                  {reports.map((r) => (
+                    <li key={r.id} className="fi-account-report">
+                      <span className="fi-account-report-score fi-display">{T.score(r.score)}</span>
+                      <Link href={`/account/reports/${r.id}`} className="fi-account-report-link underline">{r.host}</Link>
+                      <time className="fi-account-date" dateTime={r.fetchedAt}>{T.readOn} {dateText(r.fetchedAt)}</time>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
 
-        <ClaimsSection claims={claims} options={options} />
+          <ClaimsSection claims={claims} options={options} />
 
-        <ApiKeysSection keys={keys} />
+          <ApiKeysSection keys={keys} />
 
-        <DeleteForm binding={expectedSession(account.sessionHash)} />
-      </main>
+          <DeleteForm binding={expectedSession(account.sessionHash)} />
+        </main>
+      </AccountForms>
     </PageShell>
   );
 }
@@ -146,6 +150,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
 function SignOut() {
   return (
     <form method="post" action="/api/auth/sign-out">
+      <p className="text-sm">Sign out returns you home. If interrupted, reopen your account to check.</p>
       <Button type="submit" tone="quiet">{T.signOut}</Button>
     </form>
   );
@@ -161,6 +166,7 @@ function DeleteForm({ binding, finish = false }: { binding: string; finish?: boo
           <MonoLabel aria-hidden="true" className="fi-account-label">{title}</MonoLabel>
           <h2 className="fi-display fi-account-section-title">{title}</h2>
           <p>{finish ? T.finishIntro : T.deleteIntro}</p>
+          <p>If interrupted, reopen your account in this browser to check the result or finish deletion.</p>
           <form method="post" action="/api/account/delete" className="fi-account-delete-form">
             <input type="hidden" name="expectedSession" value={binding} />
             <label className="fi-choice">

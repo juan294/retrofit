@@ -1,3 +1,4 @@
+import { isUuid } from "./id";
 import type { BillingState } from "@/lib/billing/state";
 import { PLANS } from "@/lib/billing/plans";
 import { isNormalizedHost } from "@/lib/fetch/url";
@@ -441,12 +442,7 @@ export { MAX_API_KEYS, CLAIM_LAPSE_AFTER, CLAIM_RECHECK_AFTER_S, CLAIM_SLOW_AFTE
 export const MAX_REPORT_BYTES = 256 * 1024;
 /** The stored form of a 12-page snapshot is at most about 240 KB of text and its records; a larger one than this cannot be published. */
 export const MAX_PUBLISHED_SNAPSHOT_BYTES = 2 * 1024 * 1024;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-/** True for a lower-case UUID (an account or saved report id). */
-export function isUuid(id: string): boolean {
-  return UUID.test(id);
-}
+export { isUuid };
 
 export function requireAccountId(accountId: string): string {
   if (!isUuid(accountId)) throw new RangeError("accountId must be a UUID");

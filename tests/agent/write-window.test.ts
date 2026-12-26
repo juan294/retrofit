@@ -122,6 +122,44 @@ describe("partner write confirmation", () => {
     });
   });
 
+  it.each([1, 2])("requires a fresh partner review after an unavailable live check %i", async check => {
+    await useWindow(async module => {
+      let reads = 0, posts = 0;
+      vi.stubGlobal("fetch", async (_url: URL, init: RequestInit) => {
+        if (init.method === "POST") {
+          posts++;
+          return html("Received");
+        }
+        if (++reads === check) throw new Error(privateEmail);
+        return html(form);
+      });
+      const ask = vi.fn(answers);
+      const confirm = () => module.executeWriteWindow(action, [harbor], { party: 2 }, { callerOrigin: harbor }, { ask });
+      const result = await confirm();
+      expect(result).toEqual({ ok: false, reason: expect.stringMatching(/could not check.*nothing was sent/i) });
+      expect(JSON.stringify(result)).not.toContain(privateEmail);
+      expect(ask).toHaveBeenCalledTimes(check - 1);
+      expect(posts).toBe(0);
+      expect(await confirm()).toMatchObject({ ok: true });
+      expect(ask).toHaveBeenCalledTimes(check);
+      expect(posts).toBe(1);
+    });
+  });
+
+  it("does not submit after the requesting window disappears during the final check", async () => {
+    await useWindow(async module => {
+      let reads = 0;
+      const fetch = vi.fn(async (_url: URL, _init: RequestInit) => {
+        if (++reads === 2) window.opener.closed = true;
+        return html(form);
+      });
+      vi.stubGlobal("fetch", fetch);
+      expect(await module.executeWriteWindow(action, [harbor], { party: 2 }, { callerOrigin: harbor }, { ask: answers }))
+        .toMatchObject({ ok: false, reason: expect.stringMatching(/closed before sending/i) });
+      expect(fetch.mock.calls.map(([, init]) => init.method ?? "GET")).toEqual(["GET", "GET"]);
+    });
+  });
+
   it("cancels the approval when its window is closed", async () => {
     await useWindow(async module => {
       const fetch = vi.fn(async (_url: URL, _init: RequestInit) => html(form));
@@ -155,15 +193,18 @@ describe("partner write confirmation", () => {
     });
   });
 
-  it("throws a safe unknown outcome when the POST connection fails", async () => {
+  it.each(["disconnect", "pagehide", "server failure"])("reports unknown and refuses a repeat in the same window after POST %s", async fault => {
     await useWindow(async module => {
       const fetch = vi.fn(async (_url: URL, init: RequestInit) => {
-        if (init.method === "POST") throw new Error(privateEmail);
-        return html(form);
+        if (init.method !== "POST") return html(form);
+        if (fault === "disconnect") throw new Error(privateEmail);
+        if (fault === "pagehide") window.dispatchEvent(new Event("pagehide"));
+        return html(privateEmail, fault === "server failure" ? 503 : 200);
       });
       vi.stubGlobal("fetch", fetch);
-      await expect(module.executeWriteWindow(action, [harbor], { party: 2 }, { callerOrigin: harbor }, { ask: answers }))
-        .rejects.toThrow("Submission outcome unknown. Check the site before retrying.");
+      const confirm = () => module.executeWriteWindow(action, [harbor], { party: 2 }, { callerOrigin: harbor }, { ask: answers });
+      await expect(confirm()).rejects.toThrow("Submission outcome unknown. Check the site before retrying.");
+      expect(await confirm()).toMatchObject({ ok: false, reason: expect.stringContaining("Check your email or the site") });
       expect(fetch.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(1);
     });
   });

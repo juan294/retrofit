@@ -28,7 +28,9 @@ test.describe("published sites", () => {
     await publishedByDns(page, host, "home-outage");
     const original = await analyzeFixture(page, host);
     await expect(page.getByTestId("score-total")).toHaveText("62");
+    const saving = page.waitForRequest("/api/account/reports");
     await page.getByRole("button", { name: SAVE_REPORT_TEXT.button }).click();
+    const binding = (await saving).headers()["x-retrofit-session"] ?? "";
     await expect(page.getByTestId("save-report").getByRole("status")).toContainText(SAVE_REPORT_TEXT.saved);
     const publicContent = `${pageUrl(host)}/site-content.json`;
     const before = await page.request.get(publicContent);
@@ -39,7 +41,7 @@ test.describe("published sites", () => {
     const failed = await analyzeFixture(page, host, (p) => p.getByText(/The home page is temporarily unavailable\. Try again after/));
     await expect(page.getByRole("button", { name: "Retry" })).toBeDisabled();
     await expect(page.getByTestId("save-report")).toHaveCount(0);
-    const save = await page.request.post("/api/account/reports", { data: { analysisId: failed }, headers: { origin: RETROFIT_ORIGIN } });
+    const save = await page.request.post("/api/account/reports", { data: { analysisId: failed }, headers: { origin: RETROFIT_ORIGIN, "x-retrofit-session": binding } });
     expect(save.status()).toBe(409);
     expect(await save.json()).toMatchObject({ error: "not_ready" });
     const repeated = await page.request.post("/api/analyze", { data: { url: fixtureOrigin(host) }, headers: { origin: RETROFIT_ORIGIN } });

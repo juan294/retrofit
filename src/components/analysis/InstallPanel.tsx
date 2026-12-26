@@ -25,6 +25,7 @@ export function InstallPanel({ id, host, score, available }: InstallProps) {
           <div className="fi-report-download">
             <strong>Download a copy that runs on your own website.</strong>
             <ButtonLink href={`/p/${id}/bundle.zip`} download display lift>Download the files</ButtonLink>
+            <p>If interrupted, discard the partial ZIP and download the files again here.</p>
             <p>For a site you own. Unzip, copy the contents of the <code>site</code> folder to your web root, then open <code>/assistant/</code>. The README has the details.</p>
           </div>
         ) : null}

@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 import type { AccountData } from "@/lib/accounts/data";
 import { createAccountMemoryBacking, createMemoryAccountData, type AccountMemoryBacking } from "@/lib/accounts/memory";
-import { createAccountSession } from "@/lib/accounts/session";
+import { createAccountSession, expectedSession } from "@/lib/accounts/session";
 import type { AuthGateway, VerifiedAccount } from "@/lib/auth/gateway";
 import type { BillingGateway } from "@/lib/billing/gateway";
 import { createFixtureAuth, type FixtureAuth } from "@/lib/test-fixtures/auth";
@@ -9,6 +9,7 @@ import { createFixtureBilling, type FixtureBilling } from "@/lib/test-fixtures/b
 import { loadConfig, type Env } from "@/lib/config";
 import { slotKey } from "@/lib/analysis/capacity";
 import { analysisKey, type Analysis } from "@/lib/analysis/record";
+import { cookieValue } from "@/lib/security/cookies";
 import { sha256Hex } from "@/lib/security/tokens";
 import { createFetchContext } from "@/lib/fetch/context";
 import type { Resolver } from "@/lib/fetch/guard";
@@ -256,6 +257,8 @@ export async function waitFor(check: () => boolean | Promise<boolean>, what = "c
 
 export interface RequestOptions {
   cookie?: string;
+  /** Cookie when an account form was rendered. Defaults to the current cookie. An empty string omits the binding. */
+  renderedCookie?: string;
   ip?: string;
   origin?: string | null;
   fetchSite?: string | null;
@@ -270,6 +273,10 @@ export function postRequest(path: string, body: unknown, o: RequestOptions = {})
   if (o.fetchSite !== null) headers.set("sec-fetch-site", o.fetchSite ?? "same-origin");
   if (o.origin) headers.set("origin", o.origin);
   if (o.cookie) headers.set("cookie", o.cookie);
+  if (/^\/api\/(?:account\/(?:keys|reports)|billing\/(?:checkout|portal)|claims|publish)(?:\/|$)/.test(path)) {
+    const token = cookieValue(o.renderedCookie ?? o.cookie ?? null, ACCOUNT_COOKIE);
+    if (token) headers.set("x-retrofit-session", expectedSession(sha256Hex(token)));
+  }
   if (o.auth !== undefined) headers.set("authorization", o.auth);
   return new Request(`${PUBLIC_ORIGIN}${path}`, { method: "POST", headers, body: typeof body === "string" ? body : JSON.stringify(body), signal: o.signal });
 }

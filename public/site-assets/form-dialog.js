@@ -94,7 +94,7 @@ export function showFormDialog(action, args, { mode = "installed", signal, calle
 
     const description = element("p", mode === "dryRun"
       ? "Review the values and try the form here. The owner can install the assistant to send requests."
-      : `Check the values before sending this form to ${new URL(action.actionUrl).host}.`);
+      : `No reply? Check with ${new URL(action.actionUrl).host} before retrying.`);
     const form = element("form");
     form.method = "dialog";
 

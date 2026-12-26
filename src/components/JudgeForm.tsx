@@ -4,19 +4,19 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { JUDGE_UNAVAILABLE, turnOnJudge, type JudgeAnswer } from "./judge";
+import { checkJson, postJson, refused } from "./post";
 import { StatusMessage } from "./StatusMessage";
 import { useHydrated } from "./useHydrated";
 import { buttonState, useOneAtATime } from "./useOneAtATime";
 
-async function post(path: string, body: unknown): Promise<JudgeAnswer> {
-  const res = await fetch(path, {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const parsed = (await res.json().catch(() => null)) as { pool?: unknown; message?: unknown } | null;
-  return { ok: res.ok, pool: typeof parsed?.pool === "string" ? parsed.pool : null, message: typeof parsed?.message === "string" ? parsed.message : null };
+async function post(path: string, body: unknown, signal: AbortSignal): Promise<JudgeAnswer> {
+  type Session = { pool?: unknown };
+  const answer = await postJson<Session>(path, body, { signal });
+  if (refused(answer)) return { ok: false, pool: null, message: String(answer.body?.message) };
+  const proof = answer.status === 200 && answer.ok && answer.body?.pool === "judge" || signal.aborted
+    ? answer : await checkJson<Session>("/api/inference/status", { signal });
+  const active = proof.status === 200 && proof.ok && proof.body?.pool === "judge";
+  return { ok: active, pool: active ? "judge" : null, message: active ? null : "Retrofit could not confirm judge access. Check your connection and try again." };
 }
 
 export function JudgeForm() {
@@ -32,12 +32,13 @@ export function JudgeForm() {
       setStatus({ ok: false, text: "Enter the judge code." });
       return;
     }
-    await run("judge", async () => {
+    await run("judge", async signal => {
       setStatus(null);
       try {
-        const judge = await turnOnJudge(post, code);
+        const judge = await turnOnJudge((path, body) => post(path, body, signal), code);
+        if (signal.aborted) return;
         setStatus(judge);
-        if (judge.ok) form.reset();
+        if (judge.ok && String(new FormData(form).get("code")).trim() === code) form.reset();
       } catch {
         setStatus({ ok: false, text: JUDGE_UNAVAILABLE });
       }

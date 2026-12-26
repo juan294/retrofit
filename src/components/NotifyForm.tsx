@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { NOTIFY_FORM_TEXT as T, REQUEST_TEXT } from "@/lib/site/pricing-texts";
-import { postJson, statusOf, type Status } from "./post";
+import { postJson, refused, statusOf, type Status } from "./post";
 import { StatusMessage } from "./StatusMessage";
 import { useHydrated } from "./useHydrated";
 import { buttonState, useOneAtATime } from "./useOneAtATime";
@@ -30,11 +30,18 @@ export function NotifyForm({ privacyHref }: { privacyHref: string }) {
       setStatus({ ok: false, text: T.emptyEmail });
       return;
     }
-    void run("send", async () => {
+    void run("send", async signal => {
       setStatus(null);
-      const answer = await postJson("/api/notify", { email, consent: data.get("consent") === "yes" });
+      const answer = await postJson<{ ok?: unknown }>("/api/notify", { email, consent: data.get("consent") === "yes" }, { signal });
+      if (signal.aborted) return;
+      const confirmed = answer.status === 200 && answer.ok && answer.body?.ok === true;
+      if (!confirmed && !refused(answer)) {
+        setStatus({ ok: false, text: "Retrofit could not confirm your signup. Check your connection and submit again." });
+        return;
+      }
       setStatus(statusOf(answer, REQUEST_TEXT.unavailable, "/pricing"));
-      if (answer.ok) form.reset();
+      const current = new FormData(form);
+      if (confirmed && current.get("email") === data.get("email") && current.get("consent") === data.get("consent")) form.reset();
     });
   }
 

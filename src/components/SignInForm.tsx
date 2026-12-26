@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { SIGN_IN_TEXT as T } from "@/lib/site/sign-in-texts";
-import { postJson, statusOf, type Status } from "./post";
+import { postJson, refused, statusOf, type Status } from "./post";
 import { SignInLayout } from "./SignInLayout";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
@@ -34,11 +34,17 @@ export function SignInForm({ returnTo, privacyHref, page, children }: {
       setStatus({ ok: false, text: T.emptyEmail });
       return;
     }
-    void run("send", async () => {
+    void run("send", async signal => {
       setStatus(null);
-      const answer = await postJson("/api/auth/sign-in", { email, returnTo });
+      const answer = await postJson<{ sent?: unknown }>("/api/auth/sign-in", { email, returnTo }, { signal });
+      if (signal.aborted) return;
+      const confirmed = answer.status === 200 && answer.ok && answer.body?.sent === true;
+      if (!confirmed && !refused(answer) && !(answer.status === 503 && answer.body?.error === "mail_unavailable")) {
+        setStatus({ ok: false, text: "Retrofit could not confirm delivery. Check your email first. If the link is missing or fails, request a fresh link here." });
+        return;
+      }
       setStatus(statusOf(answer, T.unavailable, returnTo));
-      if (answer.ok) setSent(true);
+      if (confirmed) setSent(true);
     });
   }
 

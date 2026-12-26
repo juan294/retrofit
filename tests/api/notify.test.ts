@@ -5,7 +5,7 @@ import { handleNotify } from "@/lib/api/notify";
 import { captureConsole, fakeClock, postRequest, PUBLIC_ORIGIN, testDeps, type RequestOptions } from "../helpers/server-deps";
 
 const notifyRequest = (body: unknown, o: RequestOptions = {}) => postRequest("/api/notify", body, o);
-const ON_THE_LIST = { ok: true, message: "You're on the list. We will email you when paid plans start." };
+const ON_THE_LIST = { ok: true, message: "You're on the notification list." };
 
 describe("POST /api/notify", () => {
   // Fails if the same-origin precondition is skipped, or a refused request still stores the address.

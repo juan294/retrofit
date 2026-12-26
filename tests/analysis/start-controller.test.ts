@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createStartController, type StartState } from "@/components/analysis/start-controller";
+import { createStartController, continuationFor, type StartState } from "@/components/analysis/start-controller";
 import type { AnalysisRequestResult, RequestOptions } from "@/components/analysis/request";
 
 /** Manual timers and a request whose answers the test releases one at a time. */
@@ -106,4 +106,29 @@ describe("createStartController (review F3, F4)", () => {
     expect(h.results).toEqual([OK]);
     expect(h.states.at(-1)).toEqual({ busy: true, waiting: null });
   });
+});
+
+it("does not grant another 45 seconds when a start returns an ID before the counting refusal", async () => {
+  vi.useFakeTimers();
+  try {
+    const first = harness();
+    first.controller.start(URL_);
+    await vi.advanceTimersByTimeAsync(44_000);
+    first.requests[0]!.answer(OK);
+    await Promise.resolve();
+    first.controller.dispose();
+    const next = harness();
+    const { remaining, deadline } = continuationFor("c".repeat(32))!;
+    expect(remaining).toBe(2);
+    next.controller.schedule(URL_, 2000, "waiting", remaining, deadline);
+    await vi.advanceTimersByTimeAsync(2000);
+    next.fireTimers();
+    expect(next.requests).toHaveLength(0);
+    expect(next.states.at(-1)?.busy ?? false).toBe(false);
+    next.controller.start(URL_);
+    expect(next.requests).toHaveLength(1);
+    next.controller.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
 });

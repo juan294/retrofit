@@ -1,3 +1,4 @@
+import { AccountForms } from "@/components/AccountForms";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
@@ -8,7 +9,7 @@ import { AnalysisView } from "@/components/analysis/AnalysisView";
 import styles from "@/components/analysis/Scan.module.css";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteNav } from "@/components/SiteNav";
-import { accountCookieName } from "@/lib/accounts/session";
+import { accountCookieName, expectedSession } from "@/lib/accounts/session";
 import { findOwnedAnalysis } from "@/lib/analysis/owner";
 import { VISITOR_COOKIE } from "@/lib/analysis/visitor";
 import { getServerDeps } from "@/lib/server/runtime";
@@ -44,14 +45,16 @@ export default async function AnalysisPage({ params }: { params: Promise<{ id: s
           </h1>
           <p>{analysis.inputOrigin}</p>
         </div>
-        <AnalysisView
-          key={id}
-          id={id}
-          inputOrigin={analysis.inputOrigin}
-          canSave={account !== null}
-          initialReport={initialReport}
-          initialFailure={copy?.failure}
-        />
+        <AccountForms binding={account ? expectedSession(account.sessionHash) : null}>
+          <AnalysisView
+            key={id}
+            id={id}
+            inputOrigin={analysis.inputOrigin}
+            canSave={account !== null}
+            initialReport={initialReport}
+            initialFailure={copy?.failure}
+          />
+        </AccountForms>
       </main>
       <SiteFooter />
     </>

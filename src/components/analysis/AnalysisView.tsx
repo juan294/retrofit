@@ -23,7 +23,7 @@ import { isUtcTime } from "./poll";
 import { retryMessage } from "./retry-time";
 import { useRetryDeadline } from "./useRetryDeadline";
 import { countingDelayMs } from "./request";
-import { createStartController, remainingStarts, type StartController, type StartState } from "./start-controller";
+import { createStartController, continuationFor, type StartController, type StartState } from "./start-controller";
 import { watchAnalysis, type WatchUpdate } from "./watch";
 import { scanStepText } from "./scan-steps";
 
@@ -138,7 +138,7 @@ function ReadyReport({ id, report, canSave }: { id: string; report: Report; canS
 }
 
 /** Failures that a new analysis of the same address can fix. An address error needs a correction first. */
-const RETRYABLE = new Set(["stale", "queue_expired", "crawl_error", "home_unavailable", "robots_unavailable", "unavailable", "expired", "counting"]);
+const RETRYABLE = new Set(["stale", "queue_expired", "crawl_error", "home_unavailable", "robots_unavailable", "unavailable", "unknown", "expired", "counting"]);
 
 function AnalysisFailure({ id, failure, inputOrigin }: { id: string; failure: Failure; inputOrigin: string }) {
   const router = useRouter();
@@ -155,8 +155,8 @@ function AnalysisFailure({ id, failure, inputOrigin }: { id: string; failure: Fa
     });
     starts.current = controller;
     // A job held back while the site's daily count was undecided: start again by itself after a moment.
-    const remaining = remainingStarts(id);
-    if (delay !== null && remaining > 0) controller.schedule(inputOrigin, delay, visitorTexts.countingRetry, remaining);
+    const next = continuationFor(id);
+    if (delay !== null && next) controller.schedule(inputOrigin, delay, visitorTexts.countingRetry, next.remaining, next.deadline);
     return () => controller.dispose();
   }, [delay, id, inputOrigin, router]);
   const shown = retryError ?? failure;

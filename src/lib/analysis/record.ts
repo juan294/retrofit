@@ -53,13 +53,10 @@ export interface AnalysisView<R = unknown> {
 
 /** Expired analyses stay readable this long, so the visitor sees "expired on <date>" instead of a 404. */
 export const EXPIRED_GRACE_S = 7 * 24 * 3600;
-const ID = /^[0-9a-f]{32}$/;
 
 export const analysisKey = (id: string) => `analysis:${id}`;
 
-export function isAnalysisId(id: string): boolean {
-  return ID.test(id);
-}
+export { isAnalysisId } from "./id";
 
 export function newAnalysisId(): string {
   return randomBytes(16).toString("hex");

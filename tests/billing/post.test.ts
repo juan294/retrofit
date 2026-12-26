@@ -14,7 +14,7 @@ describe("an answer on the page", () => {
     const calls: [string, RequestInit][] = [];
     vi.stubGlobal("fetch", async (path: string, init: RequestInit) => (calls.push([path, init]), new Response('{"message":"m"}', { status: 409 })));
     expect(await postJson("/api/x", { a: 1 })).toEqual({ status: 409, ok: false, body: { message: "m" } });
-    expect(calls[0]).toEqual(["/api/x", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: '{"a":1}' }]);
+    expect(calls[0]).toEqual(["/api/x", { method: "POST", credentials: "same-origin", headers: new Headers({ "content-type": "application/json" }), signal: expect.any(AbortSignal), redirect: "error", cache: "no-store", body: '{"a":1}' }]);
     vi.stubGlobal("fetch", async () => new Response("<html>", { status: 502 }));
     expect(await postJson("/api/x", {})).toEqual({ status: 502, ok: false, body: null });
     vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("offline")));
@@ -43,4 +43,57 @@ describe("an answer on the page", () => {
       '<p role="status" class="empty:absolute"></p><div class="fi-notice fi-notice-action"><div class="fi-notice-head fi-mono">Action needed</div><div class="fi-notice-body" role="alert" id="i" data-testid="t">No. <a href="/pricing" class="underline">See</a></div></div>',
     );
   });
+});
+
+it.each(["{", "[]", "true", "null", '"ok"'])("a 200 with %s cannot confirm a form submission", async body => {
+  const post = vi.fn(async () => new Response(body));
+  vi.stubGlobal("fetch", post);
+  expect(await postJson("/api/notify", {})).toEqual({ status: 200, ok: false, body: null });
+  expect(post).toHaveBeenCalledOnce();
+});
+
+it("bounds reading the response body and never retries the POST", async () => {
+  vi.useFakeTimers();
+  try {
+    let signal: AbortSignal | undefined;
+    const post = vi.fn(async (_: string, init: RequestInit) => {
+      signal = init.signal ?? undefined;
+      return new Response(new ReadableStream({
+        start(controller) {
+          signal?.addEventListener("abort", () => controller.error(signal!.reason));
+        },
+      }));
+    });
+    vi.stubGlobal("fetch", post);
+    const submission = postJson("/api/notify", {});
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(signal?.aborted).toBe(true);
+    expect((await submission).ok).toBe(false);
+    expect(post).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each(["/api/auth/sign-in", "/api/notify", "/api/inference/session/judge", "/api/account/reports", "/api/claims", "/api/claims/start-over", "/api/claims/check", "/api/claims/remove", "/api/publish", "/api/publish/remove", "/api/account/keys", "/api/account/keys/revoke", "/api/billing/checkout", "/api/billing/portal"])("an interrupted %s has a single attempt and no late success", async path => {
+  const life = new AbortController();
+  const post = vi.fn(async () => { throw new TypeError("disconnected"); });
+  vi.stubGlobal("fetch", post);
+  expect(await postJson(path, {}, { signal: life.signal })).toMatchObject({ ok: false, status: 0 });
+  expect(post).toHaveBeenCalledOnce();
+  const delayed = vi.fn(async () => {
+    const reply = Response.json({ ok: true });
+    const read = reply.json.bind(reply);
+    reply.json = async () => {
+      life.abort();
+      return read();
+    };
+    return reply;
+  });
+  vi.stubGlobal("fetch", delayed);
+  expect(await postJson(path, {}, { signal: life.signal })).toMatchObject({ ok: false, status: 0 });
+  expect(delayed).toHaveBeenCalledOnce();
 });

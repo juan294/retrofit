@@ -236,7 +236,10 @@ test.describe("plans before BILLING_START", () => {
     await expect(page.getByTestId("price-pro")).toHaveText("$11.00 per month");
     await signIn(page, newEmail("before"));
     await expect(page.getByTestId("billing")).toHaveCount(0);
-    const status = await page.evaluate(async () => (await fetch("/api/billing/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plan: "pro" }) })).status);
+    const binding = await page.locator("form[action='/api/account/delete'] input[name=expectedSession]").inputValue();
+    const status = await page.evaluate(async (session) => (await fetch("/api/billing/checkout", {
+      method: "POST", headers: { "content-type": "application/json", "x-retrofit-session": session }, body: JSON.stringify({ plan: "pro" }),
+    })).status, binding);
     expect(status).toBe(403);
   });
 });

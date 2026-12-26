@@ -21,7 +21,7 @@ export const SIGN_IN_TEXT = {
   limit: (retryAt: Date) => `You asked for too many sign-in links. Try again at ${hhmmUtc(retryAt)} UTC.`,
   /** Supabase refused to send again so soon. */
   wait: (retryAt: Date) => `Wait a moment before you ask for another link. Try again at ${hhmmUtc(retryAt)} UTC.`,
-  mailUnavailable: `We could not send the sign-in email. Try again later, or email ${LEAD_EMAIL}.`,
+  mailUnavailable: `Retrofit could not confirm delivery. Check your email first. If the link is missing or fails, try again or email ${LEAD_EMAIL}.`,
   /** Supabase's project-wide email limit: no wait time is known. */
   mailBusy: `Retrofit has sent too many sign-in emails for now. Try again later, or email ${LEAD_EMAIL}.`,
   unavailable: "Retrofit could not start a sign-in right now. Try again in a few minutes.",
