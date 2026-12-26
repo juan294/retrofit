@@ -382,7 +382,8 @@ export function runAccountDataContract(name: string, makeClients: () => Promise<
         const onLapsed = await byVisitor(12);
         expect(onLapsed.outcome === "updated" && onLapsed.claim).toMatchObject({ status: "lapsed", failures: CLAIM_LAPSE_AFTER + 1, lastCheckedAt: at(12) });
         expect((await verified(b, c, at(13))).claim).toMatchObject({ failures: 0, lastResult: "verified", lastCheckedAt: at(13) });
-        expect(await due(14)).toEqual([later.id]);
+        expect(await due(13)).toEqual([later.id]);
+        expect(await due(14)).toEqual([later.id, c.id]);
       });
 
       // BE-M1. Fails if a pending claim's failed check by a visitor is recorded differently from before.
@@ -469,12 +470,56 @@ export function runAccountDataContract(name: string, makeClients: () => Promise<
         const v1 = (await verified(a, await claimed(a, owner, "due1"), at(8))).claim;
         const v2 = (await verified(a, await claimed(a, owner, "due2"), at(7))).claim;
         await claimed(a, owner, "due-pending");
-        const recent = (await verified(a, await claimed(a, owner, "due-recent"), at(10))).claim;
+        const recent = (await verified(a, await claimed(a, owner, "due-recent"), at(11))).claim;
         const mine = (list: Claim[]) => list.filter((c) => c.accountId === owner).map((c) => c.id);
         expect(mine(await b.listClaimsDueForRecheck(at(11), 50))).toEqual([v2.id, v1.id, lapsedClaim.id]);
         expect(mine(await b.listClaimsDueForRecheck(at(11), 50))).not.toContain(recent.id);
         const capped = await b.listClaimsDueForRecheck(at(11), 2);
         expect(capped.length).toBeLessThanOrEqual(2);
+      });
+
+      it("uses UTC midnight, even a millisecond after verification, and counts by run date through midnight", async () => {
+        const owner = await newAccount();
+        const c = (await verified(a, await claimed(a, owner, "midnight"), "2005-05-01T23:59:59.999Z")).claim;
+        const due = async (now: string) => (await b.listClaimsDueForRecheck(now, 50)).find((x) => x.id === c.id);
+        expect(await due("2005-05-02T01:59:59.999+02:00")).toBeUndefined();
+        expect(await due("2005-05-02T02:00:00+02:00")).toMatchObject({ id: c.id, countedAt: c.lastCheckedAt });
+        const scheduled = { startedAt: "2005-05-02T23:59:59Z", countedAt: c.lastCheckedAt, status: c.status };
+        const checkedAt = "2005-05-03T00:00:01.000Z";
+        const input = { tokenHash: c.tokenHash, result: "tag_missing", detail: null, checkedAt, scheduled } as const;
+        expect((await a.recordClaimFailure(c.id, input)).outcome).toBe("updated");
+        expect(await b.getClaim(owner, c.id)).toMatchObject({ failures: 1, lastCheckedAt: checkedAt });
+        expect(await due("2005-05-03T04:41:00Z")).toMatchObject({ countedAt: checkedAt });
+        await verified(a, c, "2005-05-03T04:40:00Z");
+        expect(await due("2005-05-03T04:41:00Z")).toBeUndefined();
+      });
+
+      it("counts one scheduled answer across clients and rejects an old pass or another check for that date", async () => {
+        const owner = await newAccount();
+        const c = (await verified(a, await claimed(a, owner, "overlap"), "2006-01-01T04:41:00Z")).claim;
+        const scheduled = { startedAt: "2006-01-03T04:41:00Z", countedAt: c.lastCheckedAt, status: c.status };
+        const input = { tokenHash: c.tokenHash, result: "tag_missing", detail: null, checkedAt: "2006-01-03T04:41:03.000Z", scheduled } as const;
+        const replies = await Promise.all([a.recordClaimFailure(c.id, input), b.recordClaimFailure(c.id, input)]);
+        expect(replies.map((r) => r.outcome).sort()).toEqual(["stale", "updated"]);
+        expect((await a.verifyClaim(c.id, { ...input, checkedAt: "2006-01-03T04:41:04Z" })).outcome).toBe("stale");
+        expect((await b.recordClaimFailure(c.id, { ...input, scheduled: { ...scheduled, countedAt: input.checkedAt } })).outcome).toBe("stale");
+        expect(await a.getClaim(owner, c.id)).toMatchObject({ failures: 1, lastCheckedAt: input.checkedAt, lastResult: "tag_missing" });
+      });
+
+      it("validates the counted time and status independently of a visitor's failed check", async () => {
+        const owner = await newAccount();
+        const c = (await verified(a, await claimed(a, owner, "clock"), "2007-01-01T04:41:00Z")).claim;
+        const manual = { tokenHash: c.tokenHash, result: "tag_missing", detail: null, checkedAt: "2007-01-06T04:40:00.000Z", byVisitor: true } as const;
+        await b.recordClaimFailure(c.id, manual);
+        const run = "2007-01-06T04:41:00Z";
+        const due = (await a.listClaimsDueForRecheck(run, 50)).find((x) => x.id === c.id);
+        expect(due).toMatchObject({ lastCheckedAt: manual.checkedAt, countedAt: c.lastCheckedAt });
+        const scheduled = { startedAt: run, countedAt: c.lastCheckedAt, status: c.status };
+        const input = { tokenHash: c.tokenHash, checkedAt: "2007-01-06T04:41:01.000Z", scheduled };
+        expect((await b.verifyClaim(c.id, { ...input, scheduled: { ...scheduled, status: "lapsed" } })).outcome).toBe("stale");
+        expect((await b.verifyClaim(c.id, { ...input, scheduled: { ...scheduled, countedAt: "2007-01-02T04:41:00Z" } })).outcome).toBe("stale");
+        expect((await a.verifyClaim(c.id, input)).outcome).toBe("verified");
+        expect(await b.getClaim(owner, c.id)).toMatchObject({ lastCheckedAt: input.checkedAt, lastResult: "verified" });
       });
 
       // Strix 2026-11-25. Fails if an attempt that recorded no check leaves the claim at the head of the list, makes it undue, or changes its state.
@@ -486,7 +531,10 @@ export function runAccountDataContract(name: string, makeClients: () => Promise<
         const second = (await verified(a, await claimed(a, owner, "attempt2"), at(2))).claim;
         const mine = async () => (await b.listClaimsDueForRecheck(at(11), 50)).filter((c) => c.accountId === owner).map((c) => c.id);
         expect(await mine()).toEqual([first.id, second.id]);
-        await a.recordClaimAttempt(first.id, at(10));
+        const scheduled = { startedAt: at(10), countedAt: first.lastCheckedAt, status: first.status };
+        await a.recordClaimAttempt(first.id, at(10), { ...scheduled, tokenHash: hash("replaced") });
+        expect(await mine()).toEqual([first.id, second.id]);
+        await a.recordClaimAttempt(first.id, at(10), { ...scheduled, tokenHash: first.tokenHash });
         expect(await mine()).toEqual([second.id, first.id]);
         expect(await b.getClaim(owner, first.id)).toEqual(first);
         await a.recordClaimAttempt(second.id, at(11));
@@ -508,7 +556,13 @@ export function runAccountDataContract(name: string, makeClients: () => Promise<
         expect(await due("2002-01-20T00:00:00.000Z")).toBe(true);
         await fail(a, c, "2002-02-25T00:00:00.000Z");
         expect(await due("2002-03-01T00:00:00.000Z")).toBe(false);
+        expect(await due("2002-03-04T00:00:00.000Z")).toBe(false);
+        expect(await due("2002-03-04T00:00:00.001Z")).toBe(true);
         expect(await due("2002-03-04T12:00:00.000Z")).toBe(true);
+        const scheduled = { startedAt: "2002-03-04T00:00:00Z", countedAt: "2002-02-25T00:00:00.000Z", status: "lapsed" } as const;
+        const check = { tokenHash: c.tokenHash, checkedAt: "2002-03-04T00:00:01.000Z", scheduled };
+        expect((await b.verifyClaim(c.id, check)).outcome).toBe("stale");
+        expect((await b.verifyClaim(c.id, { ...check, scheduled: { ...scheduled, startedAt: "2002-03-04T00:00:00.001Z" } })).outcome).toBe("verified");
       });
 
       // Fails if a claim can be withdrawn by another account, or withdrawing leaves it.

@@ -6,9 +6,7 @@ import { serviceCall, serviceClient, type ServiceClientSource } from "@/lib/supa
 import {
   AccountDataUnavailable,
   CLAIM_LAPSE_AFTER,
-  CLAIM_RECHECK_AFTER_S,
-  CLAIM_SLOW_AFTER_S,
-  CLAIM_SLOW_RECHECK_AFTER_S,
+  claimCutoffs,
   isUuid,
   MAX_API_KEYS,
   MAX_PENDING_CLAIMS,
@@ -36,6 +34,7 @@ import {
   type Claim,
   type ClaimResult,
   type ClaimStatus,
+  type ScheduledCheck,
   type NotifySignup,
   type ObservedBilling,
   type PublicSite,
@@ -137,7 +136,7 @@ interface ApiKeyRow {
   created_at: string;
 }
 
-const iso = (t: string) => new Date(t).toISOString();
+const iso = (t: string | number) => new Date(t).toISOString();
 const isoOrNull = (t: string | null) => (t === null ? null : iso(t));
 const CLAIM_COLUMNS = "id, account_id, host, method, token_hash, status, created_at, verified_at, last_checked_at, visitor_checked_at, failures, superseded_at, lapsed_at, last_result, last_detail";
 
@@ -231,6 +230,19 @@ export function createSupabaseAccountData(source: ServiceClientSource): AccountD
     if (!(carry as readonly string[]).includes(outcome as string) || !answer?.claim) throw new AccountDataUnavailable(operation, "bad_outcome");
     return { outcome: outcome as C, claim: claimOf(answer.claim), movedFrom: answer.moved_from ?? [] };
   }
+
+  /** One scheduled write. A null result moves only the attempt time. */
+  const scheduledArgs = (claimId: string, tokenHash: string, at: string, check: ScheduledCheck, result: ClaimResult | null, detail: number | null = null) => ({
+    p_claim_id: claimId,
+    p_token_hash: tokenHash,
+    p_started_at: iso(check.startedAt),
+    p_status: check.status,
+    p_counted_at: check.countedAt,
+    p_now: iso(at),
+    p_result: result,
+    p_detail: detail,
+    p_lapse_after: CLAIM_LAPSE_AFTER,
+  });
 
   /** One read of the one public rule (supabase/migrations/*_publishing.sql public_site), with the part the caller needs. */
   async function publicRow(operation: string, host: string, part: "site" | "report" | "snapshot"): Promise<PublicRow | null> {
@@ -390,7 +402,7 @@ export function createSupabaseAccountData(source: ServiceClientSource): AccountD
 
     async recordClaimFailure(claimId, input) {
       if (!isUuid(claimId)) return { outcome: "missing" };
-      const r = await claimRpc("recordClaimFailure", "record_claim_failure", {
+      const args = input.scheduled ? scheduledArgs(claimId, input.tokenHash, input.checkedAt, input.scheduled, input.result, input.detail) : {
         p_claim_id: claimId,
         p_token_hash: input.tokenHash,
         p_result: input.result,
@@ -398,30 +410,41 @@ export function createSupabaseAccountData(source: ServiceClientSource): AccountD
         p_now: iso(input.checkedAt),
         p_lapse_after: CLAIM_LAPSE_AFTER,
         p_visitor: input.byVisitor ?? false,
-      }, ["updated", "stale", "superseded"], ["missing"]);
+      };
+      const r = await claimRpc("recordClaimFailure", input.scheduled ? "record_claim_recheck" : "record_claim_failure", args, ["updated", "stale", "superseded"], ["missing"]);
       return "claim" in r ? { outcome: r.outcome, claim: r.claim } : r;
     },
 
     async verifyClaim(claimId, input) {
       if (!isUuid(claimId)) return { outcome: "missing" };
       // One database function, one transaction: the host moves with the verification (supabase/migrations/*_claims.sql).
-      const r = await claimRpc("verifyClaim", "verify_claim", { p_claim_id: claimId, p_token_hash: input.tokenHash, p_now: iso(input.checkedAt) }, ["verified", "stale", "superseded"], ["missing"]);
+      const args = input.scheduled ? scheduledArgs(claimId, input.tokenHash, input.checkedAt, input.scheduled, "verified") : { p_claim_id: claimId, p_token_hash: input.tokenHash, p_now: iso(input.checkedAt) };
+      const r = await claimRpc("verifyClaim", input.scheduled ? "record_claim_recheck" : "verify_claim", args, ["verified", "stale", "superseded"], ["missing"]);
       if (!("claim" in r)) return r;
       return r.outcome === "verified" ? { outcome: "verified", claim: r.claim, movedFrom: r.movedFrom } : { outcome: r.outcome, claim: r.claim };
     },
 
     async listClaimsDueForRecheck(rawNow, limit) {
-      const now = Date.parse(iso(rawNow));
-      const before = (s: number) => new Date(now - s * 1000).toISOString();
-      // One database function applies the recheck policy and order (supabase/migrations/*_claims.sql claims_due).
+      const cutoff = claimCutoffs(rawNow);
       const rows = await call<ClaimRow[]>("listClaimsDueForRecheck", () =>
-        client.rpc("claims_due", { p_checked_before: before(CLAIM_RECHECK_AFTER_S), p_slow_lapsed_before: before(CLAIM_SLOW_AFTER_S), p_slow_checked_before: before(CLAIM_SLOW_RECHECK_AFTER_S), p_limit: Math.max(0, limit) }),
+        client.rpc("claims_due", { p_checked_before: iso(cutoff.day), p_slow_lapsed_before: iso(cutoff.slowLapsed), p_slow_checked_before: iso(cutoff.slowChecked), p_limit: Math.max(0, limit) }),
       );
-      return (rows ?? []).map(claimOf);
+      if (!Array.isArray(rows) || rows.length > Math.max(0, limit)) throw new AccountDataUnavailable("listClaimsDueForRecheck", "bad_outcome");
+      return rows.map((row) => {
+        // Keep sub-millisecond precision from older SQL writers for the exact comparison under lock.
+        const stamp = row.last_checked_at;
+        const countedAt = stamp && /\.\d{4}/.test(stamp) ? stamp : isoOrNull(stamp);
+        return { ...claimOf(row), countedAt };
+      });
     },
 
-    async recordClaimAttempt(claimId, rawAt) {
+    async recordClaimAttempt(claimId, rawAt, scheduled) {
       if (!isUuid(claimId)) return;
+      if (scheduled) {
+        const args = scheduledArgs(claimId, scheduled.tokenHash, rawAt, scheduled, null);
+        await claimRpc("recordClaimAttempt", "record_claim_recheck", args, ["updated", "stale", "superseded"], ["missing"]);
+        return;
+      }
       const at = iso(rawAt);
       await call<null>("recordClaimAttempt", () => claims().update({ last_attempt_at: at }).eq("id", claimId));
     },
@@ -535,6 +558,7 @@ export function createSupabaseAccountData(source: ServiceClientSource): AccountD
       await Promise.all([
         session("ready", "").then((ok) => { if (ok !== true) throw new AccountDataUnavailable("checkReady", "session"); }),
         call<boolean>("checkReady", () => client.rpc("store_crawl_ready")).then(ok => { if (ok !== true) throw new AccountDataUnavailable("checkReady", "crawl"); }),
+        call<boolean>("checkReady", () => client.rpc("claim_recheck_ready")).then(ok => { if (ok !== true) throw new AccountDataUnavailable("checkReady", "claim_recheck"); }),
         // A null attachment probe returns before the UPDATE.
         call<unknown>("checkReady", () => client.rpc("store_attach_analysis", {
           p_id: null, p_owner_hash: null, p_version: null, p_account: null, p_kept_until: null,

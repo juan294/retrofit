@@ -9,7 +9,7 @@ const TITLE = "The daily claim recheck failed";
 /**
  * GET /api/cron/claims (Vercel Cron, daily): `Authorization: Bearer <CRON_SECRET>` (401 otherwise,
  * also when CRON_SECRET is unset), then rechecks the due claims (src/lib/claims/recheck.ts) and
- * answers the counts. 503 when the due claims cannot be listed. Both that and checks that could not be
+ * answers with counts and the oldest age seen in the bounded sample. 503 when the due claims cannot be listed. Both that and checks that could not be
  * recorded open one alert a day.
  */
 export async function handleClaimsRecheck(request: Request, deps: Pick<ServerDeps, "config" | "accounts" | "clock" | "fetch" | "txt" | "store">): Promise<Response> {

@@ -1,4 +1,4 @@
-import type { Claim } from "@/lib/accounts/data";
+import type { DueClaim } from "@/lib/accounts/data";
 import type { ServerDeps } from "@/lib/server/runtime";
 import { CHECK_DEADLINE_MS, runClaimCheck } from "./verify";
 
@@ -26,8 +26,14 @@ export interface RecheckSummary {
   readonly failed: number;
   /** Failed checks that lapsed their claim now. */
   readonly lapsed: number;
-  /** Due claims not checked in this run (the budget ran out, or the check was deferred). */
+  /** Selected checks skipped for time, deferral or a stale result. Excludes overflow. */
   readonly skipped: number;
+  /** Attempts deferred by a DNS deadline or site pacing. */
+  readonly deferred: number;
+  /** The query reads just one row beyond the run limit. */
+  readonly overflowAtLeast: number;
+  /** Age of the oldest counted check observed in the ordered sample, including the extra row. */
+  readonly oldestObservedAgeMs: number | null;
   /** Checks whose record failed (account data unavailable). */
   readonly errors: number;
 }
@@ -41,20 +47,30 @@ export async function recheckDueClaims(deps: Deps): Promise<RecheckSummary> {
   // The longest wait is a visitor's own (CHECK_DEADLINE_MS): a longer Crawl-delay fails both, so it cannot be deferred forever.
   const deadline = { notAfter, maxWaitMs: CHECK_DEADLINE_MS, startedBy: "recheck" } as const;
   // One more than a run checks, to know whether some must wait for the next run.
-  const due = await deps.accounts.listClaimsDueForRecheck(new Date(startedAt).toISOString(), RECHECK_PER_RUN + 1);
+  const run = new Date(startedAt).toISOString();
+  const due = await deps.accounts.listClaimsDueForRecheck(run, RECHECK_PER_RUN + 1);
   if (due.length > RECHECK_PER_RUN) console.warn(`Claim recheck: more than ${RECHECK_PER_RUN} claims were due; the rest wait for the next run.`);
-  const tally = { checked: 0, verified: 0, failed: 0, lapsed: 0, skipped: 0, errors: 0 };
+  const ages = due.map((claim) => startedAt - Date.parse(claim.countedAt ?? claim.verifiedAt ?? claim.createdAt));
+  const tally = {
+    checked: 0, verified: 0, failed: 0, lapsed: 0, skipped: 0, deferred: 0, errors: 0,
+    overflowAtLeast: Math.max(0, due.length - RECHECK_PER_RUN),
+    oldestObservedAgeMs: ages.length ? Math.max(...ages) : null,
+  };
   const queue = due.slice(0, RECHECK_PER_RUN);
 
-  async function one(claim: Claim): Promise<void> {
+  async function one(claim: DueClaim): Promise<void> {
     if (deps.clock() >= notAfter) {
       tally.skipped++;
       return;
     }
     try {
-      const { claim: after, checked, deferred } = await runClaimCheck(deps, claim, deadline);
+      const scheduled = { startedAt: run, countedAt: claim.countedAt, status: claim.status };
+      const { claim: after, checked, deferred } = await runClaimCheck(deps, claim, { ...deadline, scheduled });
       // Nothing was checked: the claim stays due, behind the claims that were not tried yet.
-      if (deferred) await deps.accounts.recordClaimAttempt(claim.id, new Date(deps.clock()).toISOString());
+      if (deferred) {
+        tally.deferred++;
+        await deps.accounts.recordClaimAttempt(claim.id, new Date(deps.clock()).toISOString(), { ...scheduled, tokenHash: claim.tokenHash });
+      }
       if (!checked) {
         tally.skipped++;
         return;

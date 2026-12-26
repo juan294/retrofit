@@ -117,7 +117,10 @@ describe("the daily claim recheck", () => {
     await healthy.d.accounts.verifyClaim(created.claim.id, { tokenHash: "a".repeat(64), checkedAt: "2026-11-01T00:00:00.000Z" });
     const errors = { ...healthy.d, txt: async () => [], accounts: { ...healthy.d.accounts, recordClaimFailure: down } };
     const res = await handleClaimsRecheck(cron("claims"), errors);
-    expect((await res.json()).errors).toBe(1);
+    expect(await res.json()).toMatchObject({ checked: 0, errors: 1 });
+    expect(await healthy.d.accounts.getClaim(created.claim.accountId, created.claim.id)).toMatchObject({ status: "verified", failures: 0 });
+    const retried = await handleClaimsRecheck(cron("claims"), { ...healthy.d, txt: async () => [] });
+    expect(await retried.json()).toMatchObject({ checked: 1, failed: 1, errors: 0 });
     expect(titles()).toEqual(["The daily claim recheck failed"]);
     expect(JSON.stringify(sent)).not.toMatch(/example|secret/);
   });

@@ -6,9 +6,7 @@ import type { AgentSnapshot } from "@/lib/snapshot/types";
 import { newToken, sha256Hex, SHA256_HEX_PATTERN } from "@/lib/security/tokens";
 import {
   CLAIM_LAPSE_AFTER,
-  CLAIM_RECHECK_AFTER_S,
-  CLAIM_SLOW_AFTER_S,
-  CLAIM_SLOW_RECHECK_AFTER_S,
+  claimCutoffs,
   isUuid,
   MAX_API_KEYS,
   MAX_PENDING_CLAIMS,
@@ -33,6 +31,7 @@ import {
   type BillingRecord,
   type Claim,
   type ClaimStatus,
+  type ScheduledCheck,
   type LinkCustomerResult,
   type NotifySignup,
   type ObservedBilling,
@@ -70,6 +69,8 @@ interface ClaimRow {
   attemptedAt?: number;
   /** The latest check that counts, when a visitor's failed check is the latest one (the database's last_checked_at). */
   countedAt?: string | null;
+  /** A check that finished after midnight belongs to the date its run started. */
+  runStartedAt?: string;
   /** The account that took the host over; null after that account's data is deleted. Never returned. */
   supersededBy: string | null;
   /** Insertion order, for oldest-first lists. */
@@ -137,6 +138,15 @@ export interface MemoryAccountDataOptions {
 
 /** ISO 8601 of a time in ms or of a date string. */
 const iso = (t: number | string) => new Date(t).toISOString();
+const countedAt = (row: ClaimRow) => row.countedAt ?? row.claim.lastCheckedAt;
+const checked = (row: ClaimRow) => Date.parse(countedAt(row) ?? iso(0));
+
+function isDue(row: ClaimRow, cutoff: ReturnType<typeof claimCutoffs>): boolean {
+  const { status, lapsedAt } = row.claim;
+  if (status !== "verified" && status !== "lapsed") return false;
+  if (status === "lapsed" && lapsedAt !== null && Date.parse(lapsedAt) < cutoff.slowLapsed) return checked(row) < cutoff.slowChecked;
+  return (row.runStartedAt ? Date.parse(row.runStartedAt) : checked(row)) < cutoff.day;
+}
 
 /**
  * In-memory AccountData. Like the memory Store, each operation yields once and
@@ -159,12 +169,15 @@ export function createMemoryAccountData(options: MemoryAccountDataOptions = {}):
     const row = isUuid(claimId) ? claims.get(claimId) : undefined;
     return row?.claim.accountId === accountId ? row : undefined;
   };
-  /** The checks of verifyClaim and recordClaimFailure: missing, terminal or a replaced token. */
-  const checkable = (claimId: string, tokenHash: string): { row: ClaimRow } | { done: { outcome: "missing" } | { outcome: "stale" | "superseded"; claim: Claim } } => {
+  /** Check both the token and the scheduled read inside the synchronous update. */
+  const checkable = (claimId: string, tokenHash: string, checkedAt: string, scheduled?: ScheduledCheck): { row: ClaimRow } | { done: { outcome: "missing" } | { outcome: "stale" | "superseded"; claim: Claim } } => {
     const row = isUuid(claimId) ? claims.get(claimId) : undefined;
     if (!row) return { done: { outcome: "missing" } };
     if (row.claim.status === "superseded") return { done: { outcome: "superseded", claim: copy(row.claim) } };
-    if (row.claim.tokenHash !== tokenHash) return { done: { outcome: "stale", claim: copy(row.claim) } };
+    if (row.claim.tokenHash !== tokenHash || (scheduled && (
+      row.claim.status !== scheduled.status || countedAt(row) !== scheduled.countedAt ||
+      Date.parse(checkedAt) < Date.parse(scheduled.startedAt) || !isDue(row, claimCutoffs(scheduled.startedAt))
+    ))) return { done: { outcome: "stale", claim: copy(row.claim) } };
     return { row };
   };
 
@@ -367,6 +380,8 @@ export function createMemoryAccountData(options: MemoryAccountDataOptions = {}):
         const { status } = row.claim;
         if (status === "verified" || status === "superseded") return { outcome: status, claim: copy(row.claim) };
         if (status !== "pending" && pendingCount(accountId) >= MAX_PENDING_CLAIMS) return { outcome: "full" };
+        row.countedAt = null;
+        row.runStartedAt = undefined;
         const claim = update(row, { method: input.method, tokenHash: input.tokenHash, status: "pending", verifiedAt: null, lastCheckedAt: null, failures: 0, lapsedAt: null, lastResult: null, lastDetail: null });
         return { outcome: "restarted", claim };
       });
@@ -375,7 +390,7 @@ export function createMemoryAccountData(options: MemoryAccountDataOptions = {}):
     async recordClaimFailure(claimId, input) {
       const checkedAt = iso(input.checkedAt);
       return op(() => {
-        const found = checkable(claimId, input.tokenHash);
+        const found = checkable(claimId, input.tokenHash, checkedAt, input.scheduled);
         if ("done" in found) return found.done;
         const { row } = found;
         const shown = { lastCheckedAt: checkedAt, lastResult: input.result, lastDetail: input.detail };
@@ -384,6 +399,7 @@ export function createMemoryAccountData(options: MemoryAccountDataOptions = {}):
           return { outcome: "updated", claim: update(row, shown) };
         }
         row.countedAt = null;
+        row.runStartedAt = input.scheduled?.startedAt;
         const failures = row.claim.failures + 1;
         const lapses = (row.claim.status === "verified" || row.claim.status === "lapsed") && failures >= CLAIM_LAPSE_AFTER;
         const status: ClaimStatus = lapses ? "lapsed" : row.claim.status;
@@ -396,19 +412,20 @@ export function createMemoryAccountData(options: MemoryAccountDataOptions = {}):
     async verifyClaim(claimId, input) {
       const checkedAt = iso(input.checkedAt);
       return op(() => {
-        const found = checkable(claimId, input.tokenHash);
+        const found = checkable(claimId, input.tokenHash, checkedAt, input.scheduled);
         if ("done" in found) return found.done;
         const { row } = found;
         const movedFrom: string[] = [];
         for (const other of claims.values()) {
           if (other === row || other.claim.host !== row.claim.host || (other.claim.status !== "verified" && other.claim.status !== "lapsed")) continue;
-          update(other, { status: "superseded", supersededAt: checkedAt });
+          update(other, { status: "superseded", supersededAt: checkedAt, lapsedAt: null });
           other.supersededBy = row.claim.accountId;
           movedFrom.push(other.claim.accountId);
         }
         // The host moved: every publication under another claim ends (also one paused by a pending claim).
         if (published.get(row.claim.host)?.claimId !== row.claim.id) published.delete(row.claim.host);
         row.countedAt = null;
+        row.runStartedAt = input.scheduled?.startedAt;
         const verifiedAt = row.claim.status === "verified" ? row.claim.verifiedAt : checkedAt;
         const claim = update(row, { status: "verified", verifiedAt, lapsedAt: null, lastCheckedAt: checkedAt, failures: 0, lastResult: "verified", lastDetail: null });
         return { outcome: "verified", claim, movedFrom };
@@ -416,32 +433,24 @@ export function createMemoryAccountData(options: MemoryAccountDataOptions = {}):
     },
 
     async listClaimsDueForRecheck(rawNow, limit) {
-      const now = Date.parse(rawNow);
-      // Never checked sorts first, as in the database (nulls first).
-      const checked = (r: ClaimRow) => Date.parse(r.countedAt ?? r.claim.lastCheckedAt ?? iso(0));
-      const due = (r: ClaimRow) => {
-        const c = r.claim;
-        if (c.status === "verified") return checked(r) < now - CLAIM_RECHECK_AFTER_S * 1000;
-        if (c.status !== "lapsed") return false;
-        const slow = c.lapsedAt !== null && Date.parse(c.lapsedAt) < now - CLAIM_SLOW_AFTER_S * 1000;
-        return checked(r) < now - (slow ? CLAIM_SLOW_RECHECK_AFTER_S : CLAIM_RECHECK_AFTER_S) * 1000;
-      };
+      const cutoff = claimCutoffs(rawNow);
       const rank = (c: Claim) => (c.status === "verified" ? 0 : 1);
       const tried = (r: ClaimRow) => Math.max(checked(r), r.attemptedAt ?? 0);
       return op(() =>
         [...claims.values()]
-          .filter(due)
+          .filter((r) => isDue(r, cutoff))
           .sort((x, y) => rank(x.claim) - rank(y.claim) || tried(x) - tried(y))
           .slice(0, Math.max(0, limit))
-          .map((r) => copy(r.claim)),
+          .map((r) => ({ ...r.claim, countedAt: countedAt(r) })),
       );
     },
 
-    async recordClaimAttempt(claimId, rawAt) {
+    async recordClaimAttempt(claimId, rawAt, scheduled) {
       const at = Date.parse(iso(rawAt));
       return op(() => {
         const row = claims.get(claimId);
-        if (row) row.attemptedAt = at;
+        if (scheduled && "done" in checkable(claimId, scheduled.tokenHash, iso(at), scheduled)) return;
+        if (row) row.attemptedAt = Math.max(row.attemptedAt ?? 0, at);
       });
     },
 

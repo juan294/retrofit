@@ -49,7 +49,7 @@ it("reports a missing private-results migration using only a read with no job ID
       probes.push(JSON.parse(String(init?.body)));
       return Response.json({ code: "PGRST202" }, { status: 404 });
     }
-    return Response.json(/\/rpc\/(account_session|store_crawl_ready)$/.test(String(input)) ? true : []);
+    return Response.json(/\/rpc\/(account_session|store_crawl_ready|claim_recheck_ready)$/.test(String(input)) ? true : []);
   });
   try {
     await expect(closed().checkReady()).rejects.toMatchObject({ operation: "checkReady", code: "PGRST202" });
@@ -141,10 +141,34 @@ describe("getAccountData", () => {
 it("readiness requires the crawl admission, claim and worker transition contract", async () => {
   vi.stubGlobal("fetch", async (input: string) => {
     if (String(input).endsWith("/rpc/store_crawl_ready")) return Response.json(false);
-    return Response.json(String(input).endsWith("/rpc/account_session") ? true : []);
+    return Response.json(/\/rpc\/(account_session|claim_recheck_ready)$/.test(String(input)) ? true : []);
   });
   try {
     await expect(closed().checkReady()).rejects.toMatchObject({ operation: "checkReady", code: "crawl" });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("requires the daily ownership migration without sending a claim or attempting a write", async () => {
+  const probes: string[] = [];
+  vi.stubGlobal("fetch", async (input: string) => {
+    if (String(input).endsWith("/rpc/claim_recheck_ready")) return Response.json(false);
+    if (String(input).includes("/rpc/record_claim_recheck")) probes.push(String(input));
+    return Response.json(/\/rpc\/(account_session|store_crawl_ready)$/.test(String(input)) ? true : []);
+  });
+  try {
+    await expect(closed().checkReady()).rejects.toMatchObject({ operation: "checkReady", code: "claim_recheck" });
+    expect(probes).toEqual([]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("rejects a malformed due list instead of reporting a healthy run", async () => {
+  vi.stubGlobal("fetch", async () => Response.json(null));
+  try {
+    await expect(closed().listClaimsDueForRecheck("2026-11-23T04:41:00Z", 51)).rejects.toThrow(AccountDataUnavailable);
   } finally {
     vi.unstubAllGlobals();
   }

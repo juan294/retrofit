@@ -310,6 +310,8 @@ declare
   v_fn text;
 begin
   foreach v_fn in array array[
+    $q$select public.claim_recheck_ready()$q$,
+    $q$select public.record_claim_recheck('00000000-0000-4000-8000-0000000000c9', repeat('1', 64), now(), 'verified', null, now(), 'verified', null, 3)$q$,
     $q$select public.create_claim('00000000-0000-4000-8000-0000000000b1', 'fn.example', 'meta', repeat('1', 64), 10)$q$,
     $q$select public.restart_claim('00000000-0000-4000-8000-0000000000c9', '00000000-0000-4000-8000-0000000000b1', 'meta', repeat('1', 64), 10)$q$,
     $q$select public.record_claim_failure('00000000-0000-4000-8000-0000000000c9', repeat('1', 64), 'tag_missing', null, now(), 3)$q$,
@@ -320,6 +322,9 @@ begin
   end loop;
 
   set local role service_role;
+  if public.claim_recheck_ready() is not true then
+    raise exception 'accounts_access: scheduled claim recording is unavailable';
+  end if;
   -- One claim per account and host; at most p_max_pending pending claims.
   v := public.create_claim('00000000-0000-4000-8000-0000000000b1', 'fn.example', 'meta', repeat('1', 64), 1);
   if v ->> 'outcome' <> 'created' or v -> 'claim' ->> 'status' <> 'pending' or v -> 'claim' ? 'superseded_by' then
@@ -425,7 +430,8 @@ begin
   select pg_catalog.string_agg(p.proname, ', ') into v_bad
   from pg_catalog.pg_proc p
   where p.pronamespace = 'public'::regnamespace
-    and p.proname in ('save_report', 'delete_account_data', 'claim_json', 'create_claim', 'restart_claim', 'record_claim_failure', 'verify_claim', 'claims_due')
+    and p.proname in ('save_report', 'delete_account_data', 'claim_json', 'create_claim', 'restart_claim', 'record_claim_failure', 'verify_claim', 'claims_due',
+                      'claim_recheck_ready', 'record_claim_recheck', 'reset_claim_recheck')
     and (p.prosecdef
       or not ('search_path=""' = any (coalesce(p.proconfig, '{}')))
       or pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
@@ -433,7 +439,8 @@ begin
       or exists (select 1 from pg_catalog.aclexplode(coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))) a where a.grantee = 0)
       or not pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE'));
   if v_bad is not null or (select count(*) from pg_catalog.pg_proc where pronamespace = 'public'::regnamespace
-      and proname in ('save_report', 'delete_account_data', 'claim_json', 'create_claim', 'restart_claim', 'record_claim_failure', 'verify_claim', 'claims_due')) <> 8 then
+      and proname in ('save_report', 'delete_account_data', 'claim_json', 'create_claim', 'restart_claim', 'record_claim_failure', 'verify_claim', 'claims_due',
+                      'claim_recheck_ready', 'record_claim_recheck', 'reset_claim_recheck')) <> 11 then
     raise exception 'accounts_access: account functions missing, security definer, without search_path = '''', or with wrong EXECUTE: %', coalesce(v_bad, 'missing');
   end if;
 end;
