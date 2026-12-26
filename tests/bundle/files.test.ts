@@ -31,6 +31,7 @@ describe("self-hosted bundle files", () => {
     }
     for (const [file, source] of [
       ["content-actions.js", "public/preview-assets/content-actions.js"],
+      ["catalog.js", "public/site-assets/catalog.js"],
       ["assistant/assistant.css", "tools/agentic-web/templates/assistant.css"],
       ["assistant/runtime-icons.js", "public/brand/runtime-icons.js"],
       ["bridge/action-bridge.html", "tools/agentic-web/templates/bridge/action-bridge.html"],

@@ -72,7 +72,10 @@ export async function handlePublishedFile(deps: PublishedFileDeps, rawHost: stri
   try {
     if (file.kind === "generated") {
       const site = await deps.accounts.getPublicSnapshot(host);
-      return site ? agentJson(file.body(generateNetwork({ snapshot: site.snapshot, target: "published" }, { validate: deps.validate }))) : notFound();
+      if (!site) return notFound();
+      const response = agentJson(file.body(generateNetwork({ snapshot: site.snapshot, target: "published" }, { validate: deps.validate })));
+      if (segments[0] === "agent-manifest.json") response.headers.set("X-Retrofit-Snapshot", site.refreshedAt);
+      return response;
     }
     if (!(await deps.accounts.getPublicSite(host))) return notFound();
     if (file.kind === "fixed") return agentJson(file.body);

@@ -97,6 +97,7 @@ export const publishedFiles = (host: string): [file: string, type: string][] => 
   ["bridge/bridge-actions.js", JS_TYPE],
   ["content-actions.js", JS_TYPE],
   ["site-actions.js", JS_TYPE],
+  ["catalog.js", JS_TYPE],
   ["form-dialog.js", JS_TYPE],
   ["form-dialog.css", "text/css; charset=utf-8"],
   ["form-submit.js", JS_TYPE],

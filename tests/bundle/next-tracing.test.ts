@@ -6,6 +6,11 @@ import { bundleAssets } from "@/lib/bundle/assets";
 
 vi.mock("node:fs/promises", { spy: true });
 
+it.each(["/p/**", "/s/**"])("traces the catalog module for %s", route => {
+  const patterns = nextConfig.outputFileTracingIncludes?.[route] ?? [];
+  expect(patterns.some(pattern => path.matchesGlob("public/site-assets/catalog.js", pattern.replace(/^\.\//, "")))).toBe(true);
+});
+
 it("includes every installed bundle dependency outside public in the download route trace", async () => {
   await bundleAssets();
   const inputs = new Set(vi.mocked(readFile).mock.calls

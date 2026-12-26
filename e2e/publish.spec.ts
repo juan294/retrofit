@@ -280,13 +280,16 @@ test.describe("published sites", () => {
       const catalog = await ask({ id: 1, type: "catalog" });
       const read = await ask({ id: 2, type: "execute", name: "search_site_content", args: { query: "hours" }, requestId: "r1" });
       const write = await ask({ id: 3, type: "execute", name: "request_booking", args: {}, requestId: "r2" });
+      const items = await ask({ id: 4, type: "execute", name: "get_site_records", args: { collection: "menu_items" }, requestId: "r3" });
+      const id = (items.value as { records: { id: string }[] }).records[0]!.id;
+      const item = await ask({ id: 5, type: "execute", name: "get_site_records", args: { collection: "menu_items", id }, requestId: "r4" });
       let readable = false;
       try {
         readable = Boolean(frame.contentWindow?.document);
       } catch {
         readable = false;
       }
-      return { catalog, read, write, readable };
+      return { catalog, read, write, readable, items, item };
     }, `${pageUrl(CLAIM_HOST)}/bridge/action-bridge.html`);
     expect(result.catalog).toEqual({ id: 1, ok: true, value: [
       expect.objectContaining({ name: "search_site_content", effect: "read" }),
@@ -295,6 +298,9 @@ test.describe("published sites", () => {
     expect(result.read).toMatchObject({ ok: true, value: { results: expect.arrayContaining([expect.objectContaining({ excerpt: expect.stringMatching(/hours/i) })]) } });
     expect(result.write).toMatchObject({ ok: false, error: "Action is not exposed to this caller." });
     expect(result.readable).toBe(false);
+    const menu = (result.items.value as { records: { id: string }[] }).records;
+    expect(menu[0]?.id).toBeTruthy();
+    expect(result.item).toMatchObject({ ok: true, value: { collection: "menu_items", records: [menu[0]], truncated: false } });
   });
 
   // P4-R1. Fails if a refresh inside the owner's hour is shown as a failed refresh, or does not say (in the owner's own time) when a
@@ -345,6 +351,48 @@ test.describe("published sites", () => {
     await setOutage(page, false);
     await page.getByRole("button", { name: PUBLISHED_PAGE_TEXT.tryAgain }).click();
     await expect(page.getByTestId("published-by")).toBeVisible();
+  });
+
+  test("a refreshed publication at the same address needs a fresh page before another selection", async ({ page }) => {
+    test.setTimeout(60_000);
+    await publishedOwner(page, CLAIM_HOST, "new-catalog");
+    const visitor = await page.context().newPage();
+    const router = await mockOtari(visitor);
+    let snapshots = 0;
+    visitor.on("request", (req) => { if (req.url() === pageUrl(CLAIM_HOST) + "/site-content.json") snapshots++; });
+    await visitor.goto(pageUrl(CLAIM_HOST));
+    await submitKey(visitor);
+    await expect(visitor.locator("#ns-input")).toBeEnabled();
+    expect(snapshots).toBe(1);
+    const previous = await visitor.evaluateHandle(() => {
+      type Entry = { name: string; execute: (args: object) => Promise<unknown> };
+      const runtime = Reflect.get(window, "__nsweb");
+      const entries: Map<string, Entry> = runtime.engine.actions.entries;
+      return [...entries.values()].find(entry => entry.name === "get_site_records")!;
+    });
+    const readOld = () => previous.evaluate(entry => entry.execute({ collection: "menu_items" }));
+    expect(await readOld()).toMatchObject({ collection: "menu_items" });
+
+    // Keep the first module in this document's import cache while another page refreshes its site.
+    await setClockOffset(page.request, 25 * 3600_000);
+    await analyzeFixture(page, CLAIM_HOST);
+    await page.goto("/account");
+    const panel = claimPanel(page, CLAIM_HOST);
+    await panelButton(panel, PUBLISH_TEXT.refresh).click();
+    await expect(panel.getByTestId("claim-message")).toHaveText(PUBLISH_TEXT.refreshed);
+    await visitor.getByRole("button", { name: "Forget my key" }).click();
+    await submitKey(visitor);
+    await expect(readOld()).rejects.toThrow(/abort|retired/i);
+    await expect(visitor.getByText(/published site has changed/i)).toBeVisible();
+    await expect(visitor.locator("#ns-input")).toHaveCount(0);
+    expect(await visitor.evaluate(() => "__nsweb" in window)).toBe(false);
+    expect(router.bodies).toHaveLength(0);
+    await visitor.getByRole("button", { name: "Reload this page" }).click();
+    await expect(visitor.getByRole("button", { name: "Use your saved key" })).toBeVisible();
+    await visitor.getByRole("button", { name: "Use your saved key" }).click();
+    await expect(visitor.locator("#ns-input")).toBeEnabled();
+    expect(snapshots).toBe(2);
+    expect(router.bodies).toHaveLength(0);
   });
 
   // P4 review, item 7. Fails if a key saved elsewhere on Retrofit (in this tab or on this device) connects on a published page without a
