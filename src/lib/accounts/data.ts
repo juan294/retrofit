@@ -265,7 +265,15 @@ export interface NewApiKey {
 
 export type CreateApiKeyResult = { readonly outcome: "created"; readonly key: ApiKey } | { readonly outcome: "full" };
 
+export type SessionAccess = { accountId: string; email: string } | { accountId: string; cancelled: boolean };
+
 export interface AccountData {
+  /** Serialize changes to grants, profile and account rows under the same account lock. */
+  issueSession(hash: string, input: { accountId: string; email: string; createdAt: number; verifiedAt: number; replaceHash: string | null; replaceAccountId: string | null }): Promise<"active" | "recovery" | "refused">;
+  readSession(hash: string, now: number, renew: boolean): Promise<SessionAccess | null>;
+  endSession(hash: string): Promise<void>;
+  commitDeletion(hash: string, input: { accountId: string; lease: string; customerId: string | null; cancelled: boolean }): Promise<boolean>;
+  finishDeletion(hash: string, accountId: string): Promise<boolean>;
   /**
    * Resolves when the newest objects that the account features need exist and can be read (it reads no row), so a
    * deployment before its migrations is found. Throws AccountDataUnavailable.

@@ -22,6 +22,7 @@ async function attachedPreview() {
   preview = await readyBakeryPreview();
   const d = preview.d;
   await readAnalysisView(d, (await getAnalysis(d.store, preview.id))!);
+  await d.accounts.ensureProfile(OWNER.userId);
   const visitorToken = preview.cookie.split("=")[1]!;
   expect(await attachVisitorAnalyses(d, sha256Hex(visitorToken), OWNER.userId)).toBe(1);
   const owner = await accountCookie(d, OWNER);
@@ -56,9 +57,10 @@ describe("owner checks accept the visitor or the attached account", () => {
     const d = testDeps();
     const id = "e".repeat(32);
     const stored: Analysis = { version: 1, id, ownerHash: sha256Hex("a".repeat(32)), accountId: OWNER.userId, jobId: "j", inputOrigin: "https://x.example", createdAt: 0, expiresAt: Date.now() + 3_600_000 };
+    await d.accounts.ensureProfile(OWNER.userId);
     await d.store.set(analysisKey(id), stored, 3600);
-    const owner = (await createAccountSession(d, OWNER)).token;
-    const other = (await createAccountSession(d, OTHER)).token;
+    const owner = (await createAccountSession(d, OWNER, null, d.clock())).token;
+    const other = (await createAccountSession(d, OTHER, null, d.clock())).token;
     const found = (visitorToken: string | null, accountToken: string | null) => findOwnedAnalysis(id, { visitorToken, accountToken }, d);
     expect((await found("a".repeat(32), null)).analysis?.id).toBe(id);
     expect((await found("b".repeat(32), owner)).analysis?.id).toBe(id);
@@ -103,12 +105,12 @@ describe("one owner lookup (P2-R10)", () => {
   it("findOwnedAnalysis reads the session at most once and answers the analysis with the signed-in account", async () => {
     let sessionReads = 0;
     let reads = 0;
-    const d = testDeps({ instrument: (op, key) => void (op === "get" && (reads++, key.startsWith("account-session:") && sessionReads++)) });
+    const d = testDeps({ instrument: (op, key) => void ((op === "get" || op === "readSession") && (reads++, key.startsWith("account-session:") && sessionReads++)) });
     await holdAllSlots(d);
     const visitor = "c".repeat(32);
-    const token = (await createAccountSession(d, OWNER)).token;
+    const token = (await createAccountSession(d, OWNER, null, d.clock())).token;
     const { id } = (await (await handleAnalyze(analyzeRequest({ url: "https://bakery.example.com" }, { cookie: `retrofit_visitor=${visitor}; ${ACCOUNT_COOKIE}=${token}` }), d)).json()) as { id: string };
-    const other = (await createAccountSession(d, OTHER)).token;
+    const other = (await createAccountSession(d, OTHER, null, d.clock())).token;
     sessionReads = 0;
 
     const byAccount = await findOwnedAnalysis(id, { visitorToken: null, accountToken: token }, d);

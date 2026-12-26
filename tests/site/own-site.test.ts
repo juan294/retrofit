@@ -128,6 +128,7 @@ describe("published pages and robots", () => {
     const { accounts } = getServerDeps();
     const account = "4f1c2b8e-1d2a-4e55-9c3b-2a1b0c9d8e7f";
     const at = "2026-11-23T10:00:00.000Z";
+    await accounts.ensureProfile(account);
     const c = await accounts.createClaim(account, { host: "shop.example.com", method: "dns", tokenHash: "a".repeat(64) });
     if (c.outcome !== "created") throw new Error(c.outcome);
     await accounts.verifyClaim(c.claim.id, { tokenHash: "a".repeat(64), checkedAt: at });

@@ -37,6 +37,7 @@ const tokenHashOf = (accountId: string, host: string) => sha256Hex(`${accountId}
 
 /** The account's claim for the host, created pending. */
 export async function pendingClaim(d: TestDeps, accountId = OWNER, host = HOST): Promise<Claim> {
+  await d.accounts.ensureProfile(accountId);
   const r = await d.accounts.createClaim(accountId, { host, method: "dns", tokenHash: tokenHashOf(accountId, host) });
   if (r.outcome === "full") throw new Error("full");
   return r.claim;

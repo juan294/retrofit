@@ -7,7 +7,7 @@ import { PRICING_TEXT } from "@/lib/site/pricing-texts";
 import { PUBLISH_TEXT } from "@/lib/site/publish-texts";
 import { SIGN_IN_TEXT } from "@/lib/site/sign-in-texts";
 import { BASE_URL } from "../playwright.config";
-import { mailboxLink, newEmail, openLink, signIn } from "./support/account";
+import { accountFault, confirmDeletion, mailboxLink, newEmail, openLink, signIn } from "./support/account";
 import { analyzeFixture } from "./support/agent";
 import { BILLING_HOST, buyPlan, openCheckout, startBilling } from "./support/billing";
 import { claimPanel, setClockOffset, verifyByDns, panelButton } from "./support/claims";
@@ -66,12 +66,59 @@ test.describe("plans after BILLING_START", () => {
     await page.getByRole("link", { name: "Back to Retrofit" }).click();
 
     await expect(page.getByText(ACCOUNT_TEXT.deleteIntro)).toContainText("it is cancelled at once");
-    await page.getByRole("checkbox", { name: ACCOUNT_TEXT.deleteConfirm }).check();
-    await page.getByRole("button", { name: ACCOUNT_TEXT.deleteButton }).click();
+    await confirmDeletion(page);
     await expect(page).toHaveURL(/\/sign-in\?account=deleted$/);
     const visitor = await browser.newContext();
     expect((await visitor.request.get(pageUrl(BILLING_HOST))).status()).toBe(404);
     await visitor.close();
+  });
+
+  test("interrupted deletion grants only recovery, even when account lists are down", async ({ page, browser }) => {
+    const email = newEmail("recover");
+    await signIn(page, email);
+    await buyPlan(page, "Pro");
+    const other = await browser.newContext();
+    const second = await other.newPage();
+    await signIn(second, email);
+    await accountFault(page, "deleteUser", true);
+    try {
+      await confirmDeletion(page);
+      await expect(page.getByText(ACCOUNT_TEXT.deletePartialCancelled)).toBeVisible();
+      await expect(page.getByTestId("plan-name")).toHaveCount(0);
+      await expect(page.getByTestId("account-email")).toHaveCount(0);
+      await second.goto("/account");
+      await expect(second).toHaveURL(/\/sign-in\?returnTo=%2Faccount$/);
+    } finally {
+      await accountFault(page, "deleteUser", false);
+    }
+
+    // An old recovery form cannot finish deletion after a different sign-in.
+    const old = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() });
+    const retry = await old.newPage();
+    await retry.goto("/account");
+    const replacement = newEmail("replacement");
+    await signIn(second, replacement);
+    await old.addCookies(await other.cookies());
+    await retry.getByRole("checkbox", { name: ACCOUNT_TEXT.finishConfirm }).check();
+    await retry.getByRole("button", { name: ACCOUNT_TEXT.finishButton }).click();
+    await expect(retry).toHaveURL(/\/account\?delete=stale$/);
+    await expect(retry.getByTestId("account-email")).toHaveText(replacement);
+    await old.close();
+
+    await accountFault(page, "lists", true);
+    try {
+      await second.goto("/account");
+      await expect(second.getByText(ACCOUNT_TEXT.unavailable)).toBeVisible();
+      await page.goto("/account");
+      await expect(page.getByRole("button", { name: ACCOUNT_TEXT.signOut })).toBeVisible();
+      await page.getByRole("checkbox", { name: ACCOUNT_TEXT.finishConfirm }).check();
+      await page.getByRole("button", { name: ACCOUNT_TEXT.finishButton }).click();
+      await expect(page.getByText(SIGN_IN_TEXT.deleted)).toBeVisible();
+      expect((await page.context().cookies()).some((cookie) => cookie.name === "retrofit_account")).toBe(false);
+    } finally {
+      await accountFault(page, "lists", false);
+      await other.close();
+    }
   });
 
   // Fails if the sixth anonymous analysis runs, its text or the sign-in form is missing, or signing in does not let the visitor go on.

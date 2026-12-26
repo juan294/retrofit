@@ -29,6 +29,7 @@ import {
   requireTime,
   scoreOf,
   type AccountData,
+  type SessionAccess,
   type ApiKey,
   type ApplyBillingResult,
   type BillingRecord,
@@ -197,6 +198,13 @@ function summary(row: SavedReportRow, score: unknown): SavedReportSummary {
 
 export function createSupabaseAccountData(source: ServiceClientSource): AccountData {
   const client = serviceClient(source);
+  const session = <T>(action: string, hash: string, args: Record<string, unknown> = {}) =>
+    call<T>("session." + action, () => client.rpc("account_session", { p_action: action, p_hash: hash, p_args: args }));
+  async function deletion(action: "delete" | "finish", hash: string, args: Record<string, unknown>) {
+    const result = await session(action, hash, args);
+    if (typeof result !== "boolean") throw new AccountDataUnavailable(action, "bad_outcome");
+    return result;
+  }
   const notify = () => client.from("notify_signups");
   const profiles = () => client.from("account_profiles");
   const reports = () => client.from("saved_reports");
@@ -283,6 +291,21 @@ export function createSupabaseAccountData(source: ServiceClientSource): AccountD
       return existing ? "already" : "unknown";
     },
 
+    async issueSession(hash, input) {
+      if (!SHA256_HEX_PATTERN.test(hash) || !isUuid(input.accountId) || normalizeEmail(input.email) !== input.email) return "refused";
+      const result = await session<string>("issue", hash, input);
+      if (result === "active" || result === "recovery" || result === "refused") return result;
+      throw new AccountDataUnavailable("issueSession", "bad_outcome");
+    },
+    async readSession(hash, now, renew) {
+      const row = await session<SessionAccess>("read", hash, { now, renew });
+      if (row === null || (isUuid(row.accountId) && ("email" in row ? normalizeEmail(row.email) === row.email : typeof row.cancelled === "boolean"))) return row;
+      throw new AccountDataUnavailable("readSession", "bad_outcome");
+    },
+    async endSession(hash) { await session("end", hash); },
+    commitDeletion(hash, input) { return deletion("delete", hash, input); },
+    finishDeletion(hash, accountId) { return deletion("finish", hash, { accountId }); },
+
     async ensureProfile(rawId) {
       const accountId = requireAccountId(rawId);
       // INSERT ... ON CONFLICT (account_id) DO NOTHING: a repeat sign-in keeps the first creation time.
@@ -291,7 +314,7 @@ export function createSupabaseAccountData(source: ServiceClientSource): AccountD
 
     async getProfile(accountId) {
       if (!isUuid(accountId)) return null;
-      const row = await call<{ created_at: string }>("getProfile", () => profiles().select("created_at").eq("account_id", accountId).maybeSingle());
+      const row = await call<{ created_at: string }>("getProfile", () => profiles().select("created_at").is("deleted_at", null).eq("account_id", accountId).maybeSingle());
       return row ? { createdAt: iso(row.created_at) } : null;
     },
 
@@ -510,6 +533,7 @@ export function createSupabaseAccountData(source: ServiceClientSource): AccountD
       const past = "2000-01-01T00:00:00.000Z";
       // One object of every migration since the store: a missing one is an error here, and nothing is read or changed.
       await Promise.all([
+        session("ready", "").then((ok) => { if (ok !== true) throw new AccountDataUnavailable("checkReady", "session"); }),
         none("notify_signups", "unsubscribed_at"),
         none("saved_reports", "account_id"),
         none("published_sites", "refreshed_at"),

@@ -25,7 +25,7 @@ export async function accountPost(
   name: string,
   texts: AccountPostTexts,
   request: Request,
-  deps: Pick<ServerDeps, "config" | "store" | "clock">,
+  deps: Pick<ServerDeps, "config" | "store" | "clock" | "accounts">,
   body: (account: Account, fields: Fields) => Promise<Response>,
 ): Promise<Response> {
   try {

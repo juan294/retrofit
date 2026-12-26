@@ -132,6 +132,7 @@ describe("meta method", () => {
     const host = await serve({ slow: { "/robots.txt": allow, "/": page(tag(TOKEN)) } });
     holdHome("slow.fixture.test");
     const d = deps({ env: { FETCH_TIMEOUT_MS: "200" } });
+    await d.accounts.ensureProfile(TEST_ACCOUNT.userId);
     const created = await d.accounts.createClaim(TEST_ACCOUNT.userId, { host: host("slow"), method: "meta", tokenHash: sha256Hex(TOKEN) });
     if (created.outcome !== "created") throw new Error("create failed");
     const { claim: after } = await runClaimCheck(d, created.claim);
@@ -252,6 +253,7 @@ describe("recording a check", () => {
   it("runClaimCheck records a pass as verified and a failure with its result, never verifying on failure", async () => {
     let records: string[][] = [];
     const d = deps({ txt: async () => records });
+    await d.accounts.ensureProfile(TEST_ACCOUNT.userId);
     const created = await d.accounts.createClaim(TEST_ACCOUNT.userId, { host: "shop.example.com", method: "dns", tokenHash: sha256Hex(TOKEN) });
     if (created.outcome !== "created") throw new Error("create failed");
     const { claim: failed } = await runClaimCheck(d, created.claim);

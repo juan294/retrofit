@@ -86,6 +86,7 @@ describe("saving twice and the saved report limit (P2-R5)", () => {
   it("answers 409 full with the limit text when the account already keeps the most reports", async () => {
     preview = await readyBakeryPreview();
     const { d, id, cookie } = preview;
+    await d.accounts.ensureProfile(OWNER.userId);
     for (let n = 0; n < MAX_SAVED_REPORTS; n++) {
       await d.accounts.saveReport(OWNER.userId, { host: "other.example", report: { score: n }, fetchedAt: new Date(Date.UTC(2026, 0, 1) + n * 1000).toISOString() });
     }

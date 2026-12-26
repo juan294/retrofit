@@ -23,6 +23,8 @@ interface QueueEntry {
 
 /** Shared state. Two stores over one backing model two server instances. */
 export interface MemoryBacking {
+  /** Installed by the account adapter when both share one database. */
+  activeProfile?: (id: string) => boolean;
   readonly values: Map<string, Entry<unknown>>;
   readonly windows: Map<string, WindowEntry>;
   readonly leases: Map<string, LeaseEntry>;
@@ -70,6 +72,11 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): Store {
   const liveLease = (key: string, now: number) => liveIn(leases, key, now);
 
   function write(key: string, value: unknown, ttlSeconds: number, now: number): void {
+    if (backing.activeProfile && (key.startsWith("account-analyses:") || key.startsWith("analysis:"))) {
+      const account = (v: unknown) => (v as { accountId?: string } | undefined)?.accountId;
+      const id = key.startsWith("account-analyses:") ? key.slice("account-analyses:".length) : account(value);
+      if (id && id !== account(live(key, now)?.value) && !backing.activeProfile(id)) throw new Error("account inactive");
+    }
     values.set(key, { value: structuredClone(value), expiresAt: now + ttlSeconds * 1000 });
   }
 

@@ -112,8 +112,12 @@ export function testDeps(o: TestDepsOptions = {}): TestDeps {
   const backing = o.backing ?? createMemoryBacking();
   const store = o.store ?? createMemoryStore({ clock, backing, instrument: o.instrument });
   const accountsBacking = createAccountMemoryBacking();
-  const accounts = o.accounts ?? createMemoryAccountData({ clock, backing: accountsBacking });
   const fixtureAuth = createFixtureAuth({ clock, origin: PUBLIC_ORIGIN });
+  const accounts = o.accounts ?? createMemoryAccountData({
+    clock, backing: accountsBacking, store: backing, instrument: o.instrument,
+    // Synthetic profiles are created directly. A mailbox identity must still exist at issuance.
+    hasIdentity: (email, id) => !fixtureAuth.latestLink(email) || fixtureAuth.userIdOf(email) === id,
+  });
   const fixtureBilling = createFixtureBilling({ clock, origin: PUBLIC_ORIGIN, webhookSecret: config.billing?.webhookSecret ?? "", prices: config.billing?.prices ?? {} });
   const fetch = createFetchContext({ config, store, clock, sleep: sleepFor(clock), lookup: o.lookup ?? privateResolver, minIntervalMs: 1, lateStartToleranceMs: FAST_TOLERANCE_MS });
   const pending: Promise<unknown>[] = [];
@@ -147,7 +151,7 @@ export function testDeps(o: TestDepsOptions = {}): TestDeps {
  * Stores an analysis of `inputOrigin` (attached to `accountId` when given), as startAnalysis would, and
  * returns it. The id defaults to a hash of the origin and account, so a test can call it again.
  */
-export async function storeAnalysis(d: Pick<ServerDeps, "store" | "clock">, o: Partial<Analysis> & { readonly inputOrigin: string }): Promise<Analysis> {
+export async function storeAnalysis(d: Pick<ServerDeps, "store" | "clock" | "accounts">, o: Partial<Analysis> & { readonly inputOrigin: string }): Promise<Analysis> {
   const now = d.clock();
   const analysis: Analysis = {
     version: 1,
@@ -158,6 +162,7 @@ export async function storeAnalysis(d: Pick<ServerDeps, "store" | "clock">, o: P
     expiresAt: now + 3_600_000,
     ...o,
   };
+  if (analysis.accountId) await d.accounts.ensureProfile(analysis.accountId);
   await d.store.set(analysisKey(analysis.id), analysis, 7200);
   return analysis;
 }
@@ -291,7 +296,8 @@ export const SIGN_IN_COOKIE = "__Host-retrofit_signin";
 export const PENDING_COOKIE = "__Host-retrofit_confirm";
 
 /** A new session for `account` as a Cookie header value (`__Host-retrofit_account=<id>`). */
-export async function accountCookie(d: Pick<ServerDeps, "store" | "clock">, account: VerifiedAccount = TEST_ACCOUNT): Promise<string> {
+export async function accountCookie(d: Pick<ServerDeps, "accounts" | "clock">, account: VerifiedAccount = TEST_ACCOUNT): Promise<string> {
+  await d.accounts.ensureProfile(account.userId);
   return `${ACCOUNT_COOKIE}=${(await createAccountSession(d, account)).token}`;
 }
 

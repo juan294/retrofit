@@ -30,6 +30,8 @@ describe("privacy notice draft", () => {
     expect(privacy).toContain(`${SESSION_COOKIE}`);
     expect(privacy).toContain(`${SESSION_TTL_S / 3600} hours`);
     expect(privacy).toContain("retrofit_account");
+    expect(privacy).toContain("__Host-retrofit_deleted: set for up to 5 minutes");
+    expect(privacy).toContain("finish deletion");
     expect(privacy).toContain(`${ACCOUNT_COOKIE}: set when you sign in`);
     expect(privacy).toContain(`${ACCOUNT_SESSION_TTL_S / 86400} days pass without a visit`);
     expect(privacy).toContain(`${SIGN_IN_COOKIE}: set for ${SIGN_IN_TTL_S / 3600} hour`);

@@ -41,6 +41,17 @@ begin
   insert into public.site_claims (account_id, host, method, token_hash) values ('00000000-0000-4000-8000-00000000d008', 'purge.example', 'dns', repeat('a', 64));
   insert into public.account_profiles (account_id) values ('00000000-0000-4000-8000-00000000d004');
 
+  -- An Auth failure may outlive the session. Count from both the deletion and the last use of Auth.
+  insert into auth.users (id, created_at, last_sign_in_at) values
+    ('00000000-0000-4000-8000-00000000d00c', v_old, v_old),
+    ('00000000-0000-4000-8000-00000000d00d', v_old, v_old),
+    ('00000000-0000-4000-8000-00000000d00e', v_old, pg_catalog.now());
+  insert into public.account_profiles (account_id, deleted_at) values
+    ('00000000-0000-4000-8000-00000000d00c', v_old),
+    ('00000000-0000-4000-8000-00000000d00d', pg_catalog.now()),
+    ('00000000-0000-4000-8000-00000000d00e', v_old),
+    ('00000000-0000-4000-8000-00000000d00a', v_old);
+
   set local role service_role;
   if public.purge_users_without_account(pg_catalog.now() - interval '1 day', 0) <> 0 then
     raise exception 'purge_access: p_limit 0 deleted users';
@@ -56,7 +67,7 @@ begin
 
   select pg_catalog.string_agg(pg_catalog.right(u.id::text, 1), ',' order by u.id) into v_left
   from auth.users u where u.id::text like '00000000-0000-4000-8000-00000000d00_';
-  if v_left is distinct from '3,4,5,6,8,9,a,b' then
+  if v_left is distinct from '3,4,5,6,8,9,a,b,d,e' then
     raise exception 'purge_access: the wrong users are left: %', v_left;
   end if;
 end;

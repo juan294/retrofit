@@ -7236,13 +7236,13 @@
       "rule": "accounts deletion",
       "suite": "unit",
       "file": "tests/accounts/delete.test.ts",
-      "title": "account deletion reports a partial deletion when the auth user cannot be deleted, keeps this session, and a retry finishes"
+      "title": "account deletion reports a partial deletion when the auth user cannot be deleted, keeps only deletion access and a retry finishes"
     },
     {
       "rule": "accounts deletion",
       "suite": "unit",
       "file": "tests/accounts/delete.test.ts",
-      "title": "POST /api/account/delete deletes with the confirmation box ticked, clears the cookie and redirects to the deleted notice"
+      "title": "POST /api/account/delete deletes with the confirmation box ticked, delays the cookie clear until the matching redirect"
     },
     {
       "rule": "accounts deletion",
@@ -7260,7 +7260,7 @@
       "rule": "accounts deletion",
       "suite": "unit",
       "file": "tests/accounts/delete.test.ts",
-      "title": "deletion failure text says the data was not deleted and that other devices may be signed out"
+      "title": "deletion failure text says the data was not deleted and leaves other devices signed in"
     },
     {
       "rule": "accounts owner checks",
@@ -9924,7 +9924,13 @@
       "rule": "publishing",
       "suite": "db",
       "file": "tests/db/publish-race.db.test.ts",
-      "title": "account deletion and a publish of the same account never deadlock; the deletion wins or the publish finds no claim"
+      "title": "hard account deletion and a publish of the same account never deadlock"
+    },
+    {
+      "rule": "publishing",
+      "suite": "db",
+      "file": "tests/db/publish-race.db.test.ts",
+      "title": "session account deletion and a publish of the same account never deadlock"
     },
     {
       "rule": "publishing",
@@ -10458,13 +10464,13 @@
       "rule": "accounts deletion",
       "suite": "unit",
       "file": "tests/accounts/delete.test.ts",
-      "title": "account deletion a session that enters the index while the others end is ended too"
+      "title": "account deletion checks the committed result when commitDeletion loses its reply"
     },
     {
       "rule": "accounts deletion",
       "suite": "unit",
       "file": "tests/accounts/delete.test.ts",
-      "title": "account deletion no session created during accounts.deleteAccountData survives"
+      "title": "account deletion no session created during accounts.commitDeletion survives"
     },
     {
       "rule": "accounts deletion",
@@ -10488,13 +10494,13 @@
       "rule": "accounts deletion",
       "suite": "unit",
       "file": "tests/accounts/delete.test.ts",
-      "title": "account deletion a deletion that fails does not end another one's marker"
+      "title": "account deletion checks the committed result when finishDeletion loses its reply"
     },
     {
       "rule": "accounts deletion",
       "suite": "unit",
       "file": "tests/accounts/delete.test.ts",
-      "title": "account deletion a refused sign-in leaves the browser's current session as it is"
+      "title": "account deletion preserves a different account when legacy deletion markers block sign-in"
     },
     {
       "rule": "accounts data",
@@ -12312,7 +12318,7 @@
       "rule": "billing",
       "suite": "unit",
       "file": "tests/billing/webhook.test.ts",
-      "title": "account deletion against a checkout a checkout opened between the data and the auth user is not cancelled when it is paid later: it raises the alert"
+      "title": "account deletion against a checkout blocks checkout during deletion and alerts on an unproven legacy customer"
     },
     {
       "rule": "billing",

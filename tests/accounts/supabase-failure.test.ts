@@ -31,6 +31,17 @@ afterEach(() => {
   errorLog.mockRestore();
 });
 
+it("a malformed acknowledgement is never a confirmed rollback", async () => {
+  vi.stubGlobal("fetch", async () => Response.json(null));
+  try {
+    const data = closed();
+    await expect(data.commitDeletion(HASH, { accountId: ACCOUNT, lease: ACCOUNT, customerId: null, cancelled: false })).rejects.toThrow(AccountDataUnavailable);
+    await expect(data.finishDeletion(HASH, ACCOUNT)).rejects.toThrow(AccountDataUnavailable);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 describe("Supabase AccountData on a closed port", () => {
   const ops: Array<[string, (d: AccountData) => Promise<unknown>]> = [
     ["addNotifySignup", (d) => d.addNotifySignup(EMAIL, true)],

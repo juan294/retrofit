@@ -260,6 +260,7 @@ $$;
 
 -- save_report (saved reports once each, at most p_max per account), and every account function's grants.
 insert into auth.users (id) values ('00000000-0000-4000-8000-0000000000f1');
+insert into public.account_profiles (account_id) values ('00000000-0000-4000-8000-0000000000f1');
 do $$
 declare
   v_bad text;
@@ -299,6 +300,7 @@ $$;
 -- Claim functions (*_claims.sql): the pending limit, Start over, failures that lapse, the host moving in
 -- one transaction, a superseded claim staying terminal, stale checks, and the grants of every account function.
 insert into auth.users (id) values ('00000000-0000-4000-8000-0000000000b1'), ('00000000-0000-4000-8000-0000000000b2');
+insert into public.account_profiles (account_id) values ('00000000-0000-4000-8000-0000000000b1'), ('00000000-0000-4000-8000-0000000000b2');
 do $$
 declare
   v jsonb;
@@ -440,6 +442,7 @@ $$;
 -- Publishing functions (*_publishing.sql): the one public rule, publish under the claim's lock, transfers that end
 -- other publications for good, the column limits, and the grants.
 insert into auth.users (id) values ('00000000-0000-4000-8000-0000000000d4'), ('00000000-0000-4000-8000-0000000000d5');
+insert into public.account_profiles (account_id) values ('00000000-0000-4000-8000-0000000000d4'), ('00000000-0000-4000-8000-0000000000d5');
 do $$
 declare
   a constant uuid := '00000000-0000-4000-8000-0000000000d4';
@@ -756,6 +759,29 @@ begin
 end;
 $$;
 
+-- Session functions have no public entry point and run with the caller's privileges.
+do $$
+declare
+  v_bad text;
+begin
+  perform pg_temp.expect_denied('anon', $q$select public.account_session('ready', '')$q$);
+  perform pg_temp.expect_denied('authenticated', $q$select public.account_session('ready', '')$q$);
+  perform pg_temp.expect_allowed('service_role', $q$select public.account_session('ready', '')$q$);
+  select pg_catalog.string_agg(p.proname, ', ') into v_bad
+  from pg_catalog.pg_proc p
+  where p.pronamespace = 'public'::regnamespace
+    and p.proname in ('account_session', 'active_profile', 'guard_account_analysis')
+    and (p.prosecdef or not ('search_path=""' = any (coalesce(p.proconfig, '{}')))
+      or pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+      or pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+      or exists (select 1 from pg_catalog.aclexplode(coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))) x where x.grantee = 0)
+      or not pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE'));
+  if v_bad is not null then
+    raise exception 'accounts_access: unsafe account function: %', v_bad;
+  end if;
+end;
+$$;
+
 -- Static checks: privileges, RLS and foreign keys.
 do $$
 declare
@@ -807,6 +833,30 @@ begin
   if v_bad is not null then
     raise exception 'accounts_access: account tables without account_id -> auth.users(id) on delete cascade: %', v_bad;
   end if;
+end;
+$$;
+
+-- Isolate row security from grants only inside this rolled-back fixture.
+-- Even a mistaken data grant cannot expose profiles or session hashes.
+grant select, insert on public.kv, public.account_profiles to anon, authenticated;
+insert into public.kv (key, value, version, expires_at) values ('account-session:' || repeat('7', 64), '{}', 1, now() + interval '1 minute');
+do $$
+declare
+  v_role text;
+  v_user text;
+begin
+  foreach v_role in array array['anon', 'authenticated'] loop
+    foreach v_user in array array['00000000-0000-4000-8000-0000000000d2', '00000000-0000-4000-8000-0000000000d1'] loop
+      perform pg_catalog.set_config('request.jwt.claim.sub', case when v_role = 'anon' then '' else v_user end, true);
+      execute pg_catalog.format('set local role %I', v_role);
+      if exists (select 1 from public.kv) or exists (select 1 from public.account_profiles) then
+        raise exception 'accounts_access: RLS exposed account data to %', v_role;
+      end if;
+      reset role;
+    end loop;
+    perform pg_temp.expect_denied(v_role, $q$insert into public.kv (key, value, version, expires_at) values ('denied', '{}', 1, now())$q$);
+    perform pg_temp.expect_denied(v_role, $q$insert into public.account_profiles (account_id) values ('00000000-0000-4000-8000-0000000000d1')$q$);
+  end loop;
 end;
 $$;
 

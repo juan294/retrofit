@@ -196,6 +196,7 @@ describe("GET /api/score with an API key", () => {
   it("a call without a key, or with another scheme, is anonymous and reads no account data", async () => {
     const spy = spiedAccounts(createMemoryAccountData());
     const { d } = await setup(0, { accounts: spy.accounts });
+    spy.calls.length = 0;
     expect((await score(d)).status).toBe(202);
     expect((await score(d, "Basic dXNlcjpwYXNz")).status).toBe(202);
     for (const other of ["Bearer sk_test_51abc", "Bearer eyJhbGciOi.J9.x", "Bearer ", "Bearer", "bearer abc rk_retrofit_x"]) expect((await score(d, other, { ip: "198.51.100.60", url: "https://same.example.com" })).status, other).toBe(202);

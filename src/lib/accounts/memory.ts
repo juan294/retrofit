@@ -1,3 +1,5 @@
+import { createMemoryBacking, type MemoryBacking } from "@/lib/store/memory";
+import { memorySessions } from "./memory-sessions";
 import { randomUUID } from "node:crypto";
 import { systemClock, type Clock } from "@/lib/store/types";
 import type { AgentSnapshot } from "@/lib/snapshot/types";
@@ -97,6 +99,7 @@ export interface AccountMemoryBacking {
   /** Keyed by the normalized email. */
   readonly notify: Map<string, NotifyRow>;
   /** Profile creation times, keyed by account id. */
+  readonly pending: Map<string, number>;
   readonly profiles: Map<string, number>;
   /** Keyed by report id. */
   readonly savedReports: Map<string, SavedReportRow>;
@@ -115,7 +118,7 @@ export interface AccountMemoryBacking {
 }
 
 export function createAccountMemoryBacking(): AccountMemoryBacking {
-  return { notify: new Map(), profiles: new Map(), savedReports: new Map(), claims: new Map(), published: new Map(), billing: new Map(), stripeEvents: new Map(), deletedCustomers: new Set(), apiKeys: new Map() };
+  return { notify: new Map(), pending: new Map(), profiles: new Map(), savedReports: new Map(), claims: new Map(), published: new Map(), billing: new Map(), stripeEvents: new Map(), deletedCustomers: new Set(), apiKeys: new Map() };
 }
 
 let seq = 0;
@@ -127,6 +130,9 @@ function summary(row: SavedReportRow): SavedReportSummary {
 export interface MemoryAccountDataOptions {
   clock?: Clock;
   backing?: AccountMemoryBacking;
+  store?: MemoryBacking;
+  hasIdentity?: (email: string, id: string) => boolean;
+  instrument?: (op: string, key: string) => void;
 }
 
 /** ISO 8601 of a time in ms or of a date string. */
@@ -139,7 +145,8 @@ const iso = (t: number | string) => new Date(t).toISOString();
  */
 export function createMemoryAccountData(options: MemoryAccountDataOptions = {}): AccountData {
   const clock = options.clock ?? systemClock;
-  const { notify, profiles, savedReports, claims, published, billing, stripeEvents, deletedCustomers, apiKeys } = options.backing ?? createAccountMemoryBacking();
+  const state = options.backing ?? createAccountMemoryBacking();
+  const { notify, pending, profiles, savedReports, claims, published, billing, stripeEvents, deletedCustomers, apiKeys } = state;
   const accountClaims = (accountId: string) => [...claims.values()].filter((r) => r.claim.accountId === accountId).sort((x, y) => x.seq - y.seq);
   const pendingCount = (accountId: string) => accountClaims(accountId).filter((r) => r.claim.status === "pending").length;
   const copy = (claim: Claim): Claim => ({ ...claim });
@@ -196,7 +203,26 @@ export function createMemoryAccountData(options: MemoryAccountDataOptions = {}):
     return body(clock());
   }
 
+  const store = options.store ?? createMemoryBacking();
+  store.activeProfile = (id) => profiles.has(id) && !pending.has(id);
+  function requireActive(id: string) {
+    if (!store.activeProfile?.(id)) throw new Error("account inactive");
+  }
+  function removeData(accountId: string) {
+    profiles.delete(accountId);
+    const customer = billing.get(accountId)?.customerId;
+    if (customer) deletedCustomers.add(sha256Hex(customer));
+    billing.delete(accountId);
+    for (const [id, row] of apiKeys) if (row.accountId === accountId) apiKeys.delete(id);
+    for (const [id, row] of savedReports) if (row.accountId === accountId) savedReports.delete(id);
+    for (const [host, row] of published) if (row.accountId === accountId) published.delete(host);
+    for (const [id, row] of claims) if (row.claim.accountId === accountId) claims.delete(id);
+    // As the auth user's deletion does (superseded_by ... on delete set null).
+    for (const row of claims.values()) if (row.supersededBy === accountId) row.supersededBy = null;
+  }
+
   return {
+    ...memorySessions(state, store, op, removeData, options.instrument, options.hasIdentity),
     async addNotifySignup(rawEmail, consent = false) {
       const email = requireEmail(rawEmail);
       return op((now) => {
@@ -232,13 +258,13 @@ export function createMemoryAccountData(options: MemoryAccountDataOptions = {}):
     async ensureProfile(rawId) {
       const accountId = requireAccountId(rawId);
       return op((now) => {
-        if (!profiles.has(accountId)) profiles.set(accountId, now);
+        if (!profiles.has(accountId) && !pending.has(accountId)) profiles.set(accountId, now);
       });
     },
 
     async getProfile(accountId) {
       return op(() => {
-        const createdAt = profiles.get(accountId);
+        const createdAt = pending.has(accountId) ? undefined : profiles.get(accountId);
         return createdAt === undefined ? null : { createdAt: iso(createdAt) };
       });
     },
@@ -247,6 +273,7 @@ export function createMemoryAccountData(options: MemoryAccountDataOptions = {}):
       const accountId = requireAccountId(rawId);
       const fetchedAt = requireSaveInput(input);
       return op((now): SaveReportResult => {
+        requireActive(accountId);
         const mine = [...savedReports.values()].filter((r) => r.accountId === accountId);
         const same = mine.find((r) => r.host === input.host && r.fetchedAt === fetchedAt);
         if (same) return { outcome: "existing", report: summary(same) };
@@ -286,16 +313,8 @@ export function createMemoryAccountData(options: MemoryAccountDataOptions = {}):
       const accountId = requireAccountId(rawId);
       // One synchronous step after the yield, so it is atomic like the database function.
       return op(() => {
-        profiles.delete(accountId);
-        const customer = billing.get(accountId)?.customerId;
-        if (customer) deletedCustomers.add(sha256Hex(customer));
-        billing.delete(accountId);
-        for (const [id, row] of apiKeys) if (row.accountId === accountId) apiKeys.delete(id);
-        for (const [id, row] of savedReports) if (row.accountId === accountId) savedReports.delete(id);
-        for (const [host, row] of published) if (row.accountId === accountId) published.delete(host);
-        for (const [id, row] of claims) if (row.claim.accountId === accountId) claims.delete(id);
-        // As the auth user's deletion does (superseded_by ... on delete set null).
-        for (const row of claims.values()) if (row.supersededBy === accountId) row.supersededBy = null;
+        removeData(accountId);
+        pending.delete(accountId);
       });
     },
 
@@ -303,6 +322,7 @@ export function createMemoryAccountData(options: MemoryAccountDataOptions = {}):
       const accountId = requireAccountId(rawId);
       requireNewClaim(input);
       return op((now) => {
+        requireActive(accountId);
         const same = accountClaims(accountId).find((r) => r.claim.host === input.host);
         if (same) return { outcome: "exists", claim: copy(same.claim) };
         if (pendingCount(accountId) >= MAX_PENDING_CLAIMS) return { outcome: "full" };
@@ -533,7 +553,7 @@ export function createMemoryAccountData(options: MemoryAccountDataOptions = {}):
       const accountId = requireAccountId(rawId);
       const customerId = requireCustomerId(rawCustomer);
       return op((): LinkCustomerResult => {
-        if (!profiles.has(accountId)) return { outcome: "no_account" };
+        if (!store.activeProfile?.(accountId)) return { outcome: "no_account" };
         const existing = billing.get(accountId);
         if (existing) return { outcome: "existing", billing: { ...existing } };
         if (byCustomer(customerId)) return { outcome: "taken" };
@@ -590,6 +610,7 @@ export function createMemoryAccountData(options: MemoryAccountDataOptions = {}):
       const accountId = requireAccountId(rawId);
       requireApiKey(input);
       return op((now) => {
+        requireActive(accountId);
         if ([...apiKeys.values()].filter((r) => r.accountId === accountId).length >= MAX_API_KEYS) return { outcome: "full" };
         const key: ApiKey = { id: randomUUID(), hint: input.hint, createdAt: iso(now) };
         apiKeys.set(key.id, { key, accountId, keyHash: input.keyHash });

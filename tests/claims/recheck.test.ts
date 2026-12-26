@@ -27,6 +27,7 @@ afterEach(async () => {
 
 /** A verified DNS claim for `host` of a new account, checked now. */
 async function verifiedClaim(accounts: AccountData, host: string, at: number, accountId = crypto.randomUUID()): Promise<Claim> {
+  await accounts.ensureProfile(accountId);
   const created = await accounts.createClaim(accountId, { host, method: "dns", tokenHash: sha256Hex(TOKEN) });
   if (created.outcome !== "created") throw new Error("create failed");
   const v = await accounts.verifyClaim(created.claim.id, { tokenHash: created.claim.tokenHash, checkedAt: new Date(at).toISOString() });
@@ -122,7 +123,9 @@ describe("what a run checks", () => {
   it("skips claims checked within 24 hours, pending claims and superseded claims", async () => {
     const { d, clock, state } = setup();
     await verifiedClaim(d.accounts, "fresh.example.com", clock.now());
-    await d.accounts.createClaim(crypto.randomUUID(), { host: "pending.example.com", method: "dns", tokenHash: sha256Hex(TOKEN) });
+    const pending = crypto.randomUUID();
+    await d.accounts.ensureProfile(pending);
+    await d.accounts.createClaim(pending, { host: "pending.example.com", method: "dns", tokenHash: sha256Hex(TOKEN) });
     const old = await verifiedClaim(d.accounts, "moved.example.com", clock.now() - 2 * DAY);
     await verifiedClaim(d.accounts, "moved.example.com", clock.now() - DAY - 60_000);
     clock.advance(DAY - 60_000);
@@ -170,6 +173,7 @@ describe("what a run checks", () => {
         "/": { headers: { "content-type": "text/html" }, body: `<html><head><meta name="retrofit-site-verification" content="${TOKEN}"></head></html>` },
       },
     });
+    await d.accounts.ensureProfile(TEST_ACCOUNT.userId);
     const created = await d.accounts.createClaim(TEST_ACCOUNT.userId, { host: `slowbot.fixture.test:${server.port}`, method: "meta", tokenHash: sha256Hex(TOKEN) });
     if (created.outcome !== "created") throw new Error("create failed");
     await d.accounts.verifyClaim(created.claim.id, { tokenHash: created.claim.tokenHash, checkedAt: new Date(clock.now()).toISOString() });
@@ -190,6 +194,7 @@ describe("what a run checks", () => {
         "/": { headers: { "content-type": "text/html" }, body: `<html><head><meta name="retrofit-site-verification" content="${TOKEN}"></head></html>` },
       },
     });
+    await d.accounts.ensureProfile(TEST_ACCOUNT.userId);
     const created = await d.accounts.createClaim(TEST_ACCOUNT.userId, { host: `slowbot.fixture.test:${server.port}`, method: "meta", tokenHash: sha256Hex(TOKEN) });
     if (created.outcome !== "created") throw new Error("create failed");
     await d.accounts.verifyClaim(created.claim.id, { tokenHash: created.claim.tokenHash, checkedAt: new Date(clock.now()).toISOString() });
@@ -254,6 +259,7 @@ describe("what a run checks", () => {
         "/": { headers: { "content-type": "text/html" }, body: `<html><head><meta name="retrofit-site-verification" content="${TOKEN}"></head><body></body></html>` },
       },
     });
+    await d.accounts.ensureProfile(TEST_ACCOUNT.userId);
     const created = await d.accounts.createClaim(TEST_ACCOUNT.userId, { host: `meta.fixture.test:${server.port}`, method: "meta", tokenHash: sha256Hex(TOKEN) });
     if (created.outcome !== "created") throw new Error("create failed");
     await d.accounts.verifyClaim(created.claim.id, { tokenHash: created.claim.tokenHash, checkedAt: new Date(clock.now()).toISOString() });

@@ -1,5 +1,6 @@
 // ============================================================================
-// APPROVED BY JUAN on 2026-11-25 (parent plan, manual check 1). A change of
+// Juan approved the 2026-11-25 copy (parent plan, manual check 1). The deletion
+// and recovery update of 2026-12-26 awaits review. A change of
 // either text needs a new approval before its release. They are product
 // text written from what the code stores and sends, not legal advice, and
 // they make no legal claims. Juan owns the final wording.
@@ -14,6 +15,7 @@
 // retention from the configuration defaults. tests/site/legal-texts.test.ts
 // fails when one of them drifts from the text.
 
+import { DELETION_COOKIE, DELETION_TTL_S } from "@/lib/accounts/receipt";
 import { ACCOUNT_COOKIE, ACCOUNT_SESSION_TTL_S } from "@/lib/accounts/session";
 import { CLAIM_LAPSE_AFTER } from "@/lib/accounts/limits";
 import { EXPIRED_GRACE_S } from "@/lib/analysis/record";
@@ -52,6 +54,7 @@ export const PRIVACY: LegalDocument = {
         `${VISITOR_COOKIE}: a random identifier for your browser, kept for ${days(VISITOR_MAX_AGE_S)} days. It shows that the analyses you started are yours. Retrofit stores only a hash of it.`,
         `${SESSION_COOKIE}: set only when you use Retrofit's free AI, kept for ${hours(SESSION_TTL_S)} hours (with judge access, for ${days(JUDGE_SESSION_TTL_S)} days after the last visit) and sent only to Retrofit's AI routes.`,
         `__Host-${ACCOUNT_COOKIE}: set when you sign in. It keeps you signed in on this browser until you sign out, or until ${days(ACCOUNT_SESSION_TTL_S)} days pass without a visit. Retrofit stores only a hash of it, with your account id and email address.`,
+        `__Host-${DELETION_COOKIE}: set for up to ${DELETION_TTL_S / 60} minutes after deletion to confirm it in this browser and clear the old sign-in cookie. It cannot sign you in.`,
         `__Host-${SIGN_IN_COOKIE}: set for ${hours(SIGN_IN_TTL_S)} hour when you ask for a sign-in link, so the link returns you to the page you were on. Retrofit stores only a hash of it.`,
         `__Host-${PENDING_COOKIE}: set for ${PENDING_TTL_S / 60} minutes when you open a sign-in link that this browser did not ask for, while you confirm your address. Retrofit stores a hash of it, with that address until you confirm or cancel, or the time ends.`,
         "Retrofit sets no advertising or analytics cookies.",
@@ -107,7 +110,7 @@ export const PRIVACY: LegalDocument = {
         `Retrofit stores your Stripe customer id, your plan and its status, the subscription id, the end of the paid period, whether the plan ends then, and when Retrofit last checked, and, while a payment is missing, the day Retrofit first saw that. It also keeps the ids, types and times of the payment events it has handled, for ${STRIPE_EVENTS_KEPT_MS / 86_400_000} days. Card details go only to Stripe.`,
         "Retrofit shows an API key once and stores a hash of it, its last four characters and its dates. Revoking a key deletes these. Until paid plans start, calls with a key are counted per network and per account; after that, per account.",
         "Deleting your account cancels a paid plan at once, before anything else. Stripe keeps its customer and payment records. Retrofit keeps only a hash of the deleted account's Stripe customer id and the time, so that a payment that arrives late is cancelled.",
-        "Deleting your account: Retrofit deletes the account and its data (claims, published pages, saved reports, API keys and sign-in sessions). The sign-in provider may keep security logs for a limited time.",
+        "Deleting your account: Retrofit deletes the account and its data (claims, published pages, saved reports, API keys and sign-in sessions). If the sign-in provider is unavailable, Retrofit keeps the pending deletion date and account ID until the sign-in is removed. The old cookie can only finish deletion, until its original session expires. Retrofit keeps its hash, the account ID and whether a plan was cancelled for that retry. A new sign-in link lets you finish deletion for ten minutes. The sign-in provider may keep security logs for a limited time.",
       ],
     },
     {

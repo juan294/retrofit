@@ -1,3 +1,4 @@
+import type { AccountData } from "@/lib/accounts/data";
 import { readAccountByToken, readAccountToken, type Account } from "@/lib/accounts/session";
 import type { Config } from "@/lib/config";
 import { sha256Hex } from "@/lib/security/tokens";
@@ -51,7 +52,7 @@ export function ownedBy(analysis: Owned, visitorToken: string | null, account: P
  * each at most once; without cookies or with a malformed id nothing is read, and without an
  * account cookie the session is not read (so the anonymous path reads only the analysis).
  */
-export async function findOwnedAnalysis(id: string, who: Requester, deps: Deps): Promise<{ analysis: Analysis | null; account: Account | null }> {
+export async function findOwnedAnalysis(id: string, who: Requester, deps: Deps & { accounts: AccountData }): Promise<{ analysis: Analysis | null; account: Account | null }> {
   const [analysis, account] = await Promise.all([
     (who.visitorToken || who.accountToken) && isAnalysisId(id) ? getAnalysis(deps.store, id) : null,
     readAccountByToken(who.accountToken, deps),

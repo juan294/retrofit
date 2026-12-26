@@ -3,7 +3,7 @@ import { PRIVACY, TERMS } from "@/lib/site/legal-texts";
 import { PRICING_TEXT, UNSUBSCRIBE_TEXT } from "@/lib/site/pricing-texts";
 import { ACCOUNT_TEXT, SAVE_REPORT_TEXT, SAVED_REPORT_TEXT } from "@/lib/site/account-texts";
 import { SIGN_IN_TEXT } from "@/lib/site/sign-in-texts";
-import { addressStep, CONFIRM_PATH, newEmail, signIn, signInFormState } from "./support/account";
+import { addressStep, CONFIRM_PATH, deletedNotice, newEmail, signIn, signInFormState } from "./support/account";
 import { analyzeFixture, mockOtari, submitKey } from "./support/agent";
 import { BLOCKED_HOST, CLAIM_HOST, claimPanel, claimStates, FLAKY_HOST, FRESH_HOST, MISSING_HOST, mockLimit, setClockOffset, panelButton } from "./support/claims";
 import { CLAIMS_TEXT } from "@/lib/site/claims-texts";
@@ -79,7 +79,8 @@ for (const colorScheme of ["light", "dark"] as const) {
   for (const [path, extra] of Object.entries(TEXT_PAGES)) {
     test(`the ${path} page text is readable in ${colorScheme} mode`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });
-      await page.goto(path);
+      if (path === "/sign-in?account=deleted") await deletedNotice(page);
+      else await page.goto(path);
       const targets: Record<string, Locator> = {
         heading: page.getByRole("heading", { level: 1 }),
         link: page.getByRole("link", { name: "Retrofit", exact: true }),

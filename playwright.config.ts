@@ -41,6 +41,7 @@ export default defineConfig({
     // Free path: a mock upstream on the 3013 test server, a test server key and a test judge code.
     env: {
       RETROFIT_TEST_FIXTURES: "1",
+      SESSION_SECRET: "s".repeat(32),
       PUBLIC_ORIGIN: BASE_URL,
       ANALYSES_PER_CLIENT_HOUR: "1000",
       // The notify limit (5 an hour per network) has unit tests; every spec shares one client IP here.

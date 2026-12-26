@@ -1,4 +1,4 @@
-import { readIdList, updateIdList } from "@/lib/store/id-list";
+import { readIdList, updateIdList, type IdList } from "@/lib/store/id-list";
 import type { Clock, Store } from "@/lib/store/types";
 
 /**
@@ -29,18 +29,18 @@ export async function addAccountAnalyses(store: Store, accountId: string, entrie
 
 /** Sets the host of a listed analysis in its place. One read and no write when it is unlisted or unchanged. */
 export async function setAccountAnalysisHost(store: Store, accountId: string, id: string, host: string, ttlSeconds: number): Promise<void> {
-  const entry = (await readIdList<AccountAnalysis>(store, listKey(accountId))).find((e) => e.id === id);
-  if (!entry || entry.host === host) return;
-  await updateIdList<AccountAnalysis>(store, listKey(accountId), (list) => list.map((e) => (e.id === id ? { ...e, host } : e)), ttlSeconds);
+  const key = listKey(accountId);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = await store.get<IdList<AccountAnalysis>>(key);
+    if (!current || !current.ids.some((e) => e.id === id && e.host !== host)) return;
+    const ids = current.ids.map((e) => (e.id === id ? { ...e, host } : e));
+    if (await store.compareAndSet(key, current, { version: current.version + 1, ids }, ttlSeconds)) return;
+  }
+  throw new Error("account analysis list kept changing");
 }
 
 /** The account's most recent analyses that are still stored, newest first, at most `max`. One Store read. */
 export async function listAccountAnalyses(deps: Deps, accountId: string, max: number): Promise<AccountAnalysis[]> {
   const now = deps.clock();
   return (await readIdList<AccountAnalysis>(deps.store, listKey(accountId))).filter((e) => now < e.keptUntil).slice(-max).reverse();
-}
-
-/** Drops the list (account deletion). The analyses themselves expire on their own. */
-export async function forgetAccountAnalyses(store: Store, accountId: string): Promise<void> {
-  await store.delete(listKey(accountId));
 }

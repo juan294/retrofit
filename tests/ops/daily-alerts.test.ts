@@ -111,6 +111,7 @@ describe("the daily claim recheck", () => {
     const healthy = setup();
     expect((await handleClaimsRecheck(cron("claims"), healthy.d)).status).toBe(200);
     expect(sent).toEqual([]);
+    await healthy.d.accounts.ensureProfile("4f1c2b8e-1d2a-4e55-9c3b-2a1b0c9d8e7f");
     const created = await healthy.d.accounts.createClaim("4f1c2b8e-1d2a-4e55-9c3b-2a1b0c9d8e7f", { host: "shop.example.com", method: "dns", tokenHash: "a".repeat(64) });
     if (created.outcome !== "created") throw new Error("create failed");
     await healthy.d.accounts.verifyClaim(created.claim.id, { tokenHash: "a".repeat(64), checkedAt: "2026-11-01T00:00:00.000Z" });

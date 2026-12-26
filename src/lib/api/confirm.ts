@@ -1,5 +1,5 @@
 import { DEFAULT_RETURN } from "@/lib/accounts/return-to";
-import { accountSetCookie, createAccountSession, readAccount } from "@/lib/accounts/session";
+import { accountSetCookie, createAccountSession, readAccountAccess, readAccountToken } from "@/lib/accounts/session";
 import { attachVisitorAnalyses } from "@/lib/analysis/owner";
 import { isSameOrigin } from "@/lib/analysis/run";
 import { isSecureRequest, readVisitorToken, visitorSetCookie } from "@/lib/analysis/visitor";
@@ -73,6 +73,7 @@ export async function handleConfirm(request: Request, deps: Pick<ServerDeps, "co
 
   try {
     let account: VerifiedAccount;
+    let verifiedAt = deps.clock();
     let intent: SignInIntent | null = null;
     if (step === "link") {
       const limit = await countClientWindow(store, "signin-verify", config.signInVerifyPerClientHour, clientIdFromRequest(request, config, deps.clock()), deps.clock());
@@ -83,17 +84,19 @@ export async function handleConfirm(request: Request, deps: Pick<ServerDeps, "co
       if (!verified.ok) return redirect(deps, "/sign-in?link=expired");
       account = { userId: verified.userId, email: verified.email };
       intent = await takeSignInIntent(deps, cookieValue(cookies, signInCookieName(config)), account.email);
-      if (!intent) return redirect(deps, "/auth/confirm?step=address", [await startPending(deps, account, secure)]);
+      if (!intent) return redirect(deps, "/auth/confirm?step=address", [await startPending(deps, account, secure, verifiedAt)]);
     } else {
       const pending = await takePending(store, cookieValue(cookies, pendingCookieName(config)), fields.get("pending") ?? "");
       if (step === "cancel") return redirect(deps, "/", pending ? [clearPending] : []);
       if (!pending) return redirect(deps, "/sign-in?link=expired");
+      if (!await deps.auth.getUser(pending.userId)) return redirect(deps, "/sign-in?link=expired", [clearPending]);
       account = pending;
+      verifiedAt = pending.verifiedAt;
     }
 
-    // Independent: the browser's current session (it ends as the new one starts) and the profile.
-    const [previous] = await Promise.all([readAccount(request, deps), deps.accounts.ensureProfile(account.userId)]);
-    const { token } = await createAccountSession(deps, account, previous);
+    const previous = await readAccountAccess(readAccountToken(request, deps.config), deps, false);
+    const { token, recovery } = await createAccountSession(deps, account, previous, verifiedAt);
+    if (recovery) return redirect(deps, "/account", [accountSetCookie(token, config, secure), intent ? clearSignInCookie(config, secure) : clearPending]);
 
     const visitorToken = readVisitorToken(request);
     const browser = visitorToken ?? newToken();

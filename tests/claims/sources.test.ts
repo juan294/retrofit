@@ -93,6 +93,7 @@ describe("the account's analyses", () => {
     const res = await handleAnalyze(analyzeRequest({ url: "https://before.example.com" }, { cookie: `retrofit_visitor=${visitor}` }), d);
     const { id } = (await res.json()) as { id: string };
     expect(await listAccountAnalyses(d, TEST_ACCOUNT.userId, 10)).toEqual([]);
+    await d.accounts.ensureProfile(TEST_ACCOUNT.userId);
     expect(await attachVisitorAnalyses(d, sha256Hex(visitor), TEST_ACCOUNT.userId)).toBe(1);
     expect((await listAccountAnalyses(d, TEST_ACCOUNT.userId, 10)).map((a) => a.id)).toEqual([id]);
     expect((await getAnalysis(d.store, id))?.accountId).toBe(TEST_ACCOUNT.userId);
@@ -111,6 +112,26 @@ describe("the account's analyses", () => {
     expect(reads).toEqual(["account-analyses"]);
     clock.advance(8 * 24 * 3600_000);
     expect((await listAccountAnalyses(d, TEST_ACCOUNT.userId, 10)).map((a) => a.host)).toEqual(["long.example.com"]);
+  });
+
+  it("a corrected host never recreates a concurrently removed account list", async () => {
+    const d = testDeps();
+    const a = await storeAnalysis(d, { inputOrigin: "https://late.example.com", accountId: TEST_ACCOUNT.userId, jobId: "late" });
+    await indexAccountAnalyses(d, TEST_ACCOUNT.userId, [a]);
+    await d.store.set(jobKey("late"), { version: 1, id: "late", status: "ready", step: "ready", updatedAt: d.clock(), snapshot: { host: "www.late.example.com" }, score: { score: 1 } }, 7200);
+    const key = "account-analyses:" + TEST_ACCOUNT.userId;
+    let paused = false;
+    const store = { ...d.store, get: async <T>(k: string) => {
+      const row = await d.store.get<T>(k);
+      if (k === key && !paused) {
+        paused = true;
+        await d.store.delete(k);
+      }
+      return row;
+    } };
+    expect((await readAnalysisView({ ...d, store }, a)).status).toBe("ready");
+    expect(paused).toBe(true);
+    expect(await d.store.get(key)).toBeNull();
   });
 
   // P3-R1. Fails if the list keeps the typed host after the report is ready under the host the site redirected to.

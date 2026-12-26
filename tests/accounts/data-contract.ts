@@ -41,12 +41,17 @@ export function runAccountDataContract(name: string, makeClients: () => Promise<
   describe(`AccountData contract: ${name}`, () => {
     let a: AccountData;
     let b: AccountData;
-    let newAccount: () => Promise<string>;
+    let newIdentity: () => Promise<string>;
+    const newAccount = async () => {
+      const id = await newIdentity();
+      await a.ensureProfile(id);
+      return id;
+    };
     let tag: string;
     const email = (local: string) => `${local}-${tag}@example.test`;
 
     beforeEach(async () => {
-      ({ a, b, newAccount } = await makeClients());
+      ({ a, b, newAccount: newIdentity } = await makeClients());
       tag = randomUUID().slice(0, 8);
     });
 
@@ -179,7 +184,7 @@ export function runAccountDataContract(name: string, makeClients: () => Promise<
     describe("profiles", () => {
       // Fails if a repeat sign-in fails or moves the creation time (ensureProfile runs on every sign-in).
       it("ensureProfile creates the profile once and keeps its creation time", async () => {
-        const id = await newAccount();
+        const id = await newIdentity();
         expect(await b.getProfile(id)).toBeNull();
         await a.ensureProfile(id);
         const first = await b.getProfile(id);
@@ -740,6 +745,7 @@ export function runAccountDataContract(name: string, makeClients: () => Promise<
         await expectPrivate(a, "del");
         expect(await marker(a, "kept")).toBe("kept");
         // A removed publication does not come back with a new claim.
+        await b.ensureProfile(owner);
         await verified(a, await claimed(b, owner, "rm"), at(22));
         await expectPrivate(b, "rm");
       });
@@ -927,7 +933,7 @@ export function runAccountDataContract(name: string, makeClients: () => Promise<
         await a.deleteAccountData(id);
         expect(await b.linkBillingCustomer(id, customer("again"))).toEqual({ outcome: "no_account" });
         expect(await b.getBilling(id)).toBeNull();
-        expect(await a.linkBillingCustomer(await newAccount(), customer("no_profile"))).toEqual({ outcome: "no_account" });
+        expect(await a.linkBillingCustomer(await newIdentity(), customer("no_profile"))).toEqual({ outcome: "no_account" });
         await a.ensureProfile(id);
         expect((await b.linkBillingCustomer(id, customer("again"))).outcome).toBe("linked");
         expect(await a.isDeletedCustomer(customer("again"))).toBe(false);

@@ -6,7 +6,7 @@ import { billingStarted } from "./entitlements";
 import { BillingUnavailable } from "./gateway";
 import type { PaidPlanId } from "./plans";
 import { needsPortal } from "./state";
-import { readStripe } from "./sync";
+import { logBillingFailure, readStripe } from "./sync";
 import { isBillingUrl } from "./urls";
 
 type Deps = Pick<ServerDeps, "config" | "clock" | "store" | "accounts" | "billing" | "sleep">;
@@ -15,7 +15,8 @@ type Deps = Pick<ServerDeps, "config" | "clock" | "store" | "accounts" | "billin
 export type CheckoutResult = { readonly ok: true; readonly url: string } | { readonly ok: false; readonly code: "subscribed" | "no_account" | "busy" };
 
 /** One checkout of an account is opened at a time; a second request waits this long for the first. */
-const LEASE_S = 60;
+export const LEASE_S = 60;
+export const checkoutLease = (id: string) => `billing-checkout:${id}`;
 const LEASE_WAITS = 50;
 const LEASE_WAIT_MS = 100;
 
@@ -43,13 +44,13 @@ export function checkoutPrice(deps: Pick<Deps, "config" | "clock">, plan: PaidPl
  * checkout. Throws when Stripe or the account data is unavailable.
  */
 export async function startCheckout(deps: Deps, account: Pick<Account, "accountId" | "email">, priceId: string): Promise<CheckoutResult> {
-  const leaseKey = `billing-checkout:${account.accountId}`;
+  const leaseKey = checkoutLease(account.accountId);
   const token = await waitForLease(deps, leaseKey);
   if (token === null) return { ok: false, code: "busy" };
   try {
-    return await openCheckout(deps, account, priceId);
+    return await openCheckout(deps, account, priceId, token);
   } finally {
-    await deps.store.releaseLease(leaseKey, token);
+    await deps.store.releaseLease(leaseKey, token).catch((e: unknown) => logBillingFailure("Releasing checkout lease", e));
   }
 }
 
@@ -61,7 +62,8 @@ async function waitForLease(deps: Pick<Deps, "store" | "sleep">, key: string): P
   }
 }
 
-async function openCheckout(deps: Deps, account: Pick<Account, "accountId" | "email">, priceId: string): Promise<CheckoutResult> {
+async function openCheckout(deps: Deps, account: Pick<Account, "accountId" | "email">, priceId: string, token: string): Promise<CheckoutResult> {
+  const ownsTurn = async () => !!(await deps.accounts.getProfile(account.accountId)) && await deps.store.renewLease(checkoutLease(account.accountId), token, LEASE_S);
   let record = await deps.accounts.getBilling(account.accountId);
   if (!record) {
     const linked = await deps.accounts.linkBillingCustomer(account.accountId, await deps.billing.createCustomer({ accountId: account.accountId, email: account.email }));
@@ -73,6 +75,7 @@ async function openCheckout(deps: Deps, account: Pick<Account, "accountId" | "em
 
   const { publicOrigin } = deps.config;
   try {
+    if (!await ownsTurn()) throw new BillingUnavailable("createCheckout", "lease_lost");
     const url = await deps.billing.createCheckout({
       accountId: account.accountId,
       customerId: record.customerId,
@@ -80,6 +83,13 @@ async function openCheckout(deps: Deps, account: Pick<Account, "accountId" | "em
       successUrl: `${publicOrigin}/account?checkout=success`,
       cancelUrl: `${publicOrigin}/pricing?checkout=cancelled`,
     });
+    if (!await ownsTurn().catch(() => false)) {
+      // Only a proven deleted customer is safe to cancel. A successor might own a live plan.
+      console.error("[BILLING_ALERT] Could not confirm checkout ownership after provider creation");
+      if (await deps.accounts.isDeletedCustomer(record.customerId)) await deps.billing.cancelSubscriptions(record.customerId);
+      else await subscribed(deps, record);
+      throw new BillingUnavailable("createCheckout", "lease_lost");
+    }
     return { ok: true, url: requireBillingUrl(deps, "createCheckout", url) };
   } catch (e) {
     // An earlier checkout was paid while this one was being opened: the plan is bought. Until Stripe shows it, try again.

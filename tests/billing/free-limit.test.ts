@@ -222,6 +222,7 @@ describe("the analysis start before billing", () => {
       const { d } = await ready(offsetMs, { accounts: spy.accounts, instrument: (op, key) => void ops.push(`${op} ${key.split(":")[0]}`) });
       const cookie = signedIn ? `${VISITOR}; ${await accountCookie(d)}` : VISITOR;
       ops.length = 0;
+      spy.calls.length = 0;
       const { res } = await analyze(d, { cookie, url: "https://spy.example.com" });
       await d.settle();
       expect(res.status).toBe(200);
@@ -231,7 +232,7 @@ describe("the analysis start before billing", () => {
       const before = await run(-1, signedIn);
       expect(before).toEqual(await run(Date.parse("2026-11-23T10:00:00Z") - START, signedIn));
       // One ownership read of a signed-in start (an owner's new read, src/lib/claims/owner.ts), which has nothing to do with billing.
-      expect([before.accounts, before.stripe, before.cookie]).toEqual([signedIn ? ["listClaims"] : [], [], null]);
+      expect([before.accounts, before.stripe, before.cookie]).toEqual([signedIn ? ["readSession", "listClaims"] : [], [], null]);
       expect(before.ops.join()).not.toMatch(/free-analyses|account-window|billing/);
     }
     // The spy sees the new calls after the start.

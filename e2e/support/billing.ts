@@ -7,7 +7,7 @@ import { ACCOUNT_TEXT, SAVE_REPORT_TEXT } from "@/lib/site/account-texts";
 import { PRICING_TEXT } from "@/lib/site/pricing-texts";
 import { PUBLISH_TEXT } from "@/lib/site/publish-texts";
 import { E2E_BILLING_START } from "../../playwright.config";
-import { newEmail, signIn } from "./account";
+import { accountFault, confirmDeletion, newEmail, signIn } from "./account";
 import { analyzeFixture } from "./agent";
 import { claimPanel, setClockOffset, verifyByDns, panelButton } from "./claims";
 
@@ -98,6 +98,11 @@ export async function billingStates(page: Page, label: string, check: (texts: Re
   await check({ kept: page.getByText(ACCOUNT_TEXT.deleteSubscriptionKept), deleteIntro: page.getByText(ACCOUNT_TEXT.deleteIntro) });
   await page.goto("/account?delete=cancelled");
   await check({ cancelled: page.getByText(ACCOUNT_TEXT.deleteFailedCancelled) });
-  await page.goto("/account?delete=partial-cancelled");
-  await check({ partial: page.getByText(ACCOUNT_TEXT.deletePartialCancelled) });
+  await accountFault(page, "deleteUser", true);
+  try {
+    await confirmDeletion(page);
+    await check({ partial: page.getByText(ACCOUNT_TEXT.deletePartialCancelled), finish: page.getByRole("button", { name: ACCOUNT_TEXT.finishButton }) });
+  } finally {
+    await accountFault(page, "deleteUser", false);
+  }
 }

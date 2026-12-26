@@ -29,13 +29,13 @@ describe("account session cookie", () => {
   // (such a cookie cannot have the __Host- prefix), or the cookie has an attribute that a browser refuses with that prefix.
   it("a cookie without the host lock does not sign in over HTTPS", async () => {
     const d = testDeps();
-    const { token } = await createAccountSession(d, ACCOUNT);
+    const { token } = await createAccountSession(d, ACCOUNT, null, d.clock());
     const planted = new Request(`${PUBLIC_ORIGIN}/account`, { headers: { cookie: `retrofit_account=${token}` } });
     expect(await readAccount(planted, d)).toBeNull();
     expect((await readAccount(withCookie(token), d))?.accountId).toBe(ACCOUNT.userId);
     expect(accountSetCookie(token, d.config, true)).not.toMatch(/domain=/i);
     const local = testDeps({ env: { PUBLIC_ORIGIN: "http://127.0.0.1:3010" } });
-    const dev = await createAccountSession(local, ACCOUNT);
+    const dev = await createAccountSession(local, ACCOUNT, null, local.clock());
     expect(await readAccount(new Request("http://127.0.0.1:3010/account", { headers: { cookie: `retrofit_account=${dev.token}` } }), local)).not.toBeNull();
   });
 });
@@ -44,7 +44,7 @@ describe("account sessions", () => {
   // Fails if the raw session id reaches the Store (a Store dump would then sign anyone in).
   it("stores only the SHA-256 of the session id, with the account id and email", async () => {
     const d = testDeps({ clock: fakeClock().clock });
-    const { token } = await createAccountSession(d, ACCOUNT);
+    const { token } = await createAccountSession(d, ACCOUNT, null, d.clock());
     const dump = storeDump(d.backing);
     expect(dump).not.toContain(token);
     expect(dump).toContain(sha256Hex(token));
@@ -63,8 +63,8 @@ describe("account sessions", () => {
   it("slides: a session used within 30 days stays valid, an unused one ends after 30 days", async () => {
     const clock = fakeClock();
     const d = testDeps({ clock: clock.clock });
-    const used = await createAccountSession(d, ACCOUNT);
-    const idle = await createAccountSession(d, { ...ACCOUNT, userId: "5f1c2b8e-1d2a-4e55-9c3b-2a1b0c9d8e7f" });
+    const used = await createAccountSession(d, ACCOUNT, null, d.clock());
+    const idle = await createAccountSession(d, { ...ACCOUNT, userId: "5f1c2b8e-1d2a-4e55-9c3b-2a1b0c9d8e7f" }, null, d.clock());
     clock.advance(20 * DAY);
     expect(await readAccount(withCookie(used.token), d)).not.toBeNull();
     clock.advance(20 * DAY);
@@ -78,8 +78,8 @@ describe("account sessions", () => {
   it("refreshes the record at most once a day", async () => {
     const clock = fakeClock();
     let writes = 0;
-    const d = testDeps({ clock: clock.clock, instrument: (op, key) => void (op === "compareAndSet" && key.startsWith("account-session:") && writes++) });
-    const { token } = await createAccountSession(d, ACCOUNT);
+    const d = testDeps({ clock: clock.clock, instrument: (op, key) => void (op === "renewSession" && key.startsWith("account-session:") && writes++) });
+    const { token } = await createAccountSession(d, ACCOUNT, null, d.clock());
     for (let i = 0; i < 5; i++) {
       clock.advance(60_000);
       await readAccount(withCookie(token), d);
@@ -91,6 +91,22 @@ describe("account sessions", () => {
     expect(writes).toBe(1);
   });
 
+  it("evicts the oldest session when a damaged index omitted it", async () => {
+    const clock = fakeClock();
+    const d = testDeps({ clock: clock.clock });
+    const tokens: string[] = [];
+    for (let i = 0; i < MAX_SESSIONS_PER_ACCOUNT; i++) {
+      clock.advance(1000);
+      tokens.push((await createAccountSession(d, ACCOUNT, null, d.clock())).token);
+    }
+    await d.store.set(`account-sessions:${ACCOUNT.userId}`, { version: 11, ids: tokens.slice(1).map(sha256Hex) }, ACCOUNT_SESSION_TTL_S);
+    clock.advance(DAY);
+    expect(await readAccount(withCookie(tokens[0]!), d)).not.toBeNull();
+    await createAccountSession(d, ACCOUNT);
+    expect(await readAccount(withCookie(tokens[0]!), d)).toBeNull();
+    expect(await readAccount(withCookie(tokens[1]!), d)).not.toBeNull();
+  });
+
   // Fails if an account can collect unlimited live sessions (account deletion could not find them all).
   it(`keeps at most ${MAX_SESSIONS_PER_ACCOUNT} sessions per account: a new sign-in ends the oldest`, async () => {
     const clock = fakeClock();
@@ -98,7 +114,7 @@ describe("account sessions", () => {
     const tokens: string[] = [];
     for (let i = 0; i <= MAX_SESSIONS_PER_ACCOUNT; i++) {
       clock.advance(1000);
-      tokens.push((await createAccountSession(d, ACCOUNT)).token);
+      tokens.push((await createAccountSession(d, ACCOUNT, null, d.clock())).token);
     }
     expect(await readAccount(withCookie(tokens[0]!), d)).toBeNull();
     for (const t of tokens.slice(1)) expect(await readAccount(withCookie(t), d)).not.toBeNull();
@@ -109,7 +125,7 @@ describe("sign-out", () => {
   // Fails if sign-out leaves the session usable, keeps the cookie, or answers anything but a redirect home.
   it("deletes the session record, clears the cookie and redirects home", async () => {
     const d = testDeps();
-    const { token } = await createAccountSession(d, ACCOUNT);
+    const { token } = await createAccountSession(d, ACCOUNT, null, d.clock());
     const res = await handleSignOut(postRequest("/api/auth/sign-out", "", { cookie: `${ACCOUNT_COOKIE}=${token}` }), d);
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe(`${PUBLIC_ORIGIN}/`);
@@ -121,7 +137,7 @@ describe("sign-out", () => {
   // Fails if another site can sign a visitor out (a cross-site form post).
   it("refuses a cross-origin post and keeps the session", async () => {
     const d = testDeps();
-    const { token } = await createAccountSession(d, ACCOUNT);
+    const { token } = await createAccountSession(d, ACCOUNT, null, d.clock());
     const res = await handleSignOut(postRequest("/api/auth/sign-out", "", { cookie: `${ACCOUNT_COOKIE}=${token}`, fetchSite: "cross-site", origin: "https://evil.example" }), d);
     expect(res.status).toBe(403);
     expect(await readAccount(withCookie(token), d)).not.toBeNull();
