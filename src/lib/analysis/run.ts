@@ -100,12 +100,14 @@ async function startCounted(deps: ServerDeps, url: URL, o: { ownerHash: string; 
   // anonymous analysis is listed under its visitor so that sign-in can attach it, and an attached
   // one under its account (the account page offers it for a claim); a failure there costs only
   // that list, so it is logged and the analysis goes on.
-  const analysis = await createAnalysis(deps, { ownerHash: o.ownerHash, jobId: crawl.jobId, inputOrigin: url.origin, accountId: o.accountId });
+  const analysis = await createAnalysis(deps, { ownerHash: o.ownerHash, jobId: crawl.job.id, inputOrigin: url.origin, accountId: o.accountId });
   const listed = (o.accountId ? indexAccountAnalyses(deps, o.accountId, [analysis]) : indexVisitorAnalysis(deps, o.ownerHash, analysis.id)).catch((e: unknown) => {
     console.error(`${o.accountId ? "Account" : "Visitor"} analysis list failed:`, e instanceof Error ? e.name : "unknown error");
   });
 
   // 7. Start queued work (this job, when a slot is free) through waitUntil, beside the list write.
-  await Promise.all([listed, dispatchQueued(deps, invocation)]);
+  // The ID and charge are already confirmed. A missing dispatch reply cannot undo either.
+  deps.waitUntil(dispatchQueued(deps, invocation));
+  await listed;
   return { ok: true, id: analysis.id };
 }

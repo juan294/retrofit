@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { analysisKey, type Analysis } from "../analysis/record";
 import type { Snapshot } from "../snapshot/types";
-import { jobKey, leaseKey, type CrawlJob } from "../crawl/jobs";
-import { type Clock, type Store, type Versioned, requireNextVersion, requirePositive, systemClock } from "./types";
+import { jobKey, leaseKey, originAliasKey, type CrawlJob } from "../crawl/jobs";
+import { CRAWL_QUEUE, type CrawlAlias, type CountDecision, type CountInput, type Clock, type Store, type Versioned, requireNextVersion, requirePositive, systemClock } from "./types";
 
 interface Entry<T> {
   value: T;
@@ -20,6 +20,8 @@ interface LeaseEntry {
 }
 
 interface QueueEntry {
+  slot?: string;
+  token?: string;
   itemId: string;
   expiresAt: number;
 }
@@ -106,7 +108,90 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): Store {
     values.set(privateKey(job.id), { expiresAt, value: terminal ? { depth, job } : { depth } });
   }
 
+  function decide(input: CountInput, now: number): CountDecision {
+    const { marker, counter, limit, ttlSeconds, endsAt } = input;
+    requirePositive(ttlSeconds, "ttlSeconds");
+    if (input.waitMs <= 0 || now >= (input.deadline ?? Infinity) || (endsAt !== undefined && endsAt <= now)) return "undecided";
+    const seen = live(marker, now)?.value as { state?: string } | undefined;
+    if (seen) return seen.state === "counted" ? "admitted" : "undecided";
+    let window = windows.get(counter);
+    if (!window || window.endsAt <= now) {
+      window = { count: 0, endsAt: endsAt ?? now + ttlSeconds * 1000 };
+      windows.set(counter, window);
+    }
+    if (++window.count > limit) return "refused";
+    values.set(marker, { value: { version: 2, state: "counted" }, expiresAt: Math.min(endsAt ?? Infinity, window.endsAt) });
+    return "admitted";
+  }
+
   return {
+    countOnce(input) {
+      return op("countOnce", input.marker, now => decide(input, now));
+    },
+
+    admitCrawl({ job, expected, jobTtl, aliasTtl, queueTtl, count }) {
+      const key = originAliasKey(job.inputOrigin);
+      return op("admitCrawl", key, now => {
+        const alias = live(key, now)?.value as CrawlAlias | undefined;
+        if (alias?.version !== expected?.version || alias?.jobId !== expected?.jobId) return "conflict";
+        const expiresAt = (job.queuedAt ?? now) + queueTtl * 1000;
+        if (expiresAt <= now) return "undecided";
+        const items = (queues.get(CRAWL_QUEUE) ?? []).filter(i => i.expiresAt > now);
+        if (shared(job.id, now) || items.some(i => i.itemId === job.id)) throw new Error("Duplicate crawl ID");
+        const decision = decide(count, now);
+        if (decision !== "admitted") return decision;
+        write(jobKey(job.id), job, jobTtl, now);
+        items.push({ itemId: job.id, expiresAt });
+        queues.set(CRAWL_QUEUE, items);
+        write(key, { version: (expected?.version ?? 0) + 1, jobId: job.id }, aliasTtl, now);
+        return decision;
+      });
+    },
+
+    claimCrawl(leaseKeys, ttlSeconds) {
+      return op("claimCrawl", CRAWL_QUEUE, now => {
+        requirePositive(ttlSeconds, "ttlSeconds");
+        const slot = leaseKeys.find(k => !liveLease(k, now));
+        if (!slot) return null;
+        const items = (queues.get(CRAWL_QUEUE) ?? []).filter(i => i.expiresAt > now && shared(i.itemId, now)?.status === "queued");
+        if (items.length) queues.set(CRAWL_QUEUE, items);
+        else queues.delete(CRAWL_QUEUE);
+        const item = items.find(i => (!i.slot || liveLease(i.slot, now)?.token !== i.token) && !liveLease(leaseKey(i.itemId), now));
+        if (!item) return null;
+        const token = randomUUID();
+        leases.set(slot, { token, expiresAt: now + ttlSeconds * 1000 });
+        item.slot = slot;
+        item.token = token;
+        return { itemId: item.itemId, leaseKey: slot, token };
+      });
+    },
+
+    startCrawl(input, verifyOnly = false) {
+      const { itemId: id, leaseKey: slot, token, version, ttlSeconds, jobTtl, maxAgeSeconds, latestStart } = input;
+      return op("startCrawl", jobKey(id), now => {
+        const job = shared(id, now);
+        if (!job || now > latestStart || liveLease(slot, now)?.token !== token) return null;
+        const held = liveLease(leaseKey(id), now);
+        if (verifyOnly) {
+          return job.status === "crawling" && job.version === version + 1 && held?.token === token ? structuredClone(job) : null;
+        }
+        const items = queues.get(CRAWL_QUEUE);
+        const item = items?.find(i => i.itemId === id);
+        if (!items || !item || item.slot !== slot || item.token !== token || held) return null;
+        if (job.status !== "queued" || job.version !== version) return null;
+        items.splice(items.indexOf(item), 1);
+        if (!items.length) queues.delete(CRAWL_QUEUE);
+        if (item.expiresAt <= now || now - (job.queuedAt ?? job.createdAt) > maxAgeSeconds * 1000) return null;
+        const leaseExpiresAt = now + ttlSeconds * 1000;
+        leases.set(leaseKey(id), { token, expiresAt: leaseExpiresAt });
+        const reservation = leases.get(slot)!;
+        reservation.expiresAt = Math.max(reservation.expiresAt, leaseExpiresAt);
+        const next: CrawlJob = { ...job, version: version + 1, status: "crawling", step: "home", updatedAt: now, leaseExpiresAt };
+        write(jobKey(id), next, jobTtl, now);
+        return next;
+      });
+    },
+
     registerAnalysis(analysis, ttlSeconds, adopt = false) {
       const key = analysisKey(analysis.id);
       return op("registerAnalysis", key, (now) => {

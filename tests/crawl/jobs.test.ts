@@ -1,3 +1,4 @@
+import { startOrJoinCrawl } from "../helpers/queued-job";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "@/lib/config";
 import {
@@ -7,7 +8,6 @@ import {
   OWNER_REREAD_S,
   readJobMarkingStale,
   resolveJob,
-  startOrJoinCrawl,
   updateJob,
   type JobDeps,
 } from "@/lib/crawl/jobs";
@@ -25,7 +25,7 @@ function setup() {
 }
 
 describe("startOrJoinCrawl", () => {
-  // Fails if the origin alias is not written with putIfAbsent (two jobs would be created).
+  // Fails if the origin alias is not written atomically (two jobs would be created).
   it("creates one job for ten concurrent calls on two instances", async () => {
     const { a, b } = setup();
     const results = await Promise.all(Array.from({ length: 10 }, (_, i) => startOrJoinCrawl(i % 2 ? a : b, "https://bakery.example")));
@@ -227,7 +227,8 @@ describe("a new read for a verified owner", () => {
   // Fails if the cached read is dropped although its replacement may not start (the daily host cap).
   it("keeps the cached read when a new one may not start", async () => {
     const { a, jobId } = await readyRead(OWNER_REREAD_S);
-    expect(await startOrJoinCrawl(a, ORIGIN, { ...owner, mayReplace: async () => false })).toEqual({ jobId, created: false });
+    const capped = { ...a, store: { ...a.store, admitCrawl: async () => "refused" as const } };
+    expect(await startOrJoinCrawl(capped, ORIGIN, owner)).toEqual({ jobId, created: false });
   });
 
   // Fails if a redirect lets an owner of one host replace the read of another host.

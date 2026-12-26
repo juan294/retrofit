@@ -1,10 +1,11 @@
+import { startOrJoinCrawl } from "../helpers/queued-job";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CRAWL_QUEUE } from "@/lib/analysis/capacity";
 import { getAnalysis } from "@/lib/analysis/record";
 import { handleAnalysisStatus } from "@/lib/api/status";
 import { handleAnalyze } from "@/lib/api/analyze";
-import { getJob, jobKey, leaseKey, OWNER_REREAD_S, startOrJoinCrawl, updateJob, type CrawlJob } from "@/lib/crawl/jobs";
+import { getJob, jobKey, leaseKey, OWNER_REREAD_S, updateJob, type CrawlJob } from "@/lib/crawl/jobs";
 import { shortHash, utcDay } from "@/lib/fetch/limits";
 import { bakery } from "../fixtures/sites";
 import { serveSites } from "../helpers/sites";

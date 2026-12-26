@@ -149,7 +149,7 @@ describe("the free-analysis limit", () => {
     let fail = false;
     let release!: () => void;
     const held = new Promise<void>((r) => (release = r));
-    const store: Store = { ...base, enqueue: async (...a) => { if (fail) { fail = false; await held; throw new Error("queue down"); } return base.enqueue(...a); } };
+    const store: Store = { ...base, admitCrawl: async (...a) => { if (fail) { fail = false; await held; throw new Error("queue down"); } return base.admitCrawl(...a); } };
     const { d } = await ready(0, { store, backing });
     const ip = "203.0.113.200";
     expect(await statuses(d, 4, { cookie: "", ip })).toEqual([200, 200, 200, 200]);
@@ -201,7 +201,7 @@ describe("the free-analysis limit", () => {
     const refused: [string, (backing: ReturnType<typeof createMemoryBacking>) => { env?: Record<string, string>; store?: (s: Store) => Store }, number, number][] = [
       ["bad address", () => ({}), 400, 5],
       ["daily cap", () => ({ env: { CRAWL_MAX_HOSTS_PER_DAY: "1" } }), 429, 0],
-      ["queue", () => ({ store: (s) => ({ ...s, enqueue: async () => { throw new Error("queue down"); } }) }), 503, 0],
+      ["queue", () => ({ store: (s) => ({ ...s, admitCrawl: async () => { throw new Error("queue down"); } }) }), 503, 0],
       ["write", () => ({ store: (s) => ({ ...s, registerAnalysis: async () => { throw new Error("write failed"); } }) }), 503, 0],
     ];
     for (const [name, make, status] of refused) {

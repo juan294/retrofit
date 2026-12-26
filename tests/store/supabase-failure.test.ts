@@ -10,7 +10,9 @@ import { createMemoryAccountData } from "@/lib/accounts/memory";
 import { AccountDataUnavailable } from "@/lib/accounts/data";
 import { handleHealth, HEALTH_DEGRADED_MESSAGE } from "@/lib/api/health";
 import { loadConfig } from "@/lib/config";
-import { getStore } from "@/lib/server/runtime";
+import { getStore, serverClock } from "@/lib/server/runtime";
+import { setFixtureClockOffset } from "@/lib/test-fixtures/clock";
+import { startCrawlJob } from "@/lib/analysis/capacity";
 import { createMemoryStore } from "@/lib/store/memory";
 import { createSupabaseStore, StoreUnavailable } from "@/lib/store/supabase";
 import type { Store } from "@/lib/store/types";
@@ -191,6 +193,27 @@ describe("getStore", () => {
   it("uses the Supabase store when SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set", async () => {
     const config = loadConfig({ SESSION_SECRET: "s".repeat(32), SUPABASE_URL: CLOSED, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY });
     await expect(getStore(config).get("probe:x")).rejects.toBeInstanceOf(StoreUnavailable);
+  });
+
+  it("uses the fixture clock for a worker lease and returns to wall time on reset", async () => {
+    const config = loadConfig({ SESSION_SECRET: "s".repeat(32), RETROFIT_TEST_FIXTURES: "1" });
+    const clock = serverClock(config);
+    const store = getStore(config);
+    for (const offset of [61 * 60_000, 0]) {
+      setFixtureClockOffset(offset);
+      try {
+        const admitted = await startCrawlJob({ store, config, clock }, `https://clock-${offset}.example.com`);
+        if (!admitted.ok) throw new Error("Missing admission");
+        const claim = await store.claimCrawl(["slot"], 60);
+        const before = clock();
+        const job = await store.startCrawl({ ...claim!, version: 1, jobTtl: 600, ttlSeconds: 60, maxAgeSeconds: 120, latestStart: before + 5000 });
+        expect(job?.leaseExpiresAt).toBeGreaterThanOrEqual(before + 60_000);
+        expect(job?.leaseExpiresAt).toBeLessThanOrEqual(clock() + 60_000);
+        await store.releaseLease("slot", claim!.token);
+      } finally {
+        setFixtureClockOffset(0);
+      }
+    }
   });
 
   // Fails if local development without Supabase stops working.

@@ -50,12 +50,13 @@ export async function handleAnalysisStatus(request: Request, deps: ServerDeps, i
   const who = requesterOf(request, deps.config);
   if ((!who.visitorToken && !who.accountToken) || !isAnalysisId(id)) return notFound();
   try {
+    const startedAt = deps.clock();
     const { analysis } = await findOwnedAnalysis(id, who, deps);
     if (!analysis) return notFound();
     // Only the owner's poll moves the queue: a request without the cookie, with an invalid id or for
     // another visitor's analysis starts no store work beyond that one read.
     const dispatchDeps = measure?.dispatchDeps ?? deps;
-    const dispatch = dispatchQueued(dispatchDeps, { startedAt: dispatchDeps.clock() });
+    const dispatch = dispatchQueued(dispatchDeps, { startedAt });
     dispatchDeps.waitUntil(dispatch);
     measure?.onDispatch(dispatch);
     const view = await readAnalysisView(deps, analysis, { singleHop: true });

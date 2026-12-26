@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { CRAWL_QUEUE, slotKey } from "@/lib/analysis/capacity";
 import { codeForNotPublicReason, handleScore } from "@/lib/api/score";
-import { getJob, originAliasKey, resolveJob, startOrJoinCrawl, updateJob, type CrawlJob } from "@/lib/crawl/jobs";
+import { getJob, originAliasKey, resolveJob, updateJob, type CrawlJob } from "@/lib/crawl/jobs";
 import { clientIdFor, clientOriginMarker, clientWindow, shortHash } from "@/lib/fetch/limits";
 import { robotsKey } from "@/lib/fetch/robots";
 import { createMemoryStore } from "@/lib/store/memory";
@@ -11,6 +11,7 @@ import { serveSites } from "../helpers/sites";
 import { scoreSnapshot } from "@/lib/score/score";
 import type { Snapshot } from "@/lib/snapshot/types";
 import { fakeClock, holdAllSlots, PUBLIC_ORIGIN, scoreRequest, storeDump, testDeps, type TestDeps } from "../helpers/server-deps";
+import { startOrJoinCrawl } from "../helpers/queued-job";
 
 let close: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -46,6 +47,11 @@ async function call(d: TestDeps, query: string, o: { method?: string; ip?: strin
 }
 const q = (url: string) => `?url=${encodeURIComponent(url)}`;
 const err = (error: keyof typeof MESSAGES) => ({ status: "error", error, message: MESSAGES[error] });
+
+function shortWait() {
+  const fc = fakeClock();
+  return testDeps({ clock: fc.clock, sleep: async (ms) => fc.advance(ms), env: { SCORE_WAIT_MS: "1" } });
+}
 
 describe("GET /api/score validation (contract rules 1 to 4)", () => {
   // Fails if a missing, empty or blank url is not 400 missing_url, or a repeated url is accepted.
@@ -95,7 +101,7 @@ describe("GET /api/score validation (contract rules 1 to 4)", () => {
 
   // Fails if an address with no scheme is not treated as https://, or makes a second job (E28).
   it("treats bakery.example.com as https://bakery.example.com and joins the same job", async () => {
-    const d = testDeps({ env: { SCORE_WAIT_MS: "1" } });
+    const d = shortWait();
     await holdAllSlots(d);
     expect(await call(d, q("bakery.example.com/menu?x=1"))).toMatchObject({ status: 202, json: RUNNING });
     const alias = await d.store.get<{ jobId: string }>(originAliasKey("https://bakery.example.com"));
@@ -141,7 +147,7 @@ describe("GET /api/score results (contract rules 7 to 10)", () => {
 
   // Fails if a job still running when SCORE_WAIT_MS ends is not 202 with the fixed body and Retry-After.
   it("returns 202 with the running body while the job is queued", async () => {
-    const d = testDeps({ env: { SCORE_WAIT_MS: "1" } });
+    const d = shortWait();
     await holdAllSlots(d);
     const res = await call(d, q("https://bakery.example.com"));
     expect(res).toMatchObject({ status: 202, json: RUNNING });
@@ -309,6 +315,7 @@ describe("GET /api/score daily cap (contract rule 7)", () => {
     const d = testDeps({ clock: fc.clock, env: { CRAWL_MAX_HOSTS_PER_DAY: "1" } });
     const origin = "https://bakery.example.com";
     const old = await startOrJoinCrawl(d, origin);
+    expect(await d.store.claimNext(CRAWL_QUEUE)).toBe(old.jobId);
     await updateJob(d, (await getJob(d.store, old.jobId))!, { status: "ready", score: { scoreVersion: "score/v1", score: 42 } });
     fc.advance(10 * 60_000);
     await d.store.incrementWindow("crawl-origins:2026-11-15", 86_400);
@@ -362,7 +369,7 @@ describe("GET /api/score daily cap (contract rule 7)", () => {
 describe("GET /api/score headers and privacy (contract E33)", () => {
   // Fails if any response misses CORS, Cache-Control or Content-Type, sets a cookie, or names an analysis or preview.
   it("sends CORS *, no-store and JSON on every status, and never a cookie or analysis id", async () => {
-    const d = testDeps({ env: { SCORE_WAIT_MS: "1" } });
+    const d = shortWait();
     await holdAllSlots(d);
     await call(d, q("https://bakery.example.com"), { cookie: "retrofit_visitor=0123456789abcdef0123456789abcdef" });
     expect(storeDump(d.backing)).not.toContain("analysis:");

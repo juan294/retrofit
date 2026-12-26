@@ -1,7 +1,8 @@
+import { startOrJoinCrawl } from "../helpers/queued-job";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadConfig } from "@/lib/config";
-import { destAliasKey, getJob, resolveJob, startOrJoinCrawl, type JobDeps } from "@/lib/crawl/jobs";
-import { runCrawl, type WorkerDeps } from "@/lib/crawl/worker";
+import { destAliasKey, getJob, resolveJob, type JobDeps } from "@/lib/crawl/jobs";
+import { runCrawl as runClaimedCrawl, type WorkerDeps } from "@/lib/crawl/worker";
 import { createFetchContext } from "@/lib/fetch/context";
 import type { FetchContext } from "@/lib/fetch/http";
 import { createMemoryBacking, createMemoryStore } from "@/lib/store/memory";
@@ -20,6 +21,12 @@ afterEach(async () => {
 function instance(backing: ReturnType<typeof createMemoryBacking>, clock: () => number): WorkerDeps {
   const store = createMemoryStore({ backing, clock });
   return { store, config, clock, fetch: createFetchContext({ config, store, clock, minIntervalMs: 1, lateStartToleranceMs: FAST_TOLERANCE_MS }) };
+}
+
+async function runCrawl(jobId: string, deps: WorkerDeps) {
+  const claim = await deps.store.claimCrawl([`slot:${jobId}`], 60);
+  if (claim?.itemId !== jobId) throw new Error("Missing test reservation");
+  return runClaimedCrawl(claim, deps.clock() + 30_000, deps);
 }
 
 describe("runCrawl", () => {
@@ -161,9 +168,10 @@ describe("runCrawl", () => {
   it("returns busy when the lease is held and still runs onFinish", async () => {
     const w = instance(createMemoryBacking(), Date.now);
     const { jobId } = await startOrJoinCrawl(w as JobDeps & WorkerDeps, "https://bakery.example");
+    const claim = await w.store.claimCrawl(["slot"], 60);
     await w.store.acquireLease(`crawl-lease:${jobId}`, 60);
     let finished = 0;
-    expect(await runCrawl(jobId, { ...w, onFinish: async () => void finished++ })).toBe("busy");
+    expect(await runClaimedCrawl(claim!, w.clock() + 30_000, { ...w, onFinish: async () => void finished++ })).toBe("busy");
     expect(finished).toBe(1);
   });
 });

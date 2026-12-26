@@ -47,7 +47,7 @@ export interface StoreWork {
   readonly foreground: number;
   /**
    * The background dispatch this request started, counted until it resolved:
-   * workers started, store operations and claimWithLease calls. Null when the
+   * workers started, store operations and claimCrawl calls. Null when the
    * request started none (a 404) or the dispatch failed.
    */
   readonly dispatch: { readonly started: number; readonly operations: number; readonly claims: number } | null;

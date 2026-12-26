@@ -19,7 +19,52 @@ export interface LeasedClaim {
   readonly token: string;
 }
 
+export type CountDecision = "admitted" | "refused" | "undecided";
+
+export interface CountInput {
+  marker: string;
+  counter: string;
+  limit: number;
+  ttlSeconds: number;
+  endsAt?: number;
+  waitMs: number;
+  deadline?: number;
+}
+
+export interface CrawlAlias {
+  version: number;
+  jobId: string;
+}
+
+export interface Admission {
+  job: CrawlJob;
+  expected: CrawlAlias | null;
+  jobTtl: number;
+  aliasTtl: number;
+  queueTtl: number;
+  count: CountInput & { endsAt: number };
+}
+
+export interface CrawlStart extends LeasedClaim {
+  version: number;
+  ttlSeconds: number;
+  jobTtl: number;
+  maxAgeSeconds: number;
+  latestStart: number;
+}
+
+export const CRAWL_QUEUE = "crawl-queue";
+
 export interface Store {
+  /** The counter and its admitted marker commit together. */
+  countOnce(input: CountInput): Promise<CountDecision>;
+  /** Commit the daily decision, job, queue entry and input alias together. */
+  admitCrawl(input: Admission): Promise<CountDecision | "conflict">;
+  /** Reserve a slot without consuming the original queue entry. */
+  claimCrawl(leaseKeys: readonly string[], ttlSeconds: number): Promise<LeasedClaim | null>;
+  /** Transition under the exact reservation, or prove that transition after a lost reply. */
+  startCrawl(input: CrawlStart, verifyOnly?: boolean): Promise<CrawlJob | null>;
+
   /** Register against the live public job, or upgrade a versioned pending record. */
   registerAnalysis(analysis: Analysis, ttlSeconds: number, adopt?: boolean): Promise<Analysis | null>;
   /** Commit the worker's terminal transition and any demanded result under the same lease. */

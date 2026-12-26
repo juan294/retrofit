@@ -39,9 +39,10 @@ describe("countOnce in-progress decisions", () => {
     await store.putIfAbsent("m", { version: 1, state: "pending" }, COUNT_PENDING_TTL_S);
     const w = waitClock();
     let calls = 0;
-    const slow: Store = { ...store, putIfAbsent: async (k, v, ttl) => (calls++, w.advance(300), store.putIfAbsent(k, v, ttl)) };
+    const slow: Store = { ...store, countOnce: async input => (calls++, w.advance(300), store.countOnce(input)) };
     expect(await countOnce(slow, "m", "c", TTL, 5, w.opts)).toBe("undecided");
     expect(w.opts.now()).toBeLessThanOrEqual(DECISION_WAIT_LIMIT_MS + 300);
+    expect(calls).toBeGreaterThan(0);
     expect(calls).toBeLessThanOrEqual(4);
   });
 
@@ -61,12 +62,13 @@ describe("countOnce in-progress decisions", () => {
   // Fails if a duplicate that waited does not take the first caller's admitted decision.
   it("a waiting duplicate takes the decision once it is made", async () => {
     const store = createMemoryStore();
-    let release: () => void = () => {};
-    const gate = new Promise<void>((r) => (release = r));
-    const slow = { ...store, incrementWindow: async (key: string, w: number, by?: number) => (await gate, store.incrementWindow(key, w, by)) };
-    const first = countOnce(slow, "m", "c", TTL, 5);
-    const second = countOnce(store, "m", "c", TTL, 5, { sleep: async () => release() });
-    expect(await Promise.all([first, second])).toEqual(["admitted", "admitted"]);
+    await store.set("m", { version: 1, state: "pending" }, COUNT_PENDING_TTL_S);
+    const first = Promise.withResolvers<string>();
+    const second = countOnce(store, "m", "c", TTL, 5, { sleep: async () => {
+      await store.delete("m");
+      first.resolve(await countOnce(store, "m", "c", TTL, 5));
+    } });
+    expect(await Promise.all([first.promise, second])).toEqual(["admitted", "admitted"]);
     expect(await store.incrementWindow("c", TTL, 0)).toBe(1);
   });
 
@@ -74,11 +76,12 @@ describe("countOnce in-progress decisions", () => {
   it("a waiting duplicate of a refused first caller is refused too", async () => {
     const store = createMemoryStore();
     await store.incrementWindow("c", TTL, 5);
-    let release: () => void = () => {};
-    const gate = new Promise<void>((r) => (release = r));
-    const slow = { ...store, incrementWindow: async (key: string, w: number, by?: number) => (await gate, store.incrementWindow(key, w, by)) };
-    const first = countOnce(slow, "m", "c", TTL, 5);
-    const second = countOnce(store, "m", "c", TTL, 5, { sleep: async () => release() });
-    expect(await Promise.all([first, second])).toEqual(["refused", "refused"]);
+    await store.set("m", { version: 1, state: "pending" }, COUNT_PENDING_TTL_S);
+    const first = Promise.withResolvers<string>();
+    const second = countOnce(store, "m", "c", TTL, 5, { sleep: async () => {
+      await store.delete("m");
+      first.resolve(await countOnce(store, "m", "c", TTL, 5));
+    } });
+    expect(await Promise.all([first.promise, second])).toEqual(["refused", "refused"]);
   });
 });

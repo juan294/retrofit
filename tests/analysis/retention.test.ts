@@ -1,10 +1,11 @@
+import { startOrJoinCrawl } from "../helpers/queued-job";
 import { expect, it, vi } from "vitest";
 import { dispatchQueued, slotKey } from "@/lib/analysis/capacity";
 import { analysisKey, createAnalysis, getAnalysis, readAnalysisView } from "@/lib/analysis/record";
 import { handleScore } from "@/lib/api/score";
 import { handleAnalyze } from "@/lib/api/analyze";
 import { handleAnalysisStatus } from "@/lib/api/status";
-import { getJob, jobKey, leaseKey, startOrJoinCrawl, type CrawlJob } from "@/lib/crawl/jobs";
+import { getJob, jobKey, leaseKey, type CrawlJob } from "@/lib/crawl/jobs";
 import { shopSnapshot } from "../helpers/shop-snapshot";
 import { bakery } from "../fixtures/sites";
 import { analyzeRequest, cookieFrom, fakeClock, holdAllSlots, scoreRequest, statusRequest, storeAnalysis, TEST_ACCOUNT, testDeps } from "../helpers/server-deps";

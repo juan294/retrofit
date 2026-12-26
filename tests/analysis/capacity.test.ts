@@ -1,3 +1,4 @@
+import { startOrJoinCrawl } from "../helpers/queued-job";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRAWL_QUEUE, dispatchQueued, MAX_DURATION_S, slotKey, startCrawlJob } from "@/lib/analysis/capacity";
 import { getAnalysis } from "@/lib/analysis/record";
@@ -5,10 +6,9 @@ import { startAnalysis } from "@/lib/analysis/run";
 import { handleAnalysisStatus } from "@/lib/api/status";
 import { handleAnalyze } from "@/lib/api/analyze";
 import { handleScore } from "@/lib/api/score";
-import { getJob, leaseKey, originAliasKey, resolveJob, startOrJoinCrawl, type CrawlJob } from "@/lib/crawl/jobs";
+import { getJob, leaseKey, originAliasKey, resolveJob, type CrawlJob } from "@/lib/crawl/jobs";
 import { loadConfig } from "@/lib/config";
 import { createMemoryStore } from "@/lib/store/memory";
-import type { Store } from "@/lib/store/types";
 import { shortHash } from "@/lib/fetch/limits";
 import { bakery } from "../fixtures/sites";
 import {
@@ -81,7 +81,8 @@ describe("capacity", () => {
     const names = hosts(12);
     const server = await serveGatedSites(Object.fromEntries(names.map((h) => [h, bakery])), names);
     close = () => server.close();
-    const d = testDeps({ env: { SCORE_WAIT_MS: "1" } });
+    const base = testDeps();
+    const d = { ...base, config: { ...base.config, scoreWaitMs: 0 } };
     const origins = names.map((h) => server.origin(h));
     const responses = await Promise.all(origins.map((o) => handleScore(scoreRequest(`?url=${encodeURIComponent(o)}`), d)));
     expect(responses.map((r) => r.status)).toEqual(Array(12).fill(202));
@@ -223,17 +224,14 @@ describe("capacity", () => {
     expect(r).toEqual({ ok: false, code: "counting" });
     expect(await d.store.claimNext(CRAWL_QUEUE)).toBeNull();
     expect(await d.store.incrementWindow("crawl-origins:2026-11-15", 3600, 0)).toBe(0);
-    const held = await jobFor(d, origin);
-    expect(held?.status).toBe("failed");
-    expect(held?.failure?.code).toBe("counting");
+    expect(await jobFor(d, origin)).toBeNull();
 
     // Once the other decision is gone, the next request creates a new job, counts it and queues it.
     await d.store.delete(marker);
     const next = await startCrawlJob(d, origin);
     expect(next.ok && next.created).toBe(true);
-    if (next.ok) expect(next.jobId).not.toBe(held?.id);
     expect(await d.store.incrementWindow("crawl-origins:2026-11-15", 3600, 0)).toBe(1);
-    expect(await d.store.claimNext(CRAWL_QUEUE)).toBe(next.ok ? next.jobId : "none");
+    expect(await d.store.claimNext(CRAWL_QUEUE)).toBe(next.ok ? next.job.id : "none");
   });
 
   // Adopted from the validator's reproduction (.local/validation-2141fc4/regressions.test.ts:19), validation
@@ -245,38 +243,16 @@ describe("capacity", () => {
     const config = loadConfig({ SESSION_SECRET: "s".repeat(32), CRAWL_MAX_HOSTS_PER_DAY: "1", QUEUE_MAX_WAIT_S: "1" });
     const store = createMemoryStore({ clock });
     await store.incrementWindow("crawl-origins:2026-11-15", 3600);
-    let release!: () => void;
-    let entered!: () => void;
-    const waiting = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
-    const pause = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let firstCount = true;
-    const delayed: Store = {
-      ...store,
-      async incrementWindow(key: string, ttl: number, by?: number) {
-        if (key.startsWith("crawl-origins:") && firstCount) {
-          firstCount = false;
-          entered();
-          await pause;
-        }
-        return store.incrementWindow(key, ttl, by);
-      },
-    };
-    const deps = { store: delayed, config, clock };
-    const first = startCrawlJob(deps, "https://pending.example.com");
-    await waiting;
+    const origin = "https://pending.example.com";
+    const marker = `crawl-origin-day:2026-11-15:${shortHash(origin)}`;
+    const deps = { store, config, clock };
+    await store.set(marker, { state: "pending", version: 1 }, 10);
+    expect(await startCrawlJob(deps, origin)).toEqual({ ok: false, code: "counting" });
     t += 1001;
-    let second;
-    try {
-      second = await startCrawlJob(deps, "https://pending.example.com");
-    } finally {
-      release();
-    }
-    expect(second).toEqual({ ok: false, code: "counting" });
-    expect(await first).toEqual({ ok: false, code: "daily_limit", retryAt: Date.parse("2026-11-16T00:00:00Z") });
+    expect(await startCrawlJob(deps, origin)).toEqual({ ok: false, code: "counting" });
+    expect(await store.get(originAliasKey(origin))).toBeNull();
+    await store.delete(marker);
+    expect(await startCrawlJob(deps, origin)).toEqual({ ok: false, code: "daily_limit", retryAt: Date.parse("2026-11-16T00:00:00Z") });
     expect(await store.claimNext(CRAWL_QUEUE)).toBeNull();
   });
 
@@ -285,8 +261,8 @@ describe("capacity", () => {
     const d = testDeps({ env: { CRAWL_MAX_CONCURRENT: "1" } });
     const { jobId } = await startOrJoinCrawl(d, "https://held.example.com");
     await d.store.acquireLease(leaseKey(jobId), 60);
-    await d.store.enqueue(CRAWL_QUEUE, jobId, 120);
-    expect(await dispatchQueued(d, { startedAt: d.clock() })).toBe(1);
+    expect(await dispatchQueued(d, { startedAt: d.clock() })).toBe(0);
+    expect(d.backing.queues.get(CRAWL_QUEUE)?.[0]?.itemId).toBe(jobId);
     await d.settle();
     expect(await d.store.acquireLease(slotKey(0), 1)).not.toBeNull();
     expect(d.errors).toEqual([]);
@@ -314,7 +290,7 @@ describe("dispatch store work (validation V16)", () => {
     await d.store.enqueue(CRAWL_QUEUE, "waiting-job", 120);
     ops.length = 0;
     expect(await dispatchQueued(d, { startedAt: d.clock() })).toBe(0);
-    expect(ops).toEqual(["claimWithLease"]);
+    expect(ops).toEqual(["claimCrawl"]);
     expect(await d.store.claimNext(CRAWL_QUEUE)).toBe("waiting-job");
   });
 
@@ -323,7 +299,7 @@ describe("dispatch store work (validation V16)", () => {
     const ops: string[] = [];
     const d = testDeps({ instrument: (op) => void ops.push(op), env: { CRAWL_MAX_CONCURRENT: "2" } });
     expect(await dispatchQueued(d, { startedAt: d.clock() })).toBe(0);
-    expect(ops).toEqual(["claimWithLease"]);
+    expect(ops).toEqual(["claimCrawl"]);
   });
 
   // Fails if a status request without the owner's cookie or with an invalid id starts dispatch work.
@@ -345,7 +321,7 @@ describe("dispatch store work (validation V16)", () => {
     // The owner's request dispatches the queued jobs.
     await handleAnalysisStatus(statusRequest(id, { cookie: cookieFrom(owner) }), d, id);
     await d.settle();
-    expect(ops).toContain("claimWithLease");
+    expect(ops).toContain("claimCrawl");
   });
 });
 
@@ -459,13 +435,13 @@ describe("capacity review fixes", () => {
     for (const [n, t] of slots.entries()) await d.store.releaseLease(slotKey(n), t);
     await d.settle();
     // Releasing slots dispatches nothing by itself.
-    expect((await getJob(d.store, queued.jobId))?.status).toBe("queued");
+    expect((await getJob(d.store, queued.job.id))?.status).toBe("queued");
 
     const res = await send(d);
     // The documented status of each early return: 403 cross-origin, 400 bad address, 429 client limit.
     expect(res.status).toBe(status);
     await d.settle();
     // The crawl ran (it fails at the guard: every test name resolves to a private address).
-    expect((await getJob(d.store, queued.jobId))?.status).toBe("failed");
+    expect((await getJob(d.store, queued.job.id))?.status).toBe("failed");
   });
 });

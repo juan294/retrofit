@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { createSupabaseAccountData } from "@/lib/accounts/supabase";
 import { analysisKey, createAnalysis, getAnalysis, newAnalysisId, type Analysis } from "@/lib/analysis/record";
 import { loadConfig } from "@/lib/config";
-import { jobKey, leaseKey, newJobId, startOrJoinCrawl, type CrawlJob } from "@/lib/crawl/jobs";
+import { jobKey, leaseKey, newJobId, type CrawlJob } from "@/lib/crawl/jobs";
 import { sha256Hex } from "@/lib/security/tokens";
 import { createSupabaseStore } from "@/lib/store/supabase";
 import { createServiceClient } from "@/lib/supabase/client";
@@ -23,7 +23,10 @@ const owner = () => sha256Hex(crypto.randomUUID());
 it("registers both owners before a poll and keeps exactly the last private expiry without changing public reuse", async () => {
   const deps = { store, clock: Date.now, config };
   const inputOrigin = `https://${newJobId()}.example.test`;
-  const { jobId } = await startOrJoinCrawl(deps, inputOrigin);
+  const jobId = newJobId();
+  const now = Date.now();
+  // This registration fixture must not compete with the dispatch suite for the real queue.
+  await store.set<CrawlJob>(jobKey(jobId), { id: jobId, inputOrigin, version: 1, status: "queued", step: "queued", createdAt: now, updatedAt: now, queuedAt: now }, 600);
   const publicExpiry = await expiry(jobKey(jobId));
   const later = Date.now() + 731;
   const [a, b] = await Promise.all([

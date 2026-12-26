@@ -1,8 +1,9 @@
+import { startCrawlJob } from "@/lib/analysis/capacity";
 import { expect, it } from "vitest";
 import { readAnalysisView } from "@/lib/analysis/record";
 import { handleAnalyze } from "@/lib/api/analyze";
 import { handleScore } from "@/lib/api/score";
-import { claimDestination, destAliasKey, jobKey, originAliasKey, startOrJoinCrawl } from "@/lib/crawl/jobs";
+import { claimDestination, destAliasKey, jobKey, originAliasKey } from "@/lib/crawl/jobs";
 import { SCORE_VERSION } from "@/lib/score/definitions";
 import type { Snapshot } from "@/lib/snapshot/types";
 import { bakery } from "../fixtures/sites";
@@ -105,10 +106,10 @@ it.each([false, true])("rejects a failed final home before reusing a legacy job 
   }
   const missing = { ...snapshot, pages: snapshot.pages.map((p) => ({ ...p, status: 404 })) };
   expect(await readAnalysisView(d, { ...a, snapshot: missing })).toMatchObject({ status: "failed", failure: { code: "home_address" } });
-  expect(await startOrJoinCrawl(d, inputOrigin)).toMatchObject({ created: false, retryAt: Date.parse(retryAt) });
+  expect(await startCrawlJob(d, inputOrigin)).toMatchObject({ ok: false, code: "home_unavailable", retryAt: Date.parse(retryAt) });
   fc.advance(120000);
   expect(await readAnalysisView(d, { ...a, snapshot: { ...snapshot, finalUrl: finalUrl + "ok" } })).toMatchObject({ status: "ready" });
   expect(await readAnalysisView(d, { ...a, snapshot: { ...snapshot, pages: [] } })).toMatchObject({ status: "ready" });
-  expect(await startOrJoinCrawl(d, inputOrigin)).toMatchObject({ created: true });
+  expect(await startCrawlJob(d, inputOrigin)).toMatchObject({ created: true });
   expect(await claimDestination(d, "fresh", host)).toBeNull();
 });

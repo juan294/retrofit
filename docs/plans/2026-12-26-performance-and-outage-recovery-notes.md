@@ -169,3 +169,45 @@ The last review caught an early busy response after a 2,600 ms first rejection. 
 ### Phase 6 gate repair
 
 The gate at `9432269` passed 290 Chromium cases. One expected the old definitive save failure. The analyzer also detected two changed unit test names. The lead retained the trace in `p6/gate-9432269/` and verified the uncertainty message, link and layout at `e2e/phone-width.spec.ts:65-74`. Vitest truncated a variable title in the actual JSON report. Use literal names and share the assertions at `tests/agent/write-window.test.ts:196-214`. Rename the fixture helper that lint treated as a hook. The two exact titles now match the required inventory. No gate or inventory edits. Both phone cases passed, as did 1,288 focused unit cases, lint, typecheck and the restored mutation. See `p6/requiredRed.log`, `p6/requiredFinal.log`, `p6/phoneGreen.log`, `p6/lint9.log`, `p6/lint10.log` and `p6/green8.log`. `review6` approved the revised test tree `49a767fffae988354f3b141cc719da28ef94f1e4`. Rerun the clean gate on this repair.
+
+Phase 6 passed all 15 local checks at `b1ad3b549cc7e98f943af914268df71d590ebe24`. The analyzer accepted 2820 unit, 153 database, 3 performance and 291 Chromium tests. Coverage was 93.53% statements and 87.64% branches. The lead verified disposal and archived the reports under `p6/gate2-b1ad3b5/`.
+
+## Phase 7
+
+- [x] D5, D6, R3 and R6 for distinct limits, confirmed queue entries and score waiting.
+
+The lead integrated from `b1ad3b549cc7e98f943af914268df71d590ebe24` in the same worktree. `p7_sql` owned SQL and the independent-client tests. `p7_score` owned the public deadline and polling cases. The lead owned admission, Store methods, the worker, integration repairs, verification and evidence. See `p7/dispatch.json`.
+
+**Initial failures.** The previous increment could commit and lose its answer. A repeat at 10,001 ms then failed at limit one. A failed queue insert left a visible alias. A dropped claim lost the queue entry. All six regressions failed at the base. Missing functions and an unverified readiness check also failed. See `p7/red.log`, `p7/dbRed.log`, `p7/healthRed.log` and `p7/scoreRed.log`.
+
+**Decision.** Commit the approved marker with the counter. Keep denied increments. Resolve ownership outside the transaction and compare the old alias inside. Publish the job, original queue age and alias with its daily count. Check the original ID and current alias after an interrupted reply. Never issue a second admission from the error handler. See `src/lib/analysis/capacity.ts:24-66`, `src/lib/fetch/limits.ts:103-132` and `supabase/migrations/20261226120000_crawl_admission.sql:7-119`.
+
+A crawl reservation retains the original row. Only a live, matching slot can exchange it for a crawling job with a lease. A lost start reply requires a read of both owners and the job version. A late claim cannot start work. A lost claim needs another normal dispatch after expiry and before the original queue deadline. No background wakeup is guaranteed. Preserve the generic queue. See `src/lib/crawl/worker.ts:34-54` and `tests/db/admission.db.test.ts:227-453`. Deploy the forward migration and compatible readers first. Drain old creators and dispatchers before activation. Do not mix consuming dispatchers with stamped rows on rollback. Let unproven old work expire.
+
+| Full queue, eight slots held | Job reads | Total Store operations through settlement | Elapsed | Response |
+| --- | ---: | ---: | ---: | --- |
+| Base, zero call time | 101 | 113 | 25 s | 202, retry in 20 s |
+| Candidate, zero call time | 16 | 21 | 25 s | 202, retry in 20 s |
+| Candidate, 80 ms job reads | 16 | 21 | 25 s | 202, retry in 20 s |
+
+These are single deterministic traces per condition. They show 6.31× fewer job reads and 5.38× fewer operations for the zero-cost comparison. There is no reduction in that caller's wait. Active reads stay 250 ms apart. A queued transition can add 1.75 s to first detection. The four active and near-deadline fixtures returned 200 at 500, 1,250, 1,999 and 1,000 ms. Joins at zero and 40 ms per read returned the expected score or refusal at 250 and 330 ms. See `tests/api/score-wait.test.ts:68-164`.
+
+### Review and deviations
+
+The new admission point invalidated two fault injectors. Move them to that transaction, preserving free-place recovery. Retain the old pending marker fixtures, including an exhausted day. One-millisecond tests now use a controlled clock. The initial type check required a polling result type. A further repeat with a stalled dispatch returned 503 despite confirmed queue state. Keep the last proven state on timeout. A ready repeat now uses its one confirmed read. See `p7/unit1.log`, `p7/type1.log`, `p7/repeatRed.log` and `src/lib/api/score.ts:217-272`.
+
+**R7.1 to R7.5.** The independent reviewer blocked `caa9194`. Eight handler and timing tests failed in `p7/reviewRed.log`. Two RPC calls and the role test lacked the absolute deadline argument. A competing transaction showed that a full queue locked a job without a free slot in `p7/dbReviewRed.log`.
+
+| Finding | Disposition |
+| --- | --- |
+| R7.1. A dropped second claim hid an existing private ID and refunded both free counters. | Keep the confirmed ID and charges. Observe dispatch failure in the background. Continue public polling at `src/lib/analysis/run.ts:103-112` and `src/lib/api/score.ts:226-242`. |
+| R7.2. Delivery after 600 ms could start another 500 ms budget. | Carry the absolute cutoff through memory and SQL. Check the bucket again after lock waits. See `tests/db/admission.db.test.ts:139-156`. |
+| R7.3. The first heartbeat could fall after a short lease expired. | Renew both tokens before contact on a delayed reply with too little time left. Test both direct and recovered answers in `tests/analysis/admission.test.ts:209-236`. |
+| R7.4. A claim could lock the job before the slot. | Lock queue, slot, job and job lease in order. Skip locked prior reservations. Roll back provisional slots on skips at `supabase/migrations/20261226120000_crawl_admission.sql:123-203`. The order of job then job lease matches the terminal writer. |
+| R7.5. Authorization could restart the invocation budget. | Measure before the owner lookup. Only dispatch on success at `src/lib/api/status.ts:49-61`. |
+
+On `6f60b4b`, a single wall-clock run on each build with eight held slots gave 101 reads and 113 operations in 25,004 ms at the base, then 16 reads and 21 operations in 25,002 ms. Both returned 202 with a 20-second wait. See `p7/real2.log`. These local handler measurements include timer overhead. A zero-cost queued repeat also fits 16 reads, with 20 total operations and no new admission.
+
+**R7.6 and R7.7.** Review of that repair found a clock mismatch in the memory fixture and a late active check. Both failed in `p7/offsetRed.log`. Share the fixture server clock with its Store at `src/lib/server/runtime.ts:117`. Keep the initial active check after dispatch. The 500 ms repeat with 200 ms dispatch and 80 ms reads finds the score at 360 ms in `tests/api/score-wait.test.ts:323-346`.
+
+**Simplification and verification.** The worker takes only a confirmed reservation. Remove the split writer, the redundant ready read and the duplicate start path. Reuse the existing queue, job lease, clock, terminal writer and public response mapper. No new scheduler. `review7` approved source tree `b55f4c1a70bfa27b6448e513f68d040c5c3e7f5f`. The repaired SQL passed 171 database tests. The last fixture change passed typecheck, lint, 956 focused tests, the build and four offset browser tests. The earlier score and bridge run passed eight. Omitting the counted marker on a private copy changed an admitted repeat into a refusal. Restoring it passed. See `p7/db3.log`, `p7/green3.log`, `p7/browser3.log`, `p7/offsetBrowser.log`, `p7/mutation.log` and `p7/dispatch.json`. Require the clean gate on the commit before Phase 8.

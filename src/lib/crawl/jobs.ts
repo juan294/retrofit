@@ -3,7 +3,7 @@ import { visitorTexts } from "../analysis/texts";
 import { HOME_RETRY_SECONDS } from "../fetch/errors";
 import { SCORE_VERSION } from "../score/definitions";
 import type { Config } from "../config";
-import type { Clock, Store } from "../store/types";
+import type { Clock, CrawlAlias as Alias, Store } from "../store/types";
 
 /**
  * A crawl job is shared, keyed by destination host. It is public data about a
@@ -41,11 +41,6 @@ export interface JobDeps {
   readonly store: Store;
   readonly config: Config;
   readonly clock: Clock;
-}
-
-interface Alias {
-  readonly version: number;
-  readonly jobId: string;
 }
 
 export const jobKey = (id: string) => `crawl-job:${id}`;
@@ -178,8 +173,7 @@ export interface StartOptions {
    * ready read is old enough to be replaced: an owner then gets a new read in place of the old one.
    */
   readonly ownedOf?: (hosts: readonly string[]) => Promise<readonly string[]>;
-  /** Asked before a ready read is replaced for its owner; false keeps that read. */
-  readonly mayReplace?: () => Promise<boolean>;
+  readonly deadline?: number;
 }
 
 /** The hosts an address may lead to, as far as it is known before the crawl: itself, with or without `www.`, and where its last job led. */
@@ -189,58 +183,30 @@ function likelyHosts(inputOrigin: string, last: CrawlJob | null): string[] {
   return [...new Set([host, www, ...(last?.destinationHost ? [last.destinationHost] : []), ...(last?.rereadHosts ?? [])])];
 }
 
-export interface StartResult {
-  /** A known temporary failure of this input origin. No new job or analysis may start. */
-  readonly retryAt?: number;
-  readonly jobId: string;
-  /** True when this call created the job, so the caller must start or queue its worker. */
-  readonly created: boolean;
-}
+type Proposal =
+  | { current: CrawlJob; retryAt?: number }
+  | { job: CrawlJob; expected: Alias | null; fallback?: CrawlJob };
 
-/**
- * Returns a fresh ready job or a running job for this origin, or creates one.
- * The worker resolves the destination host in runCrawl.
- */
-export async function startOrJoinCrawl(deps: JobDeps, inputOrigin: string, o: StartOptions = {}): Promise<StartResult> {
-  const key = originAliasKey(inputOrigin);
-  const ownedHosts = async (last: CrawlJob | null) => (await o.ownedOf?.(likelyHosts(inputOrigin, last))) ?? [];
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const now = deps.clock();
-    const alias = await deps.store.get<Alias>(key);
-    if (alias) {
-      const job = await resolveJob(deps.store, alias.jobId);
-      if (job?.status === "failed" && job.failure?.code === "home_unavailable" && job.inputOrigin === inputOrigin) {
-        const retryAt = homeRetryAt(job.failure);
-        if (retryAt === null || !Number.isFinite(now)) throw new Error("Invalid home retry time");
-        if (now < retryAt) return { jobId: job.id, created: false, retryAt };
-      }
-      const live = job !== null && reusable(job, deps.config, now);
-      if (live && !rereadable(job, deps.config, now)) return { jobId: job.id, created: false };
-      const rereadHosts = await ownedHosts(job);
-      if (live && !(rereadHosts.includes(job.destinationHost ?? "") && (await (o.mayReplace?.() ?? true)))) return { jobId: job.id, created: false };
-      // Replace a failed, stale, expired or (for its owner) old job atomically. The new job is
-      // written before the alias points at it, so no reader sees a missing job.
-      const id = newJobId();
-      await createJob(deps, id, inputOrigin, rereadHosts);
-      if (await deps.store.compareAndSet(key, alias, { version: alias.version + 1, jobId: id }, deps.config.crawlCacheTtlS)) {
-        return { jobId: id, created: true };
-      }
-      await deps.store.delete(jobKey(id));
-      continue;
-    }
-    const id = newJobId();
-    await createJob(deps, id, inputOrigin, await ownedHosts(null));
-    const put = await deps.store.putIfAbsent<Alias>(key, { version: 1, jobId: id }, deps.config.crawlCacheTtlS);
-    if (put.created) return { jobId: id, created: true };
-    await deps.store.delete(jobKey(id));
-  }
-  throw new Error("startOrJoinCrawl: too much contention");
-}
-
-async function createJob(deps: JobDeps, id: string, inputOrigin: string, rereadHosts: readonly string[]): Promise<void> {
+/** Read the cache and ownership once per attempt. Only admission can publish a replacement. */
+export async function proposeCrawl(deps: JobDeps, inputOrigin: string, o: StartOptions): Promise<Proposal> {
+  const expected = await deps.store.get<Alias>(originAliasKey(inputOrigin));
+  const last = expected && await resolveJob(deps.store, expected.jobId);
   const now = deps.clock();
-  const job: CrawlJob = { version: 1, id, inputOrigin, status: "queued", step: "queued", createdAt: now, updatedAt: now, queuedAt: now, ...(rereadHosts.length > 0 ? { rereadHosts } : {}) };
-  await deps.store.set(jobKey(id), job, jobTtl(deps.config));
+  if (last?.status === "failed" && last.failure?.code === "home_unavailable" && last.inputOrigin === inputOrigin) {
+    const retryAt = homeRetryAt(last.failure);
+    if (retryAt === null || !Number.isFinite(now)) throw new Error("Invalid home retry time");
+    if (now < retryAt) return { current: last, retryAt };
+  }
+  const live = last && reusable(last, deps.config, now);
+  if (live && !rereadable(last, deps.config, now)) return { current: last };
+  const rereadHosts = await o.ownedOf?.(likelyHosts(inputOrigin, last)) ?? [];
+  if (live && !rereadHosts.includes(last.destinationHost ?? "")) return { current: last };
+  const createdAt = deps.clock();
+  const job: CrawlJob = {
+    version: 1, id: newJobId(), inputOrigin, status: "queued", step: "queued",
+    createdAt, updatedAt: createdAt, queuedAt: createdAt, ...(rereadHosts.length ? { rereadHosts } : {}),
+  };
+  return { job, expected, fallback: live ? last : undefined };
 }
 
 /**

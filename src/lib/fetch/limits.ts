@@ -1,8 +1,8 @@
 import { createHash, createHmac } from "node:crypto";
 import ipaddr from "ipaddr.js";
 import type { Config } from "@/lib/config";
-import type { Store } from "@/lib/store/types";
-import { realSleep } from "./timers";
+import type { CountDecision, Store } from "@/lib/store/types";
+import { realSleep, beforeDeadline, TIMED_OUT } from "./timers";
 
 /**
  * Per-client limits. A client is identified by SHA-256 of its network (networkOf) and a
@@ -85,74 +85,49 @@ export function countAccountAnalysis(store: Store, config: Pick<Config, "analyse
   return countClientWindow(store, "account-window", config.analysesPerClientHour, accountId, now);
 }
 
-/**
- * A count-once marker. `pending` while its first caller decides; `counted`
- * once the counter admitted it. A refused marker is deleted, never stored.
- */
-interface CountMarker {
-  readonly version: number;
-  readonly state: "pending" | "counted";
-}
-
-/** A pending marker lives this long (at most), so a caller that crashed before deciding blocks nobody for long. */
+/** Version 1 markers from old writers can stay pending for at most ten seconds. */
 export const COUNT_PENDING_TTL_S = 10;
 const DECISION_WAIT_MS = 50;
-/** Longest real time a duplicate waits for another caller's decision, store round trips included. */
 export const DECISION_WAIT_LIMIT_MS = 1000;
 
-
-/** `undecided`: another caller for the same marker had not decided within DECISION_WAIT_LIMIT_MS. */
-export type CountDecision = "admitted" | "refused" | "undecided";
-
-export interface CountOnceOptions {
-  /** Waits between reads of a pending marker. Default: a timer. */
+interface CountOnceOptions {
   readonly sleep?: (ms: number) => Promise<void>;
-  /** Real-time clock (ms) for the wait limit. Default: Date.now. */
+  /** Elapsed time, independent of a fixed fixture date. */
   readonly now?: () => number;
+  readonly clock?: () => number;
+  readonly deadline?: number;
+  readonly endsAt?: number;
 }
 
-/**
- * Counts `markerKey` once against `counterKey` and decides whether the
- * counter admits it (count <= limit).
- *
- * The first caller puts a `pending` marker, increments the counter and then
- * either marks it `counted` (admitted) or deletes it (refused). Only a
- * `counted` marker lets a repeat pass without counting. A caller that finds a
- * `pending` marker waits for that decision: `counted` admits it; a deleted
- * marker makes it decide for itself, so a refused first caller's duplicate is
- * refused too. When no decision comes within DECISION_WAIT_LIMIT_MS of real
- * time (store calls included), the answer is `undecided`: neither admitted
- * nor counted, and the caller chooses a short retry. The pending marker
- * expires after COUNT_PENDING_TTL_S.
- */
+/** One atomic decision. Only a legacy pending marker needs observation. A missing reply allows a read, never another increment. */
 export async function countOnce(
   store: Store,
-  markerKey: string,
-  counterKey: string,
+  marker: string,
+  counter: string,
   ttlSeconds: number,
   limit: number,
   opts: CountOnceOptions = {},
 ): Promise<CountDecision> {
-  const sleep = opts.sleep ?? realSleep;
   const now = opts.now ?? Date.now;
-  const giveUpAt = now() + DECISION_WAIT_LIMIT_MS;
-  const pending: CountMarker = { version: 1, state: "pending" };
+  const clock = opts.clock ?? Date.now;
+  const end = now() + DECISION_WAIT_LIMIT_MS;
+  const cutoff = Math.min(opts.endsAt ?? Infinity, opts.deadline ?? Infinity, clock() + DECISION_WAIT_LIMIT_MS);
+  const remaining = () => Math.min(end - now(), cutoff - clock());
   for (;;) {
-    const marker = await store.putIfAbsent<CountMarker>(markerKey, pending, Math.min(ttlSeconds, COUNT_PENDING_TTL_S));
-    if (marker.created) {
-      const count = await store.incrementWindow(counterKey, ttlSeconds);
-      if (count > limit) {
-        await store.delete(markerKey);
-        return "refused";
-      }
-      // The counter admitted it. A lost compareAndSet means the pending marker expired first;
-      // the admission stands.
-      await store.compareAndSet<CountMarker>(markerKey, pending, { version: 2, state: "counted" }, ttlSeconds);
-      return "admitted";
+    const waitMs = remaining();
+    if (waitMs <= 0) return "undecided";
+    try {
+      const decision = await beforeDeadline(store.countOnce({ marker, counter, ttlSeconds, limit, endsAt: opts.endsAt, waitMs, deadline: cutoff }), waitMs);
+      if (decision === TIMED_OUT || clock() >= cutoff) return "undecided";
+      if (decision !== "undecided") return decision;
+    } catch {
+      const left = remaining();
+      if (left <= 0) return "undecided";
+      const proof = await beforeDeadline(store.get<{ state?: string }>(marker).catch(() => null), left);
+      return proof !== TIMED_OUT && proof?.state === "counted" && remaining() > 0 ? "admitted" : "undecided";
     }
-    if (marker.value?.state === "counted") return "admitted";
-    if (now() + DECISION_WAIT_MS > giveUpAt) return "undecided";
-    await sleep(DECISION_WAIT_MS);
+    if (remaining() <= DECISION_WAIT_MS) return "undecided";
+    await (opts.sleep ?? realSleep)(DECISION_WAIT_MS);
   }
 }
 
@@ -170,9 +145,10 @@ export async function countClientOrigin(
   clientId: string,
   origin: string,
   now: number,
+  options: Pick<CountOnceOptions, "clock" | "deadline"> = {},
 ): Promise<LimitResult | { readonly ok: false; readonly undecided: true }> {
   const { bucket, endsAt } = clientWindow(now);
-  const decision = await countOnce(store, clientOriginMarker(clientId, bucket, origin), windowKey(clientId, bucket), ttlUntil(endsAt, now), config.analysesPerClientHour);
+  const decision = await countOnce(store, clientOriginMarker(clientId, bucket, origin), windowKey(clientId, bucket), ttlUntil(endsAt, now), config.analysesPerClientHour, { ...options, endsAt });
   if (decision === "undecided") return { ok: false, undecided: true };
   return decision === "admitted" ? { ok: true } : { ok: false, retryAt: endsAt };
 }

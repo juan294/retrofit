@@ -49,7 +49,7 @@ it("reports a missing private-results migration using only a read with no job ID
       probes.push(JSON.parse(String(init?.body)));
       return Response.json({ code: "PGRST202" }, { status: 404 });
     }
-    return Response.json(String(input).endsWith("/rpc/account_session") ? true : []);
+    return Response.json(/\/rpc\/(account_session|store_crawl_ready)$/.test(String(input)) ? true : []);
   });
   try {
     await expect(closed().checkReady()).rejects.toMatchObject({ operation: "checkReady", code: "PGRST202" });
@@ -136,4 +136,16 @@ describe("getAccountData", () => {
     await data.addNotifySignup("local@example.test", false);
     expect((await data.findNotifySignup("local@example.test"))?.email).toBe("local@example.test");
   });
+});
+
+it("readiness requires the crawl admission, claim and worker transition contract", async () => {
+  vi.stubGlobal("fetch", async (input: string) => {
+    if (String(input).endsWith("/rpc/store_crawl_ready")) return Response.json(false);
+    return Response.json(String(input).endsWith("/rpc/account_session") ? true : []);
+  });
+  try {
+    await expect(closed().checkReady()).rejects.toMatchObject({ operation: "checkReady", code: "crawl" });
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

@@ -114,7 +114,7 @@ function dataAdapter<T>(config: Config, name: string, supabase: (client: Service
 
 /** The process-wide Store (dataAdapter). */
 export function getStore(config: Config = getConfig()): Store {
-  singletons.store ??= dataAdapter(config, "store", createSupabaseStore, () => createMemoryStore({ backing: singletons.memory ??= createMemoryBacking() }));
+  singletons.store ??= dataAdapter(config, "store", createSupabaseStore, () => createMemoryStore({ clock: serverClock(config), backing: singletons.memory ??= createMemoryBacking() }));
   return singletons.store;
 }
 
