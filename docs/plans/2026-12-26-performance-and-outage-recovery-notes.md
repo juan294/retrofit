@@ -124,3 +124,7 @@ The hosted widget now invalidates its catalog entry on retirement and drops a bo
 **D3-send remains open.** With an 800 ms lookup, double Enter, rapid clicks and mixed input each yielded two bubbles and two attempted completions. A subsequent deliberate turn and steering worked. See `p5/sendProbe.log` and `p5/send-probe/`. A fix needs the preflight boundary in the upstream runtime. Pin `05165377aca457381bd41b5c05e7a26cd23e6d74` remains unchanged. This first-party phase gives no release acceptance for the defect.
 
 The 59 focused browser cases passed before the final expiry correction. The revised 21 startup and free-path cases passed with all 707 focused unit tests, typecheck, lint and build. Run the exact gate and compare the retained version against the same mobile workload before Phase 6.
+
+### Phase 5 gate repair
+
+The first gate at `35726eb` passed 270 browser cases and failed the alert text at `e2e/field-inspection.spec.ts:280`. The recovery button added two words. Extending the exact text check and checking the phone target revealed a 32.09-pixel button against a 44-pixel minimum. The lead used the shared button for both recovery actions at `src/components/preview/AgentPanel.tsx:59` and `src/components/preview/Preview.tsx:282-284`. Keep the original trace and `p5/phoneRed.log`. All 22 focused browser cases, 707 unit cases, restored mutation, typecheck, lint and build passed. `review5` approved tree `15fc55e9b3d77144e8762edeb723ce974f325fd4`. Rerun the full gate before timing.

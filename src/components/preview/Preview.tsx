@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { serveTopManifest, withTopNetwork } from "@/lib/peer/conformance";
 import { friendlyRuntimeError } from "@/lib/preview/error-text";
@@ -278,9 +279,9 @@ export function Preview({ originUrl, inference, onNotice, network, startedAt, on
       {bootError ? (
         <Notice tone="action" role="alert">
           {bootError.message} {bootError.retry ? (
-            <button type="button" className="underline" onClick={onRetry ?? (() => setAttempt(n => n + 1))}>Retry chat</button>
+            <Button tone="quiet" onClick={onRetry ?? (() => setAttempt(n => n + 1))}>Retry chat</Button>
           ) : (
-            <>You may lose unsent text. <button type="button" className="underline" onClick={() => window.location.reload()}>Reload this page</button></>
+            <>You may lose unsent text. <Button tone="quiet" onClick={() => window.location.reload()}>Reload this page</Button></>
           )}
         </Notice>
       ) : null}

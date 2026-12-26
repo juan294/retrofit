@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { KeyPanel } from "@/components/key-panel/KeyPanel";
+import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Panel } from "@/components/ui/Surface";
 import { pageGuard } from "@/lib/preview/page-guard";
@@ -55,7 +56,7 @@ export function AgentPanel({ basePath, label, title, network }: AgentPanelProps)
       {label ? <p data-testid="preview-label" className="fi-preview-label">{label}</p> : null}
       {banner ? (
         <Notice tone="action" role="status" data-testid="free-banner" className="fi-agent-notice">
-          {banner} {chatStartUnavailable ? <button type="button" className="underline" onClick={free.retry}>Retry chat</button> : null} <a href="#key-panel" className="underline">Go to Advanced</a>
+          {banner} {chatStartUnavailable ? <Button tone="quiet" onClick={free.retry}>Retry chat</Button> : null} <a href="#key-panel" className="underline">Go to Advanced</a>
         </Notice>
       ) : null}
       {guard && originUrl ? (
