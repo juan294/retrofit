@@ -1,14 +1,50 @@
+import legacy from "../tests/fixtures/reports/shop-score-v1.json" with { type: "json" };
 import { test, expect } from "./fixtures/csp";
-import { analyzeFixture } from "./support/agent";
+import { analyzeFixture, RESULT_POLL, recordAnalysisRequests } from "./support/agent";
 import { fixtureOrigin } from "./support/global-setup";
 
 test("a site that blocks RetrofitBot shows the robots message and no score", async ({ page }) => {
+  const { starts, reads } = recordAnalysisRequests(page);
   await page.goto("/");
   await page.getByLabel("Your website address").fill(fixtureOrigin("blocked.fixture.test"));
   await page.getByRole("button", { name: "Score my site" }).click();
   await expect(page).toHaveURL(/\/r\/[0-9a-f]{32}$/);
   await expect(page.getByText("This site asks automated tools not to read it. Retrofit stopped and read nothing else.")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("score-total")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Retry|Resume|Analyze again/ })).toHaveCount(0);
+  const count = reads.length;
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("online"));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect(reads).toHaveLength(count);
+  expect(starts).toEqual([fixtureOrigin("blocked.fixture.test")]);
+});
+
+test("a legacy score stays visible when generation refuses the download and preview", async ({ page }) => {
+  const { starts, reads } = recordAnalysisRequests(page);
+  const failure = "Retrofit could not build a working agent for this site.";
+  await page.route(/\/p\/[0-9a-f]{32}\/agent-manifest\.json$/, (route) =>
+    route.fulfill({ status: 404, json: { error: "generation_failed", message: failure } }),
+  );
+  // Replay the stored v1 fixture in the full status envelope, with a large evidence field.
+  const evidence = "Evidence from the old report. ".repeat(4096) + "End of evidence.";
+  const checks = legacy.checks.map((check) => check.id === "disc.sitemap" ? { ...check, evidence } : check);
+  await page.route(RESULT_POLL, (route) => route.fulfill({
+    json: { status: "ready", step: "ready", scoreReady: true, bundleReady: false, report: { status: "ready", ...legacy, checks, cachedUntil: "2026-11-21T08:00:00.000Z" } },
+  }));
+  const id = await analyzeFixture(page, "agentified.fixture.test");
+  await expect(page.getByTestId("score-total")).toHaveText("15");
+  await expect(page.getByTestId("score-passed")).toHaveText("3 of 14 checks passed.");
+  const sitemap = page.getByTestId("check-disc.sitemap");
+  await expect(sitemap).toContainText("End of evidence.");
+  await expect(sitemap).toContainText("Add a sitemap.xml and declare it in robots.txt with a Sitemap: line.");
+  await expect(page.getByRole("alert").filter({ hasText: failure })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download the files" })).toHaveCount(0);
+  await expect(page.locator('a[href="#report-install"]')).toHaveCount(0);
+  await expect(page.getByTestId("score-total")).toHaveText("15");
+  expect(reads).toEqual([`/api/analyze/${id}?include=result`]);
+  expect(starts).toEqual([fixtureOrigin("agentified.fixture.test")]);
 });
 
 test("a missing home needs a corrected address, with no same-address retry", async ({ page }) => {
@@ -81,4 +117,13 @@ test("the form keeps the wait for the submitted origin and rechecks it when the 
   await expect(page.locator("#site-url-error")).toHaveCount(0);
   expect(starts).toEqual([site]);
   await expect(page).toHaveURL("/");
+});
+
+test("an untimed daily limit on a joined job does not invite an immediate retry", async ({ page }) => {
+  await page.route(RESULT_POLL, (route) => route.fulfill({ json: {
+    status: "failed", step: "failed", scoreReady: false, report: null, bundleReady: false,
+    failure: { code: "daily_limit", message: "Try again tomorrow." },
+  } }));
+  await analyzeFixture(page, "bakery.fixture.test", (p) => p.getByText("Try again tomorrow."));
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
 });

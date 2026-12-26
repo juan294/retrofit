@@ -1,8 +1,25 @@
 import { test, expect } from "./fixtures/csp";
-import { analyzeFixture } from "./support/agent";
+import { confirmDeletion, newEmail, signIn } from "./support/account";
+import { analyzeFixture, recordAnalysisRequests } from "./support/agent";
+import type { Page } from "./support/extra-requests";
 import { fixtureOrigin } from "./support/global-setup";
 
 const OTHER = "This preview belongs to another browser. Analyze the site again to get your own.";
+
+async function expectMissing(page: Page, path: string) {
+  const response = await page.goto(path);
+  expect(response?.status()).toBe(404);
+  expect(response?.headers()["cache-control"]).toBe("private, no-store");
+  expect(await response?.text()).not.toMatch(/bakery\.fixture\.test|score-total|ownerHash|bundleReady/);
+  await expect(page.getByText(OTHER)).toBeVisible();
+  await expect(page.getByTestId("score-total")).toHaveCount(0);
+  const id = path.split("/").pop();
+  for (const suffix of ["", "?include=result"]) {
+    const status = await page.request.get(`/api/analyze/${id}${suffix}`);
+    expect(status.status()).toBe(404);
+    expect(await status.json()).toEqual({ error: "not_found", message: OTHER });
+  }
+}
 
 test("two browsers analyze one URL and each sees only its own analysis", async ({ page, browser }) => {
   const url = fixtureOrigin("bakery.fixture.test");
@@ -20,13 +37,36 @@ test("two browsers analyze one URL and each sees only its own analysis", async (
   expect(pathB).not.toBe(pathA);
 
   await expect(page.getByTestId("score-total")).toBeVisible({ timeout: 30_000 });
-  const response = await pageB.goto(pathA);
-  expect(response?.status()).toBe(404);
-  await expect(pageB.getByText(OTHER)).toBeVisible();
-  const status = await pageB.request.get(`/api/analyze/${pathA.split("/").pop()}`);
-  expect(status.status()).toBe(404);
-  expect((await status.json()).message).toBe(OTHER);
+  await expectMissing(pageB, pathA);
+  await expectMissing(pageB, `/r/${"0".repeat(32)}`);
+  await expectMissing(pageB, "/r/malformed");
   await contextB.close();
+});
+
+test("switching or deleting an account removes account-only report access and preserves the original visitor", async ({ page, browser }) => {
+  test.setTimeout(60_000);
+  const id = await analyzeFixture(page, "bakery.fixture.test");
+  const path = `/r/${id}`;
+  const owner = newEmail("report-owner");
+  await signIn(page, owner);
+  const other = await browser.newPage();
+  const requests = recordAnalysisRequests(other);
+  await signIn(other, owner, path);
+  await expect(other.getByTestId("score-total")).toHaveText("62");
+  await expect(other.getByRole("button", { name: "Save this report" })).toBeEnabled();
+  await signIn(other, newEmail("switched"));
+  await expectMissing(other, path);
+  await signIn(other, owner, path);
+  await expect(other.getByTestId("score-total")).toHaveText("62");
+  await confirmDeletion(page);
+  await expect(page).toHaveURL(/\/sign-in\?account=deleted$/);
+  await expectMissing(other, path);
+  expect(requests).toEqual({ starts: [], reads: [] });
+  await other.close();
+  await page.goto(path);
+  await expect(page.getByTestId("score-total")).toHaveText("62");
+  await expect(page.getByRole("link", { name: "Sign in to save this report" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save this report" })).toHaveCount(0);
 });
 
 test("another browser gets the 404 text for every private preview file of an analysis", async ({ page, browser }) => {

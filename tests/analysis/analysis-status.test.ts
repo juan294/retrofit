@@ -2,6 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { visitorTexts } from "@/lib/analysis/texts";
+import { storedReportView } from "@/components/analysis/ScoreReport";
+import legacy from "../fixtures/reports/shop-score-v1.json";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 const { AnalysisStatus, AnalysisView } = await import("@/components/analysis/AnalysisView");
@@ -28,4 +30,23 @@ describe("the analysis status (UX-M2)", () => {
     // A failure is an alert of its own.
     expect(html({ state: "failed", status: null })).toBe('<div role="status"></div>');
   });
+});
+
+it("renders a copied report on the first paint using UTC and no installation option on refusal", () => {
+  const initialReport = { ...storedReportView(legacy), bundleReady: false };
+  const html = renderToStaticMarkup(createElement(AnalysisView, { id: "0".repeat(32), inputOrigin: "https://shop.example.com", initialReport }));
+  expect(html).toContain('data-testid="score-total">15');
+  expect(html).toContain("2026-11-20 08:00 UTC");
+  expect(html).toContain("Private preview. Unofficial.");
+  expect(html).not.toContain("bundle.zip");
+  expect(html).not.toContain("analysis-progress");
+});
+
+it("renders expiry immediately without exposing the private report", () => {
+  const initialFailure = { code: "expired", message: "The preview expired." };
+  const html = renderToStaticMarkup(createElement(AnalysisView, { id: "0".repeat(32), inputOrigin: "https://shop.example.com", initialFailure }));
+  expect(html).toContain("The preview expired.");
+  expect(html).toContain("Analyze again");
+  expect(html).not.toContain("analysis-progress");
+  expect(html).not.toContain("preview-label");
 });

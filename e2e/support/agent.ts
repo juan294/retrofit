@@ -6,6 +6,20 @@ import { OTARI_ROUTER_ORIGIN } from "./router-origin";
 
 export const OTARI = { routerBase: `${OTARI_ROUTER_ORIGIN}/api/v1`, model: "alibaba/qwen3.8-flash", key: "otk_test_e2e_0123456789abcdef" };
 
+export const RESULT_POLL = /\/api\/analyze\/[0-9a-f]{32}\?include=result$/;
+
+/** Observe both compact and full status requests, including any calls on an unexpected ID. */
+export function recordAnalysisRequests(page: Page) {
+  const starts: string[] = [];
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/analyze") starts.push(request.postDataJSON().url);
+    if (url.pathname.startsWith("/api/analyze/")) reads.push(url.pathname + url.search);
+  });
+  return { starts, reads };
+}
+
 /**
  * Scripted turn for a generated preview network: the agent searches the site content, then answers
  * from the tool result. A network with a content_specialist (Retrofit's own and peer networks) delegates first.

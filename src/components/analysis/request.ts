@@ -1,4 +1,4 @@
-import { COUNTING_RETRY_S, visitorTexts } from "@/lib/analysis/texts";
+import { visitorTexts } from "@/lib/analysis/texts";
 
 export interface RequestFailure {
   readonly code: string;
@@ -25,6 +25,14 @@ export interface RequestOptions {
  * limit, so the page stops after a few and shows the server's text.
  */
 export const COUNTING_ATTEMPTS = 3;
+
+/** Only the explicit three-field refusal authorizes a POST. Extra fields could indicate an ambiguous start. */
+export function countingDelayMs(refusal: (AnalyzeBody & { code?: unknown }) | null, field: "error" | "code"): number | null {
+  if (refusal?.[field] !== "counting" || Object.keys(refusal).length !== 3) return null;
+  const { message, retryAfterSeconds } = refusal;
+  if (typeof message !== "string" || !message.trim()) return null;
+  return typeof retryAfterSeconds === "number" && retryAfterSeconds > 0 && retryAfterSeconds <= 30 ? Math.ceil(retryAfterSeconds * 1000) : null;
+}
 
 const realSleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -53,7 +61,7 @@ interface AnalyzeBody {
 export async function requestAnalysis(url: string, o: RequestOptions = {}): Promise<AnalysisRequestResult> {
   const send = o.fetch ?? fetch;
   const sleep = o.sleep ?? ((ms: number) => realSleep(ms, o.signal));
-  const attempts = o.attempts ?? COUNTING_ATTEMPTS;
+  const attempts = Math.min(o.attempts ?? COUNTING_ATTEMPTS, COUNTING_ATTEMPTS);
   for (let attempt = 1; ; attempt++) {
     if (o.signal?.aborted) return ABORTED;
     let res: Response;
@@ -71,11 +79,12 @@ export async function requestAnalysis(url: string, o: RequestOptions = {}): Prom
       return o.signal?.aborted ? ABORTED : { ok: false, failure: { code: "unavailable", message: visitorTexts.unavailable } };
     }
     if (o.signal?.aborted) return ABORTED;
-    if (res.ok && typeof body?.id === "string") return { ok: true, id: body.id };
-    if (res.status === 503 && body?.error === "counting" && attempt < attempts) {
-      const seconds = typeof body.retryAfterSeconds === "number" && body.retryAfterSeconds > 0 ? body.retryAfterSeconds : COUNTING_RETRY_S;
+    if (res.ok && typeof body?.id === "string" && body.error === undefined) return { ok: true, id: body.id };
+    const delay = countingDelayMs(body, "error");
+    const header = res.headers.get("retry-after");
+    if (res.status === 503 && delay !== null && attempt < attempts && (header === null || header === String(body?.retryAfterSeconds))) {
       o.onRetry?.(visitorTexts.countingRetry);
-      await sleep(seconds * 1000);
+      await sleep(delay);
       continue;
     }
     const message = typeof body?.message === "string" ? body.message : visitorTexts.unavailable;

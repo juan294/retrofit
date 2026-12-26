@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
+import { copiedView } from "@/lib/analysis/record";
+import { fullResult } from "@/lib/analysis/result";
+import { isReportView } from "@/components/analysis/poll";
 import { AnalysisView } from "@/components/analysis/AnalysisView";
 import styles from "@/components/analysis/Scan.module.css";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -20,8 +23,14 @@ export default async function AnalysisPage({ params }: { params: Promise<{ id: s
   // Same page for another visitor's or account's analysis and for an id that does not exist.
   const { analysis, account } = await findOwnedAnalysis(id, who, deps);
   if (!analysis) notFound();
-  // A signed-in visitor can save the report to the account.
-  const signedIn = account !== null;
+  const copy = copiedView(analysis, deps.clock());
+  const result = copy && fullResult(copy, deps.config);
+  // Never send the analysis record, account data or snapshot to the browser.
+  let initialReport;
+  if (result && isReportView(result.report)) {
+    const { host, score, scoreVersion, summary, webmcp, fetchedAt, checks } = result.report;
+    initialReport = { host, score, scoreVersion, summary, webmcp, fetchedAt, checks, bundleReady: result.bundleReady };
+  }
   return (
     <>
       <main className={`${styles.page} fi-inspection-page`}>
@@ -35,7 +44,14 @@ export default async function AnalysisPage({ params }: { params: Promise<{ id: s
           </h1>
           <p>{analysis.inputOrigin}</p>
         </div>
-        <AnalysisView key={id} id={id} inputOrigin={analysis.inputOrigin} canSave={signedIn} />
+        <AnalysisView
+          key={id}
+          id={id}
+          inputOrigin={analysis.inputOrigin}
+          canSave={account !== null}
+          initialReport={initialReport}
+          initialFailure={copy?.failure}
+        />
       </main>
       <SiteFooter />
     </>

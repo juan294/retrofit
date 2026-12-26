@@ -311,6 +311,19 @@ describe("a new read for the verified owner", () => {
 });
 
 describe("review fixes", () => {
+  it("only a confirmed counting failure advertises a bounded two-second start delay", async () => {
+    const d = testDeps();
+    await holdAllSlots(d);
+    const res = await handleAnalyze(analyzeRequest({ url: "https://count.example.com" }), d);
+    const cookie = cookieFrom(res);
+    const { id } = await res.json();
+    const jobId = (await getAnalysis(d.store, id))!.jobId;
+    await updateJob(d, (await getJob(d.store, jobId))!, { status: "failed", step: "failed", failure: { code: "counting", message: "pending" } });
+    const status = await handleAnalysisStatus(statusRequest(id, { cookie, include: "result" }), d, id);
+    expect(await status.json()).toMatchObject({ status: "failed", scoreReady: false, report: null, bundleReady: false, failure: { code: "counting", retryAfterSeconds: 2 } });
+  });
+
+
   // P3-R4a. Fails if the status read follows a join in the same request (3 reads), or does not move
   // the analysis to the joined job so the next read is 2 reads.
   it("reports a joined job as running without following it, then reads the joined job next time", async () => {

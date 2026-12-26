@@ -101,3 +101,35 @@ describe("requestAnalysis (validation V04)", () => {
     expect(r).toEqual({ ok: false, failure: { code: "aborted", message: visitorTexts.unavailable } });
   });
 });
+
+it("never repeats a malformed or contradictory counting refusal", async () => {
+  for (const body of [
+    { error: "counting" },
+    { ...COUNTING, message: "" },
+    { ...COUNTING, id: "c".repeat(32) },
+    { ...COUNTING, status: "ready" },
+    { ...COUNTING, retryAt: "2026-12-27T14:00:00.000Z" },
+    ...[undefined, null, 0, -2, "2", 1_000_000_000].map((retryAfterSeconds) => ({ ...COUNTING, retryAfterSeconds })),
+  ]) {
+    const { fetch, calls } = scripted([{ status: 503, body }]);
+    const result = await requestAnalysis("https://pending.example.com", { fetch, sleep: async () => {} });
+    expect(result.ok).toBe(false);
+    expect(calls, JSON.stringify(body)).toHaveLength(1);
+  }
+});
+
+it("caps a caller's attempts at three even when every refusal is valid", async () => {
+  const { fetch, calls } = scripted(Array.from({ length: 5 }, () => ({ status: 503, body: COUNTING })));
+  await requestAnalysis("https://pending.example.com", { fetch, attempts: 5, sleep: async () => {} });
+  expect(calls).toHaveLength(3);
+});
+
+it("does not start again if Retry-After contradicts the counting delay", async () => {
+  let calls = 0;
+  const fetch = async () => {
+    calls++;
+    return Response.json(COUNTING, { status: 503, headers: { "Retry-After": "90" } });
+  };
+  await requestAnalysis("https://pending.example.com", { fetch, sleep: async () => {} });
+  expect(calls).toBe(1);
+});

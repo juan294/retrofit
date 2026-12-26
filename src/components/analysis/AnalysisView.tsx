@@ -4,7 +4,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
-import { COUNTING_RETRY_S, visitorTexts } from "@/lib/analysis/texts";
+import { visitorTexts } from "@/lib/analysis/texts";
+import type { VisitorFailure as Failure } from "@/lib/analysis/record";
+import type { StatusBody as Status } from "@/lib/api/status";
 import { AgentPanel } from "@/components/preview/AgentPanel";
 import { ScanField } from "./ScanField";
 import { EMPTY_SCAN_MAP, recordScanTarget, scanTarget, type ScanMap } from "./scan-map";
@@ -15,25 +17,16 @@ import { SAVE_REPORT_TEXT } from "@/lib/site/account-texts";
 import { SaveReportButton } from "./SaveReportButton";
 import { SignInForm } from "../SignInForm";
 import { buttonState } from "../useOneAtATime";
+import { useHydrated } from "../useHydrated";
 import { ScoreReport, type ReportView } from "./ScoreReport";
+import { isUtcTime } from "./poll";
 import { retryMessage } from "./retry-time";
 import { useRetryDeadline } from "./useRetryDeadline";
-import { COUNTING_ATTEMPTS } from "./request";
-import { createStartController, type StartController, type StartState } from "./start-controller";
-import { pollAction, pollDelay } from "./poll";
+import { countingDelayMs } from "./request";
+import { createStartController, remainingStarts, type StartController, type StartState } from "./start-controller";
+import { watchAnalysis, type WatchUpdate } from "./watch";
 import { scanStepText } from "./scan-steps";
 
-interface Failure {
-  code: string;
-  message: string;
-  retryAt?: string;
-}
-interface Status {
-  status: "queued" | "crawling" | "ready" | "failed" | "expired";
-  step: string;
-  failure?: Failure;
-  scoreReady: boolean;
-}
 interface Report extends ReportView {
   bundleReady: boolean;
 }
@@ -59,92 +52,69 @@ export function AnalysisStatus({ state, status, map = EMPTY_SCAN_MAP }: { state:
   );
 }
 
-/** `canSave`: the visitor is signed in, so the ready report offers "Save this report". */
-export function AnalysisView({ id, inputOrigin, canSave = false }: { id: string; inputOrigin: string; canSave?: boolean }) {
+interface AnalysisProps {
+  id: string;
+  inputOrigin: string;
+  canSave?: boolean;
+  initialReport?: Report;
+  initialFailure?: Failure;
+}
+
+/** A copied or expired analysis arrives complete. Only pending work needs a watcher. */
+export function AnalysisView({ id, inputOrigin, canSave = false, initialReport, initialFailure }: AnalysisProps) {
   const [{ status, map }, setProgress] = useState<{ status: Status | null; map: ScanMap }>({ status: null, map: EMPTY_SCAN_MAP });
-  const [report, setReport] = useState<Report | null>(null);
-  const [error, setError] = useState<Failure | null>(null);
-  const started = useRef(Date.now());
+  const [outcome, setOutcome] = useState<Exclude<WatchUpdate, { kind: "progress" }> | null>(null);
+  const report = initialReport ?? (outcome?.kind === "ready" ? outcome.report : undefined);
+  const failure = initialFailure ?? (outcome?.kind === "failed" ? outcome.failure : undefined);
+  const working = !initialReport && !initialFailure && !outcome;
 
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let done = false;
-    let inFlight = false;
-    const schedule = () => {
-      clearTimeout(timer);
-      if (!done) timer = setTimeout(tick, pollDelay(Date.now() - started.current));
-    };
-    const finish = () => {
-      done = true;
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-    async function tick() {
-      if (done || inFlight) return;
-      if (document.visibilityState === "hidden") return; // resumed by visibilitychange
-      inFlight = true;
-      try {
-        const res = await fetch(`/api/analyze/${id}`, { credentials: "same-origin", cache: "no-store" });
-        const body = await res.json();
-        if (done) return;
-        if (!res.ok) {
-          setError({ code: body.error ?? "unavailable", message: body.message ?? visitorTexts.unavailable, retryAt: body.retryAt });
-          finish();
-          return;
-        }
-        setProgress((previous) => ({ status: body, map: recordScanTarget(previous.map, scanTarget(body)) }));
-        const action = pollAction(body);
-        if (action === "read-result") {
-          const full = await fetch(`/api/analyze/${id}?include=result`, { credentials: "same-origin", cache: "no-store" });
-          const fullBody = full.ok ? await full.json() : null;
-          if (fullBody?.report) {
-            setReport({ ...fullBody.report, bundleReady: fullBody.bundleReady === true });
-            finish();
-            return;
-          }
-          // The result read failed: keep polling.
-        } else if (action === "stop") {
-          finish();
-          return;
-        }
-      } catch {
-        // Network hiccup: keep polling.
-      } finally {
-        inFlight = false;
-      }
-      schedule();
-    }
-    function onVisible() {
-      if (document.visibilityState === "visible" && !done) {
-        clearTimeout(timer);
-        void tick();
-      }
-    }
-    document.addEventListener("visibilitychange", onVisible);
-    void tick();
-    return () => {
-      finish();
-    };
-  }, [id]);
+    if (!working) return;
+    return watchAnalysis(id, (event) => {
+      if (event.kind !== "progress") return setOutcome(event);
+      const { status } = event;
+      setProgress((previous) => ({ status, map: recordScanTarget(previous.map, scanTarget(status)) }));
+    });
+  }, [id, working]);
 
-  const ended = status?.status === "failed" || status?.status === "expired";
-  const failure = error ?? (ended ? (status.failure ?? { code: "crawl_error", message: visitorTexts.crawlError }) : null);
-  const ready = status?.status === "ready" ? report : null;
-  const working = !failure && !ready;
   return (
     <>
-      <AnalysisStatus state={failure ? "failed" : ready ? "ready" : "working"} status={status} map={map} />
+      <AnalysisStatus state={working ? "working" : report && !failure ? "ready" : "failed"} status={status} map={map} />
       {working ? <a href="/bot" className="fi-analysis-bot">How RetrofitBot reads your site</a> : null}
-      {failure ? <AnalysisFailure failure={failure} inputOrigin={inputOrigin} /> : ready ? <ReadyReport id={id} report={ready} canSave={canSave} /> : null}
+      {failure ? (
+        <AnalysisFailure id={id} failure={failure} inputOrigin={inputOrigin} />
+      ) : report ? (
+        <ReadyReport id={id} report={report} canSave={canSave} />
+      ) : outcome?.kind === "paused" ? (
+        <PausedAnalysis status={status} retryAt={outcome.retryAt} resume={() => setOutcome(null)} />
+      ) : null}
     </>
   );
 }
 
+function PausedAnalysis({ status, retryAt, resume }: { status: Status | null; retryAt?: string; resume: () => void }) {
+  const blocked = useRetryDeadline(retryAt);
+  return (
+    <div className="fi-analysis-failure">
+      <Notice tone="action" title="Analysis paused" role="alert">
+        <p>Retrofit could not get an update. You can resume this analysis without starting over.</p>
+        {status ? <p>The last update was “{scanStepText(status)}”.</p> : null}
+        {blocked && retryAt ? <p>Resume after {new Date(Math.ceil(Date.parse(retryAt) / 1000) * 1000).toLocaleString()}.</p> : null}
+        <div className="fi-analysis-recovery">
+          <Button onClick={() => { if (!retryAt || Date.parse(retryAt) <= Date.now()) resume(); }} disabled={blocked}>Resume</Button>
+        </div>
+      </Notice>
+    </div>
+  );
+}
+
 function ReadyReport({ id, report, canSave }: { id: string; report: Report; canSave: boolean }) {
+  const hydrated = useHydrated();
+  const readAt = new Date(report.fetchedAt);
   return (
     <ScoreReport
       report={report}
-      readOn={new Date(report.fetchedAt).toLocaleString()}
+      readOn={hydrated ? readAt.toLocaleString() : `${readAt.toISOString().slice(0, 16).replace("T", " ")} UTC`}
       actions={{
         agent: (
           <AgentPanel
@@ -170,14 +140,14 @@ function ReadyReport({ id, report, canSave }: { id: string; report: Report; canS
 /** Failures that a new analysis of the same address can fix. An address error needs a correction first. */
 const RETRYABLE = new Set(["stale", "queue_expired", "crawl_error", "home_unavailable", "robots_unavailable", "unavailable", "expired", "counting"]);
 
-function AnalysisFailure({ failure, inputOrigin }: { failure: Failure; inputOrigin: string }) {
+function AnalysisFailure({ id, failure, inputOrigin }: { id: string; failure: Failure; inputOrigin: string }) {
   const router = useRouter();
   const [retryError, setRetryError] = useState<Failure | null>(null);
   const [{ busy, waiting }, setState] = useState<StartState>({ busy: false, waiting: null });
   const starts = useRef<StartController | null>(null);
-  const autoRetry = failure.code === "counting";
-  // One start at a time: a click during the automatic retry's wait replaces it, and leaving the page
-  // aborts the start so a late answer never navigates.
+  const hydrated = useHydrated();
+  const delay = retryError ? null : countingDelayMs(failure, "code");
+  // Leaving the page aborts a pending start so a late answer cannot navigate.
   useEffect(() => {
     const controller = createStartController({
       onState: setState,
@@ -185,19 +155,21 @@ function AnalysisFailure({ failure, inputOrigin }: { failure: Failure; inputOrig
     });
     starts.current = controller;
     // A job held back while the site's daily count was undecided: start again by itself after a moment.
-    if (autoRetry) controller.schedule(inputOrigin, COUNTING_RETRY_S * 1000, visitorTexts.countingRetry, COUNTING_ATTEMPTS - 1);
+    const remaining = remainingStarts(id);
+    if (delay !== null && remaining > 0) controller.schedule(inputOrigin, delay, visitorTexts.countingRetry, remaining);
     return () => controller.dispose();
-  }, [autoRetry, inputOrigin, router]);
+  }, [delay, id, inputOrigin, router]);
   const shown = retryError ?? failure;
   const blocked = useRetryDeadline(shown.retryAt);
+  const timedLimit = isUtcTime(shown.retryAt) && ["client_limit", "account_limit", "daily_limit"].includes(shown.code);
   return (
     <div className="fi-analysis-failure">
       <Notice tone="action" title="Analysis stopped" role="alert">
-        <p>{waiting ?? retryMessage(shown, blocked)}</p>
+        <p>{waiting ?? (hydrated ? retryMessage(shown, blocked) : shown.message)}</p>
         <div className="fi-analysis-recovery">
-          {RETRYABLE.has(failure.code) && shown.code !== "home_address" ? (
-            <Button onClick={() => busy || blocked || starts.current?.start(inputOrigin)} {...buttonState(true, busy || blocked)}>
-              {busy ? "Starting…" : failure.code === "expired" ? "Analyze again" : "Retry"}
+          {RETRYABLE.has(shown.code) || timedLimit ? (
+            <Button onClick={() => busy || blocked || starts.current?.start(inputOrigin)} {...buttonState(hydrated, busy || blocked)}>
+              {busy ? "Starting…" : shown.code === "expired" ? "Analyze again" : "Retry"}
             </Button>
           ) : null}
           <ButtonLink href="/" tone="quiet">Analyze another site</ButtonLink>

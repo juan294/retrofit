@@ -10,6 +10,7 @@ const FIXTURE_PORT = 3011;
 /** Port of the third loopback test origin, never configured anywhere. */
 const THIRD_PORT = 3013;
 export const fixtureOrigin = (host: string) => `http://${host}:${FIXTURE_PORT}`;
+export const BAKERY_REQUEST_COUNT = `${fixtureOrigin("127.0.0.1")}/bakery-requests`;
 
 /** Bakery copies whose home page carries the claim tags that specs register (e2e/claims.spec.ts). */
 const TAGGED_HOSTS = ["claim.fixture.test", "flaky.fixture.test"] as const;
@@ -64,6 +65,7 @@ function claimTagRoutes() {
  * It runs inside the Playwright process; the returned function stops it at global teardown.
  */
 export default async function globalSetup() {
+  const claims = claimTagRoutes();
   const server = await serveSites(
     () => ({
       "bakery.fixture.test": bakery,
@@ -83,7 +85,14 @@ export default async function globalSetup() {
       ...peerSites({ routerOrigin: OTARI_ROUTER_ORIGIN }),
     }),
     { port: FIXTURE_PORT, extraRoutes: {
-      ...claimTagRoutes(),
+      ...claims,
+      "127.0.0.1": {
+        ...claims["127.0.0.1"],
+        "/bakery-requests": (_req, res): void => {
+          const count = server.requests.filter(({ host }) => host === "bakery.fixture.test").length;
+          res.writeHead(200, { "content-type": "application/json" }).end(String(count));
+        },
+      },
       "retry.fixture.test": { "/": unavailableOn(1) },
       "owner-retry.fixture.test": { "/": unavailableOn(2) },
     } },

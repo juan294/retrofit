@@ -4,7 +4,7 @@ import { homeRetryAt, legacyHomeFailure, isQueueExpired, readJobMarkingStale, ty
 import type { Snapshot } from "@/lib/snapshot/types";
 import type { Store } from "@/lib/store/types";
 import { setAccountAnalysisHost } from "./account-list";
-import { visitorFailure, visitorTexts } from "./texts";
+import { COUNTING_RETRY_S, visitorFailure, visitorTexts } from "./texts";
 
 /**
  * A visitor-owned analysis. It links one visitor (by cookie hash) to a shared
@@ -37,6 +37,7 @@ export interface VisitorFailure {
   readonly code: string;
   readonly message: string;
   readonly retryAt?: string;
+  readonly retryAfterSeconds?: number;
 }
 
 export interface AnalysisView<R = unknown> {
@@ -103,10 +104,26 @@ export function isExpired(a: Pick<Analysis, "expiresAt">, now: number): boolean 
 
 function failureView(f: CrawlFailure | undefined): VisitorFailure {
   if (f?.code === "home_unavailable" && homeRetryAt(f) === null) return { code: "unavailable", message: visitorTexts.unavailable };
+  if (f?.code === "counting") return { code: f.code, message: visitorTexts.counting, retryAfterSeconds: COUNTING_RETRY_S };
   const code = f?.code ?? "unavailable";
   const retryAt = f?.retryAt ? new Date(f.retryAt) : undefined;
   const valid = retryAt && !Number.isNaN(retryAt.getTime()) ? retryAt : undefined;
   return { code, message: visitorFailure(code, { retryAt: valid }), ...(valid ? { retryAt: valid.toISOString() } : {}) };
+}
+
+/** Resolve only the owned record in hand. A missing copy belongs to the status reader. */
+export function copiedView<R>(analysis: Analysis<R>, now: number): AnalysisView<R> | null {
+  if (!Number.isFinite(now) || !Number.isFinite(analysis.expiresAt)) throw new Error("Cannot verify report expiry");
+  if (isExpired(analysis, now)) {
+    return { status: "expired", step: "expired", failure: { code: "expired", message: visitorTexts.expired(new Date(analysis.expiresAt)) }, analysis };
+  }
+  if (analysis.snapshot !== undefined) {
+    const failure = legacyHomeFailure(analysis.snapshot, analysis.readyAt ?? analysis.createdAt);
+    if (failure) return { status: "failed", step: "failed", failure: failureView(failure), analysis };
+    return { status: "ready", step: "ready", analysis };
+  }
+
+  return null;
 }
 
 /**
@@ -121,14 +138,8 @@ function failureView(f: CrawlFailure | undefined): VisitorFailure {
  */
 export async function readAnalysisView<R>(deps: JobDeps, analysis: Analysis<R>): Promise<AnalysisView<R>> {
   const now = deps.clock();
-  if (isExpired(analysis, now)) {
-    return { status: "expired", step: "expired", failure: { code: "expired", message: visitorTexts.expired(new Date(analysis.expiresAt)) }, analysis };
-  }
-  if (analysis.snapshot !== undefined) {
-    const failure = legacyHomeFailure(analysis.snapshot, analysis.readyAt ?? analysis.createdAt);
-    if (failure) return { status: "failed", step: "failed", failure: failureView(failure), analysis };
-    return { status: "ready", step: "ready", analysis };
-  }
+  const copy = copiedView(analysis, now);
+  if (copy) return copy;
 
   const job = await readJobMarkingStale<Snapshot, R>(deps, analysis.jobId, { followJoins: false });
   if (!job) {

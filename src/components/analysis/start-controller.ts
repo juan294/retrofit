@@ -1,4 +1,12 @@
-import { requestAnalysis, type AnalysisRequestResult, type RequestOptions } from "./request";
+import { COUNTING_ATTEMPTS, requestAnalysis, type AnalysisRequestResult, type RequestOptions } from "./request";
+
+// Only the ID reached by this tab's latest start can spend its remaining attempts.
+// The next POST consumes the allowance before it can return a different ID.
+let lastStart: { id: string; remaining: number } | undefined;
+
+export function remainingStarts(id: string): number {
+  return lastStart?.id === id ? lastStart.remaining : 0;
+}
 
 /** What the page shows: while `busy`, its start buttons do nothing (aria-disabled); `waiting` is the text while Retrofit waits. */
 export interface StartState {
@@ -48,13 +56,17 @@ export function createStartController(o: StartControllerOptions): StartControlle
     if (abort.signal.aborted || inFlight) return;
     cancelScheduled();
     inFlight = true;
+    lastStart = undefined;
+    let remaining = (attempts ?? COUNTING_ATTEMPTS) - 1;
     o.onState({ busy: true, waiting: null });
     const onRetry = (message: string) => {
+      remaining--;
       if (!abort.signal.aborted) o.onState({ busy: true, waiting: message });
     };
     void request(url, { signal: abort.signal, attempts, onRetry }).then((r) => {
       inFlight = false;
       if (abort.signal.aborted) return;
+      if (r.ok && remaining > 0) lastStart = { id: r.id, remaining };
       o.onState({ busy: r.ok, waiting: null });
       o.onResult(r, url);
     });

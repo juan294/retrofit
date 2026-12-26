@@ -8,7 +8,7 @@ import { PUBLISH_TEXT } from "@/lib/site/publish-texts";
 import { SIGN_IN_TEXT } from "@/lib/site/sign-in-texts";
 import { BASE_URL } from "../playwright.config";
 import { accountFault, confirmDeletion, mailboxLink, newEmail, openLink, signIn } from "./support/account";
-import { analyzeFixture } from "./support/agent";
+import { analyzeFixture, RESULT_POLL, recordAnalysisRequests } from "./support/agent";
 import { BILLING_HOST, buyPlan, openCheckout, startBilling } from "./support/billing";
 import { claimPanel, setClockOffset, verifyByDns, panelButton } from "./support/claims";
 import { fixtureOrigin } from "./support/global-setup";
@@ -123,14 +123,26 @@ test.describe("plans after BILLING_START", () => {
 
   // Fails if the sixth anonymous analysis runs, its text or the sign-in form is missing, or signing in does not let the visitor go on.
   test("the sixth anonymous analysis shows the sign-in form, and signing in continues", async ({ page }) => {
+    test.setTimeout(60_000);
     const site = fixtureOrigin(BILLING_HOST);
+    // A failed read and a copied revisit must spend only the first of five free analyses.
+    const { starts, reads } = recordAnalysisRequests(page);
+    await page.route(RESULT_POLL, (route) => route.abort("connectionreset"), { times: 1 });
+    const id = await analyzeFixture(page, BILLING_HOST);
+    const count = reads.length;
+    expect(count).toBeGreaterThanOrEqual(2);
+    await page.goto(`/r/${id}`);
+    await expect(page.getByTestId("score-total")).toHaveText("62");
+    await expect(page.getByTestId("own-key")).toBeAttached();
+    expect(reads).toHaveLength(count);
+    expect(starts).toEqual([site]);
     await page.goto("/");
     const statuses = await page.evaluate(async (url) => {
       const out: number[] = [];
-      for (let i = 0; i < 5; i++) out.push((await fetch("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) })).status);
+      for (let i = 0; i < 4; i++) out.push((await fetch("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) })).status);
       return out;
     }, site);
-    expect(statuses).toEqual([200, 200, 200, 200, 200]);
+    expect(statuses).toEqual([200, 200, 200, 200]);
     await page.getByLabel("Your website address").fill(site);
     await page.getByRole("button", { name: "Score my site" }).click();
     await expect(page.locator("#site-url-error")).toHaveText(visitorTexts.freeLimit);
