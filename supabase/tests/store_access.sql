@@ -75,6 +75,7 @@ insert into store_statements values
   ('function', $q$select public.store_start_crawl('missing',1,'crawl-slot:0','none',60,600,120,4102444800000,false)$q$),
   ('function', $q$select public.store_crawl_ready()$q$),
   ('function', $q$select public.store_attach_analysis(null, null, null, null, null)$q$),
+  ('function', $q$select public.store_analysis_candidates('00000000-0000-0000-0000-000000000001', array[]::text[])$q$),
   ('function', 'select public.store_cleanup()'),
   ('function', 'select public.store_ttl(60)');
 

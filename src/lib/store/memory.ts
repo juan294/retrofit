@@ -1,3 +1,4 @@
+import { MAX_ACCOUNT_ANALYSES } from "@/lib/analysis/account-list";
 import { randomUUID } from "node:crypto";
 import { analysisKey, type Analysis } from "../analysis/record";
 import type { Snapshot } from "../snapshot/types";
@@ -135,6 +136,25 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): Store {
         const deadline = Math.min(row.expiresAt, keptUntil);
         write(key, { ...analysis, accountId, version: version + 1 }, (deadline - now) / 1000, now);
         return true;
+      });
+    },
+
+    analysisCandidates(accountId, ids) {
+      return op("analysisCandidates", "analysis", now => {
+        if (ids.length > MAX_ACCOUNT_ANALYSES) return [];
+        return ids.flatMap(id => {
+          const a = live(analysisKey(id), now)?.value as Analysis | undefined;
+          if (!a || a.accountId !== accountId || a.id !== id) return [];
+          const snapshot = a.snapshot;
+          const status = snapshot && Array.isArray(snapshot.pages)
+            ? snapshot.pages.find(p => p?.url === snapshot.finalUrl)?.status : undefined;
+          return [{
+            id, version: a.version, expiresAt: a.expiresAt,
+            host: snapshot?.host ?? null, fetchedAt: snapshot?.fetchedAt ?? null,
+            complete: !a.jobFailure && Number.isFinite(a.readyAt) && !!a.score && typeof a.score === "object"
+              && typeof status === "number" && status < 300,
+          }];
+        });
       });
     },
 

@@ -211,3 +211,62 @@ On `6f60b4b`, a single wall-clock run on each build with eight held slots gave 1
 **R7.6 and R7.7.** Review of that repair found a clock mismatch in the memory fixture and a late active check. Both failed in `p7/offsetRed.log`. Share the fixture server clock with its Store at `src/lib/server/runtime.ts:117`. Keep the initial active check after dispatch. The 500 ms repeat with 200 ms dispatch and 80 ms reads finds the score at 360 ms in `tests/api/score-wait.test.ts:323-346`.
 
 **Simplification and verification.** The worker takes only a confirmed reservation. Remove the split writer, the redundant ready read and the duplicate start path. Reuse the existing queue, job lease, clock, terminal writer and public response mapper. No new scheduler. `review7` approved source tree `b55f4c1a70bfa27b6448e513f68d040c5c3e7f5f`. The repaired SQL passed 171 database tests. The last fixture change passed typecheck, lint, 956 focused tests, the build and four offset browser tests. The earlier score and bridge run passed eight. Omitting the counted marker on a private copy changed an admitted repeat into a refusal. Restoring it passed. See `p7/db3.log`, `p7/green3.log`, `p7/browser3.log`, `p7/offsetBrowser.log`, `p7/mutation.log` and `p7/dispatch.json`. Require the clean gate on the commit before Phase 8.
+
+Phase 7 passed all 15 local checks at `4886caa0c62890cf5cf3aeeb7e7e1d18ed48850f`. The analyzer accepted 2862 unit, 171 database, 3 performance and 291 Chromium tests. Coverage was 93.31% statements and 87.27% branches. The lead verified disposal and archived the reports under `p7/gate-4886caa/`.
+
+## Phase 8
+
+- [x] D5 and R4 for list repair and source selection. D6 and R8 for scheduled checks. Base `4886caa0c62890cf5cf3aeeb7e7e1d18ed48850f`. Reviewed source tree `72bc227d9edd472874d1bc098ad4c604cce695ee`.
+
+`p8_attach` owned sign-in, list repair and regression tests. `p8_days` owned the scheduler, adapters, checked-date migration, alerts and races. The lead owned publication, measurements, the attachment write, compatibility probes, review repairs and integration. Sign-in landed in `a70beb7`, the scheduler in `42eb309` and publication in the commit that adds this entry. The phase gate covers their combined result.
+
+**List repair.** The interrupted sign-in produced two attached reports with none listed. On a healthy retry it had three attached and one listed. See `p8/attachRed.log` and `p8/dbRed.log`. Both counts now reach two on the interrupted pass and three on retry at `tests/accounts/confirm.test.ts:134-172` and `tests/db/attachment.db.test.ts:26-56`. The current list keeps its order and corrected hosts. Older repairs fill spare positions only. Repeated passes avoid writes. Losing the original visitor index still requires a known ID and the existing explicit save. See `src/lib/analysis/account-list.ts:31-46` and `tests/accounts/attachment.test.ts:158-175`.
+
+**Daily eligibility.** The 04:41 UTC fixture with a three-second lookup now checks days one through four. The third counted failure hides the public page, score, files, badge and sitemap entry. A pass restores them. There is no new failure for a missed invocation. With 53 due, the ordered sample of 51 saw an oldest age of three days and overflow of at least one. The full fixture's oldest was seven days. Four workers checked 50 and the next invocation checked the remaining three. See `tests/claims/recheck.test.ts:59-116,226-275`. A persistent backlog can still delay coverage. The hosted schedule stays unchanged.
+
+The estimates above the daily cap are lower bounds. The UTC date of the invocation governs ordinary eligibility. Weekly checks still use elapsed time. The write takes the host lock before the row and compares the original token, state and counted time. A late check cannot undo a transfer or a successful manual check. Store an extra start time only for a check crossing midnight in PostgreSQL. The trigger clears it on a manual or legacy counted write. See `supabase/migrations/20261226130000_daily_claim_checks.sql:1-120` and `tests/db/claim-recheck.db.test.ts:14-39`. The first failures are in `p8/daysFullRed.log` and `p8/smoke.log`. The historical 24-hour test title stays in the release inventory. Its same-date case waits 23 hours and 59 minutes. A separate midnight case exercises the shorter interval.
+
+### Review and deviations
+
+`review8` blocked `e9287b7d4956b4fd63f087d26c3421f060112d20`. Eight unit cases and a database case reproduced these findings in `p8/reviewRed.log` and `p8/dbReviewRed.log`. The reviewer approved the repaired source above.
+
+| Finding | Disposition |
+| --- | --- |
+| R8.1. A relative TTL restarted when the write arrived. A two-hour row could live for 169 hours. | Use one version-checked owner change per ID at `supabase/migrations/20261226125000_attach_analysis.sql:3-19` and `src/lib/store/memory.ts:129-139`. The earlier row or notice deadline wins. This replaces sending an entire snapshot back for a change of owner. Prove both deadlines at `tests/db/attachment.db.test.ts:84-103`. |
+| R8.2. A missing score report could replace a good one. | Check the full record ID, account, ready time and score on both paths at `src/lib/publish/publish.ts:26-31,61-76`. A report whose score is null remains valid. |
+| R8.3. A winner could expire during the rest of the scan or a rate check. | Recheck after selection, after the limit and just before publication. The previous snapshot survives at `tests/publish/source.test.ts:113-159`. |
+
+### Measurements and decisions
+
+Both adapters used the same synthetic snapshot sizes, session checks and rotating order. The large fixture contains 1,000 products in 285,549 bytes. Each series starts with an untimed warmup. Reset the account list and owners before each first attachment, or remove the fixture publication and its rate counters before each first publish. Keep setup outside the clock. Report nearest-rank median and p95 in milliseconds. See `p8/trials/`, the source commits in `p8/attach2.identity` and `p8/compare3.identity`, and their matching diffs, input hashes, raw JSONL and summaries. The comparison scripts run on archived copies. The baseline uses the original source scan from `4886caa`. These local measurements do not establish production latency.
+
+**Grouping declined.** At 50 large copies on PostgreSQL, 30 parallel first passes took 129.4 / 170.9 ms. Five at a time took 218.8 / 252.3 ms. Peak overlap fell from 50 to five. Peak sampled heap plus external growth fell from 63.1 to 55.8 MB. No blocked lock was observed in 3,000 samples across the workloads. Short waits can escape sampling. Parallel also won on the mixed and small 50-copy fixtures. Keep it. The first-attachment count remains 5, 23 and 103 at one, ten and 50 copies. The 13-call target for grouped writes was not reached. No evidence established that 50-copy sign-ins are frequent enough for grouping. A healthy repeat now reads the list to check for omissions, adding one read (52 at 50). No write was needed.
+
+The earlier full-record write took 302.5 / 321.0 ms at 50 in `p8/attach1.summary.json`. Compare that separate run with care. Logical input across the adapter boundary fell from 28,968,624 to 16,529 bytes. The old count includes both the expected and new objects in memory. It is not a wire measurement. Outputs still totaled 14,484,717 bytes. In a separate rollback transaction the 50 updates ran 150 nested statements, down from 200. Fifty reads ran 100 in both cases.
+
+**Source selection retained.** The server compares at most 50 owned records by metadata. It reads the winning full record again and returns to a bounded scan for unresolved, legacy or changed copies. The scan still resolves private jobs. One live candidate skips the extra query. Keep the claim and freshness checks inside the existing publication transaction. See `supabase/migrations/20261226140000_analysis_candidates.sql:1-28`, `src/lib/publish/publish.ts:34-99` and `tests/db/source.db.test.ts:18-36`.
+
+The last comparison, `p8/compare3.summary.json`, covers 60 observations per variant and 4,320 successful timed operations across both adapters. The table shows PostgreSQL, including the account session in first-publish calls. Each call made one client fetch. The session still costs one read.
+
+| Workload | Source scan | Source after | First publish before | First publish after | Publish calls |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 large | 8.8 / 10.2 | 8.8 / 10.4 | 25.9 / 32.2 | 25.2 / 33.2 | 8 to 8 |
+| 10 large | 31.0 / 34.4 | 11.9 / 14.0 | 56.0 / 67.8 | 32.6 / 42.3 | 17 to 9 |
+| 50 large | 149.2 / 161.8 | 15.4 / 17.8 | 169.8 / 187.5 | 34.8 / 44.8 | 57 to 9 |
+| 50 mixed | 95.8 / 102.7 | 13.8 / 15.6 | 112.7 / 125.8 | 30.3 / 36.5 | 57 to 9 |
+| 10 small | 8.2 / 9.8 | 7.0 / 8.4 | 19.6 / 24.6 | 18.2 / 23.0 | 17 to 9 |
+| 50 small | 26.6 / 35.3 | 7.1 / 9.2 | 40.2 / 50.7 | 18.2 / 25.2 | 57 to 9 |
+
+The original 30-sample small ten-copy publish p95 rose by 0.1 ms. Both 60-sample repeats favored the shortlist. At one copy the shortlist never runs. The direction of that p95 difference changed between repeats. Claim no one-copy gain. For multiple copies both adapters had lower p95 and lower peak sampled heap plus external growth on the reviewed build. On 50 large copies in memory, first publication took 55.2 / 56.2 ms before and 3.0 / 3.8 ms after.
+
+At 50 large copies on PostgreSQL, first publication returned 303,316 logical bytes across the adapters, down from 14,486,204. Peak overlap fell from six to two and peak sampled heap plus external growth from 63.5 MB to 6.2 MB. Returning every value in one batch took 201.7 / 220.2 ms and 79.6 MB. Drop that path. No blocked lock appeared in 4,720 samples. These are point samples, not continuous memory or lock traces.
+
+The projection moves work into PostgreSQL. With warm buffers, its isolated plan took 6.6 ms and 1,126 shared hits. The server-side loop over 50 original reads took 0.9 ms and 669 hits before transferring any snapshots. A separate nested-statement measurement found one for the projection plus two for a full read, against 100 for the original 50 reads. Neither SQL-only probe includes the other application calls. Retain the change for its lower end-to-end time, transfer and application memory.
+
+### Verification and integration
+
+**Simplification.** Reuse the versioned list and its existing retry bound. A null result now skips a list write and a TTL extension. Keep the UTC cutoff in one shared function and use the existing checked-result writers under the lock. Separate ranking from authorization. Drop the full-value batch and the five-wide attachment experiment. The only new writes are on existing records. No extra service, schema table or client replay queue.
+
+**Proof.** The original 17 and 57 calls failed the budget in `p8/red.log`. The first compatibility test failed without the empty read probe in `p8/probeRed.log`. The pre-review tree passed 2,901 unit tests, 178 database tests, a build and 31 targeted Chromium tests. The review repairs invalidate that result for the combined code. On the approved tree, typecheck, lint, 645 focused tests and 179 database tests passed. Deliberately dropping the repair of already-owned reports broke four cases. Restoring it passed all ten. See `p8/green2.log`, `p8/db2.log`, `p8/mutation.log` and `p8/dispatch.json`.
+
+**Next step.** Run the full gate and analyzer on the final commit, record the exact tested commit, counters, coverage and cleanup in the primary evidence directory, then integrate that commit into local `develop`. Preserve the evidence and remove only the owned worktree and branch. No release is authorized. Apply the forward migrations in order with compatible readers before activation. Drain older writers, including scheduled checks, before switching or rolling back. The legacy writers cannot enforce the new daily rule. Keep the deletion recovery and private result readers intact. The cookie wording still needs owner approval before release. Physical mobile and live-provider behavior remain unverified. D3-send remains open against the pinned runtime.

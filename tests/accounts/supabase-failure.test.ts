@@ -173,3 +173,20 @@ it("rejects a malformed due list instead of reporting a healthy run", async () =
     vi.unstubAllGlobals();
   }
 });
+
+it("requires the publish reader with an empty probe and no account", async () => {
+  const probes: unknown[] = [];
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    if (String(input).endsWith("/rpc/store_analysis_candidates")) {
+      probes.push(JSON.parse(String(init?.body)));
+      return Response.json(null);
+    }
+    return Response.json(/\/rpc\/(account_session|store_crawl_ready|claim_recheck_ready)$/.test(String(input)) ? true : []);
+  });
+  try {
+    await expect(closed().checkReady()).rejects.toMatchObject({ operation: "checkReady", code: "analysis_candidates" });
+    expect(probes).toEqual([{ p_account: null, p_ids: [] }]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

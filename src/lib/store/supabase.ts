@@ -1,8 +1,9 @@
+import { MAX_ACCOUNT_ANALYSES } from "@/lib/analysis/account-list";
 import { isUuid } from "@/lib/accounts/id";
 import type { Analysis } from "@/lib/analysis/record";
 import type { CrawlJob } from "@/lib/crawl/jobs";
 import { serviceCall, serviceClient, ServiceUnavailable, type ServiceClientOptions, type ServiceClientSource } from "@/lib/supabase/client";
-import { type LeasedClaim, type Store, type Versioned, requireNextVersion, requirePositive } from "./types";
+import { type AnalysisCandidate, type LeasedClaim, type Store, type Versioned, requireNextVersion, requirePositive } from "./types";
 
 /**
  * Supabase Store (production). Server only: it holds the service role key, so
@@ -47,6 +48,14 @@ export function createSupabaseStore(source: ServiceClientSource): Store & Requir
       });
       if (typeof attached !== "boolean") throw new StoreUnavailable("attachAnalysis", "bad_outcome");
       return attached;
+    },
+
+    async analysisCandidates(accountId, ids) {
+      if (ids.length > MAX_ACCOUNT_ANALYSES) return [];
+      const rows = await call<AnalysisCandidate[]>("analysisCandidates", "analysis", "store_analysis_candidates", {
+        p_account: accountId, p_ids: ids,
+      });
+      return Array.isArray(rows) ? rows : [];
     },
 
     async countOnce(input) {

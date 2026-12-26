@@ -563,6 +563,9 @@ export function createSupabaseAccountData(source: ServiceClientSource): AccountD
         call<unknown>("checkReady", () => client.rpc("store_attach_analysis", {
           p_id: null, p_owner_hash: null, p_version: null, p_account: null, p_kept_until: null,
         })),
+        call<unknown>("checkReady", () => client.rpc("store_analysis_candidates", { p_account: null, p_ids: [] })).then(rows => {
+          if (!Array.isArray(rows) || rows.length) throw new AccountDataUnavailable("checkReady", "analysis_candidates");
+        }),
         // The strict reader accepts a null probe without inspecting any private row.
         call<unknown>("checkReady", () => client.rpc("store_get_private_job", { p_id: null })),
         none("notify_signups", "unsubscribed_at"),
