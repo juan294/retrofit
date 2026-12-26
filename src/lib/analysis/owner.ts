@@ -4,8 +4,8 @@ import type { Config } from "@/lib/config";
 import { sha256Hex } from "@/lib/security/tokens";
 import { appendBounded, readIdList, updateIdList } from "@/lib/store/id-list";
 import type { Clock, Store } from "@/lib/store/types";
-import { addAccountAnalyses } from "./account-list";
-import { accountListTtl, analysisHost, analysisKey, EXPIRED_GRACE_S, getAnalysis, isAnalysisId, storeTtl, type Analysis } from "./record";
+import { addAccountAnalyses, mergeVisitorAnalyses, type AccountAnalysis } from "./account-list";
+import { accountListTtl, analysisHost, EXPIRED_GRACE_S, getAnalysis, isAnalysisId, type Analysis } from "./record";
 import { readVisitorToken, sameHash } from "./visitor";
 
 /**
@@ -71,32 +71,49 @@ export async function indexVisitorAnalysis(deps: Deps & { readonly config: Pick<
   await updateIdList(deps.store, visitorAnalysesKey(ownerHash), appendBounded(id, MAX_INDEXED_ANALYSES), deps.config.analysisTtlS + EXPIRED_GRACE_S);
 }
 
+function accountEntry(a: Analysis): AccountAnalysis {
+  return { id: a.id, host: analysisHost(a), keptUntil: a.expiresAt + EXPIRED_GRACE_S * 1000 };
+}
+
 /** Lists analyses under their account (account-list.ts), for the account page. The list outlives every analysis it holds. */
 export async function indexAccountAnalyses(deps: Deps & { readonly config: Pick<Config, "analysisTtlS"> }, accountId: string, analyses: readonly Analysis[]): Promise<void> {
-  const entries = analyses.map((a) => ({ id: a.id, host: analysisHost(a), keptUntil: a.expiresAt + EXPIRED_GRACE_S * 1000 }));
-  await addAccountAnalyses(deps.store, accountId, entries, accountListTtl(deps.config));
+  await addAccountAnalyses(deps.store, accountId, analyses.map(accountEntry), accountListTtl(deps.config));
 }
 
 /**
- * Attaches the visitor's listed analyses that have no account yet to `accountId` (a versioned
- * write per analysis, retried when a concurrent status read wins). An analysis already attached
- * to an account keeps it. Returns how many were attached.
+ * Count only new attachments. A later sign-in checks existing attachments
+ * for gaps after a lost reply or failed list write.
  */
 export async function attachVisitorAnalyses(deps: Deps & { readonly config: Pick<Config, "analysisTtlS"> }, ownerHash: string, accountId: string): Promise<number> {
-  async function attach(id: string): Promise<Analysis | null> {
+  async function attach(id: string) {
     for (let attempt = 0; attempt < ATTACH_ATTEMPTS; attempt++) {
       const analysis = await getAnalysis(deps.store, id);
-      if (!analysis || analysis.accountId || !sameHash(analysis.ownerHash, ownerHash)) return null;
-      const next: Analysis = { ...analysis, version: analysis.version + 1, accountId };
-      if (await deps.store.compareAndSet(analysisKey(id), analysis, next, storeTtl(analysis, deps.clock()))) return next;
+      if (!analysis || analysis.id !== id || !sameHash(analysis.ownerHash, ownerHash)) return null;
+      if (analysis.accountId !== undefined && analysis.accountId !== accountId) return null;
+      const entry = accountEntry(analysis);
+      // The expiry notice is still owned during the grace period. Keep its original deadline.
+      if (!Number.isFinite(analysis.expiresAt) || !(deps.clock() < entry.keptUntil)) return null;
+      if (analysis.accountId === accountId) return { entry, attached: false };
+      if (await deps.store.attachAnalysis({ id, ownerHash, version: analysis.version }, accountId, entry.keptUntil)) return { entry, attached: true };
     }
-    return null;
+    throw new Error("Analysis kept changing during sign-in");
   }
-  const results = await Promise.all((await readIdList(deps.store, visitorAnalysesKey(ownerHash))).map(attach));
-  const attached = results.filter((a): a is Analysis => a !== null);
-  // The account page lists them; a failure costs only that list, so it is logged.
-  await indexAccountAnalyses(deps, accountId, attached).catch((e: unknown) => {
-    console.error("Account analysis list failed:", e instanceof Error ? e.name : "unknown error");
-  });
+
+  const index = await readIdList(deps.store, visitorAnalysesKey(ownerHash));
+  const ids = [...new Set(index.slice(-MAX_INDEXED_ANALYSES).filter(isAnalysisId))];
+  const results = await Promise.allSettled(ids.map(attach));
+  const attached: AccountAnalysis[] = [];
+  const repairs: AccountAnalysis[] = [];
+  let failed = 0;
+  for (const result of results) {
+    if (result.status === "rejected") failed++;
+    else if (result.value) (result.value.attached ? attached : repairs).push(result.value.entry);
+  }
+  if (failed) console.error("Visitor analysis attachment incomplete", { failed });
+  try {
+    await mergeVisitorAnalyses(deps, accountId, attached, repairs, accountListTtl(deps.config));
+  } catch {
+    console.error("Account analysis list update failed");
+  }
   return attached.length;
 }

@@ -56,6 +56,8 @@ export interface CrawlStart extends LeasedClaim {
 export const CRAWL_QUEUE = "crawl-queue";
 
 export interface Store {
+  /** Attach one live, unbound version without renewing storage. keptUntil is an absolute deadline in ms. */
+  attachAnalysis(expected: Pick<Analysis, "id" | "version" | "ownerHash">, accountId: string, keptUntil: number): Promise<boolean>;
   /** The counter and its admitted marker commit together. */
   countOnce(input: CountInput): Promise<CountDecision>;
   /** Commit the daily decision, job, queue entry and input alias together. */

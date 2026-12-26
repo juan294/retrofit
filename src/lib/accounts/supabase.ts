@@ -535,6 +535,10 @@ export function createSupabaseAccountData(source: ServiceClientSource): AccountD
       await Promise.all([
         session("ready", "").then((ok) => { if (ok !== true) throw new AccountDataUnavailable("checkReady", "session"); }),
         call<boolean>("checkReady", () => client.rpc("store_crawl_ready")).then(ok => { if (ok !== true) throw new AccountDataUnavailable("checkReady", "crawl"); }),
+        // A null attachment probe returns before the UPDATE.
+        call<unknown>("checkReady", () => client.rpc("store_attach_analysis", {
+          p_id: null, p_owner_hash: null, p_version: null, p_account: null, p_kept_until: null,
+        })),
         // The strict reader accepts a null probe without inspecting any private row.
         call<unknown>("checkReady", () => client.rpc("store_get_private_job", { p_id: null })),
         none("notify_signups", "unsubscribed_at"),

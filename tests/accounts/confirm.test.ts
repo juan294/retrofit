@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ConfirmAddressForm, ConfirmSignInForm } from "@/components/ConfirmSignInForm";
 import { deleteAccount } from "@/lib/accounts/delete";
 import { createAccountSession, readAccount, readAccountByToken, readAccountAccess } from "@/lib/accounts/session";
-import { getAnalysis } from "@/lib/analysis/record";
+import { listAccountAnalyses } from "@/lib/analysis/account-list";
+import { analysisKey, getAnalysis } from "@/lib/analysis/record";
 import { handleAnalyze } from "@/lib/api/analyze";
 import { confirmPageState, handleConfirm } from "@/lib/api/confirm";
 import { handleSignIn, isRememberedBrowser, pendingSignIn, PENDING_TTL_S } from "@/lib/api/sign-in";
@@ -128,6 +129,58 @@ describe("POST /auth/verify (the confirm page's Sign in button)", () => {
       expect(a?.ownerHash).toEqual(expect.any(String));
     }
     expect(await d.accounts.getProfile(account!.accountId)).not.toBeNull();
+  });
+
+  it("lists both confirmed attachments despite a failed middle read and fills the gap on a later sign-in", async () => {
+    const clock = fakeClock();
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let failedKey = "";
+    let failures = 0;
+    const d = testDeps({ clock: clock.clock, instrument(op, key) {
+      if (op === "get" && key === failedKey) {
+        failures++;
+        failedKey = "";
+        throw Object.assign(new Error(key), { name: key });
+      }
+    } });
+    await holdAllSlots(d);
+    const ids = [await startAnalysis(d, VISITOR), await startAnalysis(d, VISITOR), await startAnalysis(d, VISITOR)];
+    const foreign = await startAnalysis(d, OTHER_VISITOR);
+    const signInAgain = async () => {
+      const { link, signIn } = await askForLink(d, "recover@example.test", { visitor: VISITOR });
+      const res = await open(d, link, `${VISITOR}; ${signIn}`);
+      expect(res.headers.get("location")).toBe(`${PUBLIC_ORIGIN}/account`);
+      const session = await readAccountByToken(valueOf(setCookies(res)[ACCOUNT_COOKIE]), d);
+      expect(session?.email).toBe("recover@example.test");
+      return session!.accountId;
+    };
+    failedKey = analysisKey(ids[1]!);
+    const account = await signInAgain();
+    expect(failures).toBe(1);
+    const owners = () => Promise.all([...ids, foreign].map(async id => (await getAnalysis(d.store, id))?.accountId));
+    const listed = async () => (await listAccountAnalyses(d, account, 50)).map(entry => entry.id);
+    expect(await owners()).toEqual([account, undefined, account, undefined]);
+    expect.soft(await listed()).toEqual([ids[2], ids[0]]);
+    expect(log).toHaveBeenCalledTimes(1);
+    for (const secret of [...ids, account, sha256Hex("a".repeat(32))]) expect.soft(JSON.stringify(log.mock.calls)).not.toContain(secret);
+
+    clock.advance(61_000);
+    expect(await signInAgain()).toBe(account);
+    expect(await owners()).toEqual([account, account, account, undefined]);
+    expect(await listed()).toEqual([ids[1], ids[2], ids[0]]);
+  });
+
+  it("keeps the session and omits the visitor hash from the log when the index cannot be read", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const d = testDeps({ instrument(op, key) {
+      if (op === "get" && key.startsWith("visitor-analyses:")) throw Object.assign(new Error(key), { name: key });
+    } });
+    const { link, signIn } = await askForLink(d, "index@example.test", { visitor: VISITOR });
+    const res = await open(d, link, `${VISITOR}; ${signIn}`);
+    const session = await readAccountByToken(valueOf(setCookies(res)[ACCOUNT_COOKIE]), d);
+    expect(session?.email).toBe("index@example.test");
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(sha256Hex("a".repeat(32)));
   });
 
   // Fails if another visitor's analyses are attached, or analyses are attached for a link opened in a browser that did not ask for it.

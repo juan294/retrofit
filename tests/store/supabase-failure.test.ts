@@ -63,6 +63,7 @@ describe("Supabase adapter on a closed port", () => {
     ["set", (s) => s.set("analysis:secret-tail", { private: "value-xyz" }, 60)],
     ["delete", (s) => s.delete("analysis:secret-tail")],
     ["putIfAbsent", (s) => s.putIfAbsent("analysis:secret-tail", { private: "value-xyz" }, 60)],
+    ["attachAnalysis", (s) => s.attachAnalysis({ id: "secret-tail", ownerHash: "secret-owner", version: 1 }, "secret-account", Date.now() + 1000)],
     ["compareAndSet", (s) => s.compareAndSet("analysis:secret-tail", { version: 1 }, { version: 2 }, 60)],
     ["incrementWindow", (s) => s.incrementWindow("analysis:secret-tail", 60)],
     ["acquireLease", (s) => s.acquireLease("analysis:secret-tail", 60)],

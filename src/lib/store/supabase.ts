@@ -41,6 +41,14 @@ export function createSupabaseStore(source: ServiceClientSource): Store & Requir
   }
 
   return {
+    async attachAnalysis({ id, ownerHash, version }, accountId, keptUntil) {
+      const attached = await call<boolean>("attachAnalysis", "analysis", "store_attach_analysis", {
+        p_id: id, p_owner_hash: ownerHash, p_version: version, p_account: accountId, p_kept_until: new Date(keptUntil).toISOString(),
+      });
+      if (typeof attached !== "boolean") throw new StoreUnavailable("attachAnalysis", "bad_outcome");
+      return attached;
+    },
+
     async countOnce(input) {
       const result = await call<unknown>("countOnce", input.marker, "store_count_once", {
         p_marker: input.marker, p_counter: input.counter, p_limit: input.limit,

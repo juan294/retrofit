@@ -102,9 +102,9 @@ export async function handleConfirm(request: Request, deps: Pick<ServerDeps, "co
     const browser = visitorToken ?? newToken();
     // The link is used up and the session exists: a failure here must not lose the sign-in.
     const steps = [rememberBrowser(deps, account.email, browser), ...(intent && visitorToken ? [attachVisitorAnalyses(deps, sha256Hex(visitorToken), account.userId)] : [])];
-    for (const result of await Promise.allSettled(steps)) {
-      if (result.status === "rejected") console.error("Finishing a sign-in failed:", result.reason instanceof Error ? result.reason.name : "unknown error");
-    }
+    // Error names from storage can include visitor identifiers.
+    const results = await Promise.allSettled(steps);
+    if (results.some(result => result.status === "rejected")) console.error("Finishing a sign-in failed");
     return redirect(deps, intent?.next ?? DEFAULT_RETURN, [accountSetCookie(token, config, secure), ...(visitorToken ? [] : [visitorSetCookie(browser, secure)]), intent ? clearSignInCookie(config, secure) : clearPending]);
   } catch (e) {
     if (e instanceof AuthUnavailable && e.outage) inBackground(deps, () => signInCheckFailed(deps));

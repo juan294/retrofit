@@ -125,6 +125,19 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): Store {
   }
 
   return {
+    attachAnalysis({ id, ownerHash, version }, accountId, keptUntil) {
+      const key = analysisKey(id);
+      return op("attachAnalysis", key, now => {
+        const row = live(key, now);
+        const analysis = row?.value as Analysis | undefined;
+        if (!row || !analysis || analysis.id !== id || analysis.ownerHash !== ownerHash
+          || analysis.version !== version || analysis.accountId !== undefined || !(keptUntil > now)) return false;
+        const deadline = Math.min(row.expiresAt, keptUntil);
+        write(key, { ...analysis, accountId, version: version + 1 }, (deadline - now) / 1000, now);
+        return true;
+      });
+    },
+
     countOnce(input) {
       return op("countOnce", input.marker, now => decide(input, now));
     },
