@@ -55,7 +55,7 @@ const html = (body: string, status = 200) => new Response(body, {
 });
 const answers = () => Promise.resolve({ email: privateEmail, name: privateName });
 
-async function useWindow(assertWindow: (module: WindowModule) => Promise<void>, context = { popup: true, framed: false, origin: owner }) {
+async function withWindow(assertWindow: (module: WindowModule) => Promise<void>, context = { popup: true, framed: false, origin: owner }) {
   await withBridgeAssets("write", async assetUrl => {
     mockDocument();
     const view = Object.assign(new EventTarget(), {
@@ -79,7 +79,7 @@ describe("partner write confirmation", () => {
     { context: { popup: true, framed: true, origin: owner }, callerOrigin: harbor, reason: /confirmation window/ },
     { context: { popup: true, framed: false, origin: outsider }, callerOrigin: harbor, reason: /site's own origin/ },
   ])("rejects an untrusted caller or window before any fetch or modal (%j)", async ({ context, callerOrigin, reason }) => {
-    await useWindow(async module => {
+    await withWindow(async module => {
       const fetch = vi.fn();
       const ask = vi.fn(answers);
       vi.stubGlobal("fetch", fetch);
@@ -92,7 +92,7 @@ describe("partner write confirmation", () => {
   });
 
   it("keeps an invalid argument and a changed live form out of the dialog", async () => {
-    await useWindow(async module => {
+    await withWindow(async module => {
       const fetch = vi.fn(async () => html(form.replace('name="party"', 'name="guests"')));
       const ask = vi.fn(answers);
       vi.stubGlobal("fetch", fetch);
@@ -110,7 +110,7 @@ describe("partner write confirmation", () => {
   });
 
   it("returns the cancellation receipt without a POST", async () => {
-    await useWindow(async module => {
+    await withWindow(async module => {
       const fetch = vi.fn(async (_url: URL, _init: RequestInit) => html(form));
       const ask = vi.fn(() => Promise.resolve(null));
       vi.stubGlobal("fetch", fetch);
@@ -123,7 +123,7 @@ describe("partner write confirmation", () => {
   });
 
   it.each([1, 2])("requires a fresh partner review after an unavailable live check %i", async check => {
-    await useWindow(async module => {
+    await withWindow(async module => {
       let reads = 0, posts = 0;
       vi.stubGlobal("fetch", async (_url: URL, init: RequestInit) => {
         if (init.method === "POST") {
@@ -147,7 +147,7 @@ describe("partner write confirmation", () => {
   });
 
   it("does not submit after the requesting window disappears during the final check", async () => {
-    await useWindow(async module => {
+    await withWindow(async module => {
       let reads = 0;
       const fetch = vi.fn(async (_url: URL, _init: RequestInit) => {
         if (++reads === 2) window.opener.closed = true;
@@ -161,7 +161,7 @@ describe("partner write confirmation", () => {
   });
 
   it("cancels the approval when its window is closed", async () => {
-    await useWindow(async module => {
+    await withWindow(async module => {
       const fetch = vi.fn(async (_url: URL, _init: RequestInit) => html(form));
       vi.stubGlobal("fetch", fetch);
       const ask = () => {
@@ -176,7 +176,7 @@ describe("partner write confirmation", () => {
   });
 
   it("posts once on the owner origin and returns a fixed receipt without typed data or merchant text", async () => {
-    await useWindow(async module => {
+    await withWindow(async module => {
       const fetch = vi.fn(async (_url: URL, init: RequestInit) => init.method === "POST"
         ? html(`<main><h1>Echo ${privateName}</h1><p>Request received, reference LL-A1B2C3.</p><p>${privateEmail}</p></main>`)
         : html(form));
@@ -193,8 +193,12 @@ describe("partner write confirmation", () => {
     });
   });
 
-  it.each(["disconnect", "pagehide", "server failure"])("reports unknown and refuses a repeat in the same window after POST %s", async fault => {
-    await useWindow(async module => {
+  it("throws a safe unknown outcome when the POST connection fails", () => lostReceipt("disconnect"));
+  it("refuses a repeat after leaving the page during a POST", () => lostReceipt("pagehide"));
+  it("refuses a repeat after a failed POST response", () => lostReceipt("server failure"));
+
+  async function lostReceipt(fault: "disconnect" | "pagehide" | "server failure") {
+    await withWindow(async module => {
       const fetch = vi.fn(async (_url: URL, init: RequestInit) => {
         if (init.method !== "POST") return html(form);
         if (fault === "disconnect") throw new Error(privateEmail);
@@ -207,5 +211,5 @@ describe("partner write confirmation", () => {
       expect(await confirm()).toMatchObject({ ok: false, reason: expect.stringContaining("Check your email or the site") });
       expect(fetch.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(1);
     });
-  });
+  }
 });

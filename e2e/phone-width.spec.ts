@@ -67,7 +67,9 @@ test("the save button's error fits a 320 px phone screen", async ({ page }) => {
   await signIn(page, newEmail("phone-error"), `/r/${id}`);
   await page.route("**/api/account/reports", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "unavailable", message: SAVE_REPORT_TEXT.unavailable }) }));
   await page.getByRole("button", { name: SAVE_REPORT_TEXT.button }).click();
-  await expect(page.getByTestId("save-report").getByRole("alert")).toHaveText(SAVE_REPORT_TEXT.unavailable);
+  const alert = page.getByTestId("save-report").getByRole("alert");
+  await expect(alert).toHaveText("Retrofit could not confirm the save. Check your saved reports before saving again. Check account");
+  await expect(alert.getByRole("link", { name: "Check account" })).toHaveAttribute("href", "/account");
   await fits(page);
 });
 

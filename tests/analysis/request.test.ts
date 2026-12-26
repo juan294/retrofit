@@ -65,8 +65,8 @@ describe("requestAnalysis (validation V04)", () => {
     expect(calls).toHaveLength(1);
   });
 
-  // Fails if a network error or a body without text throws instead of giving the general visitor text.
-  it("warns of an unconfirmed start when the request fails or the body is unreadable", async () => {
+  // V04. A missing reply makes confirmation unavailable. Warn that the report may still exist.
+  it("returns the unavailable text when the request fails or the body is unreadable", async () => {
     const down = (async () => {
       throw new TypeError("network down");
     }) as typeof globalThis.fetch;
