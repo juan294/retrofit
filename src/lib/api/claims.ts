@@ -1,6 +1,6 @@
 import { CLAIM_CHANGES_PER_HOUR, CLAIM_CHECKS_PER_HOUR } from "@/lib/accounts/limits";
 import type { Account } from "@/lib/accounts/session";
-import { claimPageUrl } from "@/lib/claims/host";
+import { claimHost, claimPageUrl } from "@/lib/claims/host";
 import { hostOfSource, parseClaimSource } from "@/lib/claims/sources";
 import { CHECK_DEADLINE_MS, runClaimCheck } from "@/lib/claims/verify";
 import { claimView } from "@/lib/claims/view";
@@ -49,19 +49,23 @@ const countChange = (deps: Deps, account: Account) => countIn(deps, CHANGE_WINDO
 const guarded = (name: string, request: Request, deps: Deps, body: (account: Account, fields: Fields) => Promise<Response>) => accountPost(name, T, request, deps, body);
 
 /**
- * POST /api/claims `{source, method}` -> 201 `{claim, token, message}`. `source` is `analysis:<id>`
+ * POST /api/claims `{source, method, expectedHost?}` -> 201 `{claim, token, message}`. `source` is `analysis:<id>`
  * (an analysis attached to the account) or `report:<id>` (a saved report); the claim is for that
  * analysis's or report's exact host. 400 invalid (no valid source or method) or not_public (the host
  * is not a public website), 404 not_found (not the account's), 409 exists or full (MAX_PENDING_CLAIMS),
- * 429 limit past CLAIM_CHANGES_PER_HOUR creations and Start overs of the account in the hour.
+ * 409 host_changed when the displayed host differs from the source, 429 limit past CLAIM_CHANGES_PER_HOUR changes.
  */
 export function handleCreateClaim(request: Request, deps: Deps): Promise<Response> {
   return guarded("/api/claims", request, deps, async (account, fields) => {
     const source = parseClaimSource(fields.source);
     const method = methodOf(fields.method);
-    if (!source || !method) return json(400, { error: "invalid", message: T.invalid });
+    const { expectedHost } = fields;
+    if (!source || !method || (expectedHost !== undefined && (typeof expectedHost !== "string" || claimHost(expectedHost) !== expectedHost))) {
+      return json(400, { error: "invalid", message: T.invalid });
+    }
     const host = await hostOfSource(deps, account.accountId, source);
     if (!host) return notFound();
+    if (expectedHost !== undefined && expectedHost !== host) return json(409, { error: "host_changed", message: T.hostChanged(host) });
     try {
       claimPageUrl(host, deps.config);
     } catch {

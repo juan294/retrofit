@@ -124,11 +124,11 @@ test.describe("plans after BILLING_START", () => {
   // Fails if the sixth anonymous analysis runs, its text or the sign-in form is missing, or signing in does not let the visitor go on.
   test("the sixth anonymous analysis shows the sign-in form, and signing in continues", async ({ page }) => {
     test.setTimeout(60_000);
-    const site = fixtureOrigin(BILLING_HOST);
+    const site = fixtureOrigin("free-retry.fixture.test");
     // A failed read and a copied revisit must spend only the first of five free analyses.
     const { starts, reads } = recordAnalysisRequests(page);
     await page.route(RESULT_POLL, (route) => route.abort("connectionreset"), { times: 1 });
-    const id = await analyzeFixture(page, BILLING_HOST);
+    const id = await analyzeFixture(page, "free-retry.fixture.test");
     const count = reads.length;
     expect(count).toBeGreaterThanOrEqual(2);
     await page.goto(`/r/${id}`);

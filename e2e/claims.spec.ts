@@ -2,6 +2,8 @@ import { test, expect } from "./fixtures/csp";
 import { CLAIMS_TEXT } from "@/lib/site/claims-texts";
 import { PLAN_TEXT } from "@/lib/site/plan-texts";
 import { newEmail, signIn } from "./support/account";
+import { RETROFIT_ORIGIN } from "./support/extra-requests";
+import { fixtureOrigin } from "./support/global-setup";
 import {
   addClaimTag,
   analyzeAny,
@@ -28,6 +30,43 @@ import {
 test.describe("ownership claims", () => {
   test.afterEach(async ({ request }) => {
     await setClockOffset(request, 0);
+  });
+
+  test("a completed redirect requires a fresh choice before showing a claim token", async ({ page, request }) => {
+    const url = fixtureOrigin("claim-redirect.fixture.test");
+    const typed = new URL(url).host;
+    const host = claimHostOf("claim-final.fixture.test");
+    await signIn(page, newEmail("claims-redirect"));
+    const start = await page.request.post("/api/analyze", { data: { url }, headers: { origin: RETROFIT_ORIGIN } });
+    expect(start.status()).toBe(200);
+    const { id } = await start.json();
+    // Wait for the shared crawl without polling this private analysis or correcting its list entry.
+    const score = await request.get(`/api/score?url=${encodeURIComponent(url)}`);
+    expect(await score.json()).toMatchObject({ status: "ready", host, score: 62 });
+    await page.goto("/account");
+    const select = page.getByLabel(CLAIMS_TEXT.sourceLabel);
+    await select.selectOption({ label: CLAIMS_TEXT.sourceFromAnalysis(typed) });
+    await page.getByLabel(CLAIMS_TEXT.methodDns).check();
+    const submit = page.getByRole("button", { name: CLAIMS_TEXT.claimButton });
+    const posts: unknown[] = [];
+    page.on("request", r => { if (r.url().endsWith("/api/claims")) posts.push(r.postDataJSON()); });
+    const conflict = page.waitForResponse(r => r.url().endsWith("/api/claims"));
+    await submit.click();
+    expect((await conflict).status()).toBe(409);
+    const message = page.getByTestId("claims-message");
+    await expect(message).toContainText(host);
+    await expect(message.getByRole("link")).toHaveAttribute("href", `/r/${id}`);
+    const corrected = CLAIMS_TEXT.sourceFromAnalysis(host);
+    await expect(page.getByRole("option", { name: corrected })).toHaveCount(1);
+    await expect(select).toHaveValue("");
+    await expect(submit).toBeDisabled();
+    await expect(page.getByTestId("claim-token")).toHaveCount(0);
+    const choice = { source: `analysis:${id}`, method: "dns" };
+    expect(posts).toEqual([{ ...choice, expectedHost: typed }]);
+    await select.selectOption({ label: corrected });
+    await submit.click();
+    await expect(claimPanel(page, "claim-final.fixture.test").getByTestId("claim-token")).toBeVisible();
+    expect(posts).toEqual([{ ...choice, expectedHost: typed }, { ...choice, expectedHost: host }]);
   });
 
   // Fails if a claim by meta tag does not verify, the token shows again after a reload, or a second account's

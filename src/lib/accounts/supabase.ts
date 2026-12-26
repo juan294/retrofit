@@ -534,6 +534,8 @@ export function createSupabaseAccountData(source: ServiceClientSource): AccountD
       // One object of every migration since the store: a missing one is an error here, and nothing is read or changed.
       await Promise.all([
         session("ready", "").then((ok) => { if (ok !== true) throw new AccountDataUnavailable("checkReady", "session"); }),
+        // The strict reader accepts a null probe without inspecting any private row.
+        call<unknown>("checkReady", () => client.rpc("store_get_private_job", { p_id: null })),
         none("notify_signups", "unsubscribed_at"),
         none("saved_reports", "account_id"),
         none("published_sites", "refreshed_at"),

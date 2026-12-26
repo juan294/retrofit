@@ -19,7 +19,7 @@ import { useFocusFallback } from "../useFocusFallback";
 import { useHydrated } from "../useHydrated";
 import { buttonState, useOneAtATime } from "../useOneAtATime";
 
-type Answer = { token?: unknown; claim?: Partial<ClaimView>; site?: PublishedView | null };
+type Answer = { error?: unknown; token?: unknown; claim?: Partial<ClaimView>; site?: PublishedView | null };
 
 /** The claim view of an answer, when it carries a whole one. */
 const viewOf = (answer: Answer | null): ClaimView | null => (typeof answer?.claim?.id === "string" && typeof answer.claim.statusText === "string" ? (answer.claim as ClaimView) : null);
@@ -41,6 +41,9 @@ export function ClaimsSection({ claims, options }: { claims: readonly AccountCla
   const { heading, section } = useFocusFallback();
   const [tokens, setTokens] = useState<Record<string, string>>({});
   const [statuses, setStatuses] = useState<Record<string, Status | null>>({});
+  // Start with the first site. A redirect clears the choice until the owner selects a host again.
+  const [choice, setChoice] = useState<ClaimOption | null>();
+  const selected = choice === undefined ? options[0] : choice && options.find(o => o.value === choice.value && o.host === choice.host);
   // The server's claims, with the claims and sites later answers carried; new server data (after a refresh) replaces them.
   const [views, setViews] = useState(claims);
   const [fromServer, setFromServer] = useState(claims);
@@ -61,6 +64,13 @@ export function ClaimsSection({ claims, options }: { claims: readonly AccountCla
       const answer = res.body;
       const view = viewOf(answer);
       const shown: Record<string, Status> = { [key]: status };
+      if (key === "new" && res.status === 409 && answer?.error === "host_changed") {
+        setChoice(null);
+        if (body.source?.startsWith("analysis:")) {
+          shown.new = { ...status, href: `/r/${body.source.slice("analysis:".length)}`, linkText: T.reopen };
+        }
+        router.refresh();
+      }
       // A publish answer (`key` is the claim's id).
       if (answer?.site !== undefined) merge(key, { site: answer.site });
       if (res.ok && view && typeof answer?.token === "string") {
@@ -76,14 +86,16 @@ export function ClaimsSection({ claims, options }: { claims: readonly AccountCla
       } else if (view && key !== "new") {
         merge(view.id, view);
       }
+      if (res.ok && key === "new") setChoice(undefined);
       if (res.ok && (key === "new" || path === "/api/claims/remove")) router.refresh();
       setStatuses((s) => ({ ...s, ...shown }));
     });
 
   function onCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!selected) return;
     const form = new FormData(event.currentTarget);
-    void send("/api/claims", { source: String(form.get("source") ?? ""), method: String(form.get("method") ?? "meta") }, "new");
+    void send("/api/claims", { source: selected.value, expectedHost: selected.host, method: String(form.get("method") ?? "meta") }, "new");
   }
 
   return (
@@ -105,7 +117,8 @@ export function ClaimsSection({ claims, options }: { claims: readonly AccountCla
           <form method="post" action="/api/claims" onSubmit={onCreate} className="fi-claim-form">
             <label className="fi-claim-source">
               <MonoLabel>{T.sourceLabel}</MonoLabel>
-              <Select name="source">
+              <Select name="source" required value={selected?.value ?? ""} onChange={event => setChoice(options.find(o => o.value === event.target.value) ?? null)}>
+                {!selected ? <option value="" disabled>{T.chooseSite}</option> : null}
                 {options.map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
@@ -120,7 +133,7 @@ export function ClaimsSection({ claims, options }: { claims: readonly AccountCla
                 <input type="radio" name="method" value="dns" /> {T.methodDns}
               </label>
             </fieldset>
-            <Button type="submit" display {...buttonState(hydrated, busy !== null)}>
+            <Button type="submit" display {...buttonState(hydrated && !!selected, busy !== null)}>
               {busy === "new" ? T.busy : T.claimButton}
             </Button>
           </form>

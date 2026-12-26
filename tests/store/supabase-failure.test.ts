@@ -29,6 +29,32 @@ afterEach(() => {
   errorLog.mockRestore();
 });
 
+const privateAnalysis = { version: 1, id: "secret-tail", ownerHash: "owner-secret", inputOrigin: "https://private.example.test", jobId: "job-secret", createdAt: 1, expiresAt: 2_000_000_000_000 };
+const terminalJob = { version: 2, id: privateAnalysis.jobId, inputOrigin: privateAnalysis.inputOrigin, status: "failed", step: "failed", createdAt: 1, updatedAt: 2 } as const;
+
+it("rejects malformed commit replies before confirming private registration or completion", async () => {
+  vi.stubGlobal("fetch", async () => Response.json("true"));
+  try {
+    const store = closedStore();
+    await expect(store.registerAnalysis(privateAnalysis, 600)).rejects.toThrow(StoreUnavailable);
+    await expect(store.finishCrawl(terminalJob, "token-xyz", 600)).rejects.toThrow(StoreUnavailable);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps all private job identifiers, owners and lease tokens out of outage logs", async () => {
+  const store = closedStore();
+  await expect(store.registerAnalysis(privateAnalysis, 600)).rejects.toThrow(StoreUnavailable);
+  await expect(store.finishCrawl(terminalJob, "token-xyz", 600)).rejects.toThrow(StoreUnavailable);
+  await expect(store.getPrivateJob(terminalJob.id)).rejects.toThrow(StoreUnavailable);
+  expect(logged()).toHaveLength(3);
+  for (const line of logged()) {
+    expect(line).toContain("[TABLE_FALLBACK] store");
+    expect(line).not.toMatch(/secret|xyz|example/);
+  }
+});
+
 describe("Supabase adapter on a closed port", () => {
   const ops: Array<[string, (s: Store) => Promise<unknown>]> = [
     ["get", (s) => s.get("analysis:secret-tail")],

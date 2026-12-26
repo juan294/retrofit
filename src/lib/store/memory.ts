@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { analysisKey, type Analysis } from "../analysis/record";
+import type { Snapshot } from "../snapshot/types";
+import { jobKey, leaseKey, type CrawlJob } from "../crawl/jobs";
 import { type Clock, type Store, type Versioned, requireNextVersion, requirePositive, systemClock } from "./types";
 
 interface Entry<T> {
@@ -80,7 +83,91 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): Store {
     values.set(key, { value: structuredClone(value), expiresAt: now + ttlSeconds * 1000 });
   }
 
+  type Demand = { depth: number; job?: CrawlJob };
+  const privateKey = (id: string) => `crawl-private:${id}`;
+  const demand = (id: string, now: number) => live(privateKey(id), now) as Entry<Demand> | undefined;
+  const shared = (id: string, now: number) => live(jobKey(id), now)?.value as CrawlJob | undefined;
+
+  // New registrations and joins can follow live public jobs only. Compress old chains on entry.
+  function destination(id: string, now: number, source?: string): CrawlJob | undefined {
+    const seen = new Set<string>();
+    for (;;) {
+      if (id === source || seen.has(id) || seen.size > 3) throw new Error("Invalid crawl join");
+      seen.add(id);
+      const job = shared(id, now);
+      if (job?.status !== "joined") return job;
+      if (!job.joinedTo) throw new Error("Missing crawl destination");
+      id = job.joinedTo;
+    }
+  }
+
+  function retain(job: CrawlJob, expiresAt: number, depth: number) {
+    const terminal = job.status === "ready" || job.status === "failed" || job.status === "joined";
+    values.set(privateKey(job.id), { expiresAt, value: terminal ? { depth, job } : { depth } });
+  }
+
   return {
+    registerAnalysis(analysis, ttlSeconds, adopt = false) {
+      const key = analysisKey(analysis.id);
+      return op("registerAnalysis", key, (now) => {
+        requirePositive(ttlSeconds, "ttlSeconds");
+        const entry = live(key, now);
+        const old = entry?.value as Analysis | undefined;
+        if (!Number.isFinite(analysis.expiresAt) || analysis.expiresAt <= now) return null;
+        if (adopt) {
+          if (!old || old.ownerHash !== analysis.ownerHash) return null;
+          if (old.version !== analysis.version || old.privateHops !== undefined) return structuredClone(old);
+          if (analysis.expiresAt !== old.expiresAt) return null;
+          analysis = old;
+        } else if (old) return null;
+        const job = destination(analysis.jobId, now);
+        if (!job) return null;
+        const record: Analysis = {
+          ...analysis, jobId: job.id, privateHops: 0, version: analysis.version + Number(adopt),
+          ...(job.status === "ready" ? { snapshot: job.snapshot as Snapshot, score: job.score, readyAt: job.updatedAt } : {}),
+          ...(job.status === "failed" ? { jobFailure: job.failure } : {}),
+        };
+        if (entry) entry.value = structuredClone(record);
+        else write(key, record, ttlSeconds, now);
+        if (job.status === "queued" || job.status === "crawling") {
+          const prior = demand(job.id, now);
+          retain(job, Math.max(analysis.expiresAt, prior?.expiresAt ?? 0), prior?.value.depth ?? 0);
+        }
+        return structuredClone(record);
+      });
+    },
+
+    finishCrawl(next, token, ttlSeconds) {
+      const key = jobKey(next.id);
+      return op("finishCrawl", key, (now) => {
+        requirePositive(ttlSeconds, "ttlSeconds");
+        const current = shared(next.id, now);
+        if (current?.status !== "crawling" || next.version !== current.version + 1 || liveLease(leaseKey(next.id), now)?.token !== token) return false;
+        const pending = demand(next.id, now);
+        let result = next;
+        if (next.status === "joined") {
+          const target = next.joinedTo && destination(next.joinedTo, now, next.id);
+          if (!target || (pending && pending.value.depth >= 3)) throw new Error("Invalid crawl join");
+          result = { ...next, joinedTo: target.id };
+          if (pending) {
+            const prior = demand(target.id, now);
+            retain(target, Math.max(pending.expiresAt, prior?.expiresAt ?? 0), Math.max(pending.value.depth + 1, prior?.value.depth ?? 0));
+          }
+        } else if (next.status !== "ready" && next.status !== "failed") throw new Error("Not a terminal job");
+        const copy = structuredClone(result);
+        values.set(key, { value: copy, expiresAt: now + ttlSeconds * 1000 });
+        if (pending) retain(copy, pending.expiresAt, pending.value.depth);
+        return true;
+      });
+    },
+
+    getPrivateJob<S, R>(id: string) {
+      return op("getPrivateJob", jobKey(id), (now) => {
+        const job = shared(id, now) ?? demand(id, now)?.value.job;
+        return job ? structuredClone(job) as CrawlJob<S, R> : null;
+      });
+    },
+
     get<T>(key: string) {
       return op("get", key, (now) => {
         const entry = live(key, now);

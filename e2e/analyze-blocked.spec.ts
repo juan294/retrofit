@@ -124,6 +124,6 @@ test("an untimed daily limit on a joined job does not invite an immediate retry"
     status: "failed", step: "failed", scoreReady: false, report: null, bundleReady: false,
     failure: { code: "daily_limit", message: "Try again tomorrow." },
   } }));
-  await analyzeFixture(page, "bakery.fixture.test", (p) => p.getByText("Try again tomorrow."));
+  await analyzeFixture(page, "blocked.fixture.test", (p) => p.getByText("Try again tomorrow."));
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
 });

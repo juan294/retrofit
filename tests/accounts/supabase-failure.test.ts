@@ -42,6 +42,23 @@ it("a malformed acknowledgement is never a confirmed rollback", async () => {
   }
 });
 
+it("reports a missing private-results migration using only a read with no job ID", async () => {
+  const probes: unknown[] = [];
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    if (String(input).endsWith("/rpc/store_get_private_job")) {
+      probes.push(JSON.parse(String(init?.body)));
+      return Response.json({ code: "PGRST202" }, { status: 404 });
+    }
+    return Response.json(String(input).endsWith("/rpc/account_session") ? true : []);
+  });
+  try {
+    await expect(closed().checkReady()).rejects.toMatchObject({ operation: "checkReady", code: "PGRST202" });
+    expect(probes).toEqual([{ p_id: null }]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 describe("Supabase AccountData on a closed port", () => {
   const ops: Array<[string, (d: AccountData) => Promise<unknown>]> = [
     ["addNotifySignup", (d) => d.addNotifySignup(EMAIL, true)],

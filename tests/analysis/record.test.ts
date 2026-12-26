@@ -14,6 +14,7 @@ describe("readAnalysisView", () => {
   it("both concurrent readers of a ready job get its copied score", async () => {
     const store = createMemoryStore({ clock });
     const deps = { store, config, clock };
+    await store.set(jobKey("ready-job"), { version: 1, id: "ready-job", status: "queued" }, 600);
     const analysis = await createAnalysis(deps, { ownerHash: "owner", jobId: "ready-job", inputOrigin: "https://example.test" });
     await store.set(
       jobKey("ready-job"),

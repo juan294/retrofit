@@ -63,7 +63,10 @@ export function newJobId(): string {
 }
 
 export async function getJob<S, R>(store: Store, id: string): Promise<CrawlJob<S, R> | null> {
-  const job = await store.get<CrawlJob<S, R>>(jobKey(id));
+  return checkedJob(await store.get<CrawlJob<S, R>>(jobKey(id)));
+}
+
+function checkedJob<S, R>(job: CrawlJob<S, R> | null): CrawlJob<S, R> | null {
   if (job?.status !== "ready") return job;
   const failure = legacyHomeFailure(job.snapshot, job.updatedAt);
   return failure ? { ...job, status: "failed", step: "failed", failure, snapshot: undefined, score: undefined } : job;
@@ -108,8 +111,10 @@ export function isQueueExpired(job: CrawlJob, config: Config, now: number): bool
  * When another reader wins the race to mark the job failed, the locally
  * computed failed state is returned without a second read.
  */
-export async function readJobMarkingStale<S, R>(deps: JobDeps, id: string, o: { followJoins?: boolean } = {}): Promise<CrawlJob<S, R> | null> {
-  const job = o.followJoins === false ? await getJob<S, R>(deps.store, id) : await resolveJob<S, R>(deps.store, id);
+export async function readJobMarkingStale<S, R>(deps: JobDeps, id: string, o: { followJoins?: boolean; privateResult?: boolean } = {}): Promise<CrawlJob<S, R> | null> {
+  const job = o.privateResult
+    ? checkedJob(await deps.store.getPrivateJob<S, R>(id))
+    : o.followJoins === false ? await getJob<S, R>(deps.store, id) : await resolveJob<S, R>(deps.store, id);
   if (!job) return null;
   const now = deps.clock();
   if (isStale(job, deps.config, now)) {

@@ -2,7 +2,7 @@ import type { Store } from "./types";
 
 export interface CountingStore {
   readonly store: Store;
-  /** Number of `get` calls on keys that match the filter. */
+  /** Number of key and private job reads on keys that match the filter. */
   reads(): number;
   /** Number of calls to any Store operation, whatever the key. */
   operations(): number;
@@ -25,6 +25,7 @@ export function countReads(store: Store, keyFilter: (key: string) => boolean = (
       return (...args: unknown[]) => {
         calls[prop] = (calls[prop] ?? 0) + 1;
         if (prop === "get" && keyFilter(args[0] as string)) reads++;
+        if (prop === "getPrivateJob" && keyFilter(`crawl-job:${args[0]}`)) reads++;
         return (value as (...a: unknown[]) => unknown).apply(target, args);
       };
     },

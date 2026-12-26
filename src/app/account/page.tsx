@@ -65,7 +65,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       billing = plan;
       reports = saved;
       claims = accountClaimViews(held, published, deps.config);
-      options = claimOptions(analyses, saved, held);
+      options = claimOptions(analyses, saved, held, deps.clock());
     }
   } catch (e) {
     console.error("GET /account failed:", e instanceof Error ? e.name : "unknown error");

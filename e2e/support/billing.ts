@@ -75,7 +75,7 @@ export async function billingStates(page: Page, label: string, check: (texts: Re
   await page.route(RESULT_POLL, (route) => route.fulfill({
     json: { status: "failed", step: "failed", scoreReady: false, failure: { code: "crawl_error", message: visitorTexts.crawlError }, report: null, bundleReady: false },
   }), { times: 1 });
-  await analyzeFixture(page, BILLING_HOST, (p) => p.getByRole("button", { name: "Retry" }));
+  await analyzeFixture(page, "blocked.fixture.test", (p) => p.getByRole("button", { name: "Retry" }));
   await mockFreeLimit(page);
   await page.getByRole("button", { name: "Retry" }).click();
   await check({ retryLimit: page.getByText(visitorTexts.freeLimit), signIn: page.getByRole("button", { name: "Email me a sign-in link" }) });

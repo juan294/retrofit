@@ -61,11 +61,31 @@ describe("the scored host", () => {
     const { id } = a;
     await indexAccountAnalyses(d, TEST_ACCOUNT.userId, [a]);
     expect(await hostOfSource(d, TEST_ACCOUNT.userId, { kind: "analysis", id })).toBe("www.shop.example.com");
-    const options = claimOptions(await listAccountAnalyses(d, TEST_ACCOUNT.userId, CLAIM_RECENT_ANALYSES), [], []);
+    const options = claimOptions(await listAccountAnalyses(d, TEST_ACCOUNT.userId, CLAIM_RECENT_ANALYSES), [], [], d.clock());
     expect(options.map((o) => o.label)).toEqual(["www.shop.example.com (recent analysis)"]);
     // Before the score exists, the typed origin's host is all there is.
     await storeAnalysis(d, { ...a, snapshot: undefined });
     expect(await hostOfSource(d, TEST_ACCOUNT.userId, { kind: "analysis", id })).toBe("shop.example.com");
+  });
+
+  it("replaces an expired choice with the saved report for that host, without opening the analysis", async () => {
+    const clock = fakeClock();
+    const reads: string[] = [];
+    const d = testDeps({ clock: clock.clock, instrument: (op, key) => { if (op === "get") reads.push(key); } });
+    const accountId = TEST_ACCOUNT.userId;
+    const host = "shop.example.com";
+    const a = await storeAnalysis(d, { inputOrigin: `https://${host}`, accountId });
+    await indexAccountAnalyses(d, accountId, [a]);
+    await d.accounts.saveReport(accountId, { host, report: { status: "ready", host }, fetchedAt: new Date(clock.now()).toISOString() });
+    const reports = await d.accounts.listSavedReports(accountId);
+    const choices = async () => claimOptions(await listAccountAnalyses(d, accountId, 10), reports, [], d.clock());
+    clock.set(a.expiresAt - 1);
+    reads.length = 0;
+    expect(await choices()).toMatchObject([{ value: `analysis:${a.id}` }]);
+    clock.advance(1);
+    expect(await choices()).toMatchObject([{ value: `report:${reports[0]!.id}`, host }]);
+    expect(reads).toEqual([`account-analyses:${accountId}`, `account-analyses:${accountId}`]);
+    expect(await hostOfSource(d, accountId, { kind: "analysis", id: a.id })).toBeNull();
   });
 });
 
@@ -155,8 +175,9 @@ describe("the account's analyses", () => {
     const report = (host: string) => ({ host, report: { status: "ready", host }, fetchedAt: "2026-11-23T10:00:00.000Z" });
     for (const host of ["b.example.com", "c.example.com"]) await d.accounts.saveReport(TEST_ACCOUNT.userId, report(host));
     await d.accounts.createClaim(TEST_ACCOUNT.userId, { host: "b.example.com", method: "dns", tokenHash: sha256Hex("t") });
-    const options = claimOptions(await listAccountAnalyses(d, TEST_ACCOUNT.userId, CLAIM_RECENT_ANALYSES), await d.accounts.listSavedReports(TEST_ACCOUNT.userId), await d.accounts.listClaims(TEST_ACCOUNT.userId));
+    const options = claimOptions(await listAccountAnalyses(d, TEST_ACCOUNT.userId, CLAIM_RECENT_ANALYSES), await d.accounts.listSavedReports(TEST_ACCOUNT.userId), await d.accounts.listClaims(TEST_ACCOUNT.userId), d.clock());
     expect(options.map((o) => o.label)).toEqual(["a.example.com (recent analysis)", "c.example.com (saved report)"]);
+    expect(options.map((o) => o.host)).toEqual(["a.example.com", "c.example.com"]);
     expect(options[0]?.value).toMatch(/^analysis:[0-9a-f]{32}$/);
     expect(options[1]?.value).toMatch(/^report:[0-9a-f-]{36}$/);
   });

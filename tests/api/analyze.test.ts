@@ -157,7 +157,7 @@ describe("GET /api/analyze/[id]", () => {
   // Fails if the status route reads the store more than once for the analysis and once for its job.
   it("makes one store read for the analysis and one for its job", async () => {
     let gets: string[] = [];
-    const d = testDeps({ instrument: (op, key) => void (op === "get" && gets.push(key)) });
+    const d = testDeps({ instrument: (op, key) => void ((op === "get" || op === "getPrivateJob") && gets.push(key)) });
     await holdAllSlots(d);
     const res = await handleAnalyze(analyzeRequest({ url: "https://bakery.example.com" }), d);
     const { id } = (await res.json()) as { id: string };
@@ -328,7 +328,7 @@ describe("review fixes", () => {
   // the analysis to the joined job so the next read is 2 reads.
   it("reports a joined job as running without following it, then reads the joined job next time", async () => {
     let gets: string[] = [];
-    const d = testDeps({ instrument: (op, key) => void (op === "get" && gets.push(key.split(":")[0] as string)) });
+    const d = testDeps({ instrument: (op, key) => void ((op === "get" || op === "getPrivateJob") && gets.push(key.split(":")[0] as string)) });
     await holdAllSlots(d);
     const res = await handleAnalyze(analyzeRequest({ url: "https://converge-a.example.com" }), d);
     const cookie = cookieFrom(res);
@@ -380,7 +380,7 @@ describe("review fixes", () => {
   it("does not re-read the job after losing the race to mark it stale", async () => {
     const fc = fakeClock();
     let gets = 0;
-    const d = testDeps({ clock: fc.clock, instrument: (op, key) => void (op === "get" && key.startsWith("crawl-job:") && gets++) });
+    const d = testDeps({ clock: fc.clock, instrument: (op, key) => void ((op === "get" || op === "getPrivateJob") && key.startsWith("crawl-job:") && gets++) });
     await holdAllSlots(d);
     const res = await handleAnalyze(analyzeRequest({ url: "https://slow.example.com" }), d);
     const cookie = cookieFrom(res);

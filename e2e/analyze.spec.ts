@@ -1,13 +1,14 @@
 import { test, expect } from "./fixtures/csp";
 import { newEmail, signIn } from "./support/account";
 import { analyzeFixture, RESULT_POLL, recordAnalysisRequests } from "./support/agent";
+import { RETROFIT_ORIGIN } from "./support/extra-requests";
 import { setClockOffset } from "./support/claims";
 import { BAKERY_REQUEST_COUNT, fixtureOrigin } from "./support/global-setup";
 import { setOutage } from "./support/publish";
 
 test("a visitor pastes the bakery URL, sees progress, then the score and evidence", async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("Your website address").fill(fixtureOrigin("bakery.fixture.test"));
+  await page.getByLabel("Your website address").fill(fixtureOrigin("progress.fixture.test"));
   await page.getByRole("button", { name: "Score my site" }).click();
   await expect(page).toHaveURL(/\/r\/[0-9a-f]{32}$/);
   await expect(page.getByTestId("analysis-progress")).toBeVisible();
@@ -52,24 +53,19 @@ test("a parsed 503 on the first poll recovers a pending report on the same ID", 
     await release.promise;
     await route.fulfill({ status: 503, json: { error: "unavailable", message: "Retrofit is having trouble. Try again in a few minutes." } });
   }, { times: 1 });
-  const id = await analyzeFixture(page, "bakery.fixture.test", (p) => p.getByTestId("analysis-progress"));
+  const id = await analyzeFixture(page, "recover.fixture.test", (p) => p.getByTestId("analysis-progress"));
   release.resolve();
   await expect(page.getByTestId("score-total")).toHaveText("62", { timeout: 15_000 });
   await expect(page).toHaveURL(`/r/${id}`);
   await expect(page.getByRole("status").filter({ hasText: "The report is ready." })).toHaveCount(1);
-  expect(starts).toEqual([fixtureOrigin("bakery.fixture.test")]);
+  expect(starts).toEqual([fixtureOrigin("recover.fixture.test")]);
   expect(reads.length).toBeGreaterThanOrEqual(2);
   expect(new Set(reads)).toEqual(new Set([`/api/analyze/${id}?include=result`]));
 });
 
 test("after 30 seconds offline Resume reads the pending ID once without starting another crawl", async ({ page, context, request }) => {
   test.setTimeout(60_000);
-  // Warm the public crawl only. The visitor still needs to read a fresh analysis to copy the score.
-  const site = fixtureOrigin("bakery.fixture.test");
-  const score = await request.get(`/api/score?url=${encodeURIComponent(site)}`);
-  expect(await score.json()).toMatchObject({ status: "ready", score: 62 });
-  const before = await (await request.get(BAKERY_REQUEST_COUNT)).json();
-  expect(before).toBeGreaterThan(0);
+  const site = fixtureOrigin("offline.fixture.test");
   const { starts, reads } = recordAnalysisRequests(page);
   await page.clock.install();
   const firstFailure = page.waitForEvent("requestfailed", (r) => RESULT_POLL.test(r.url()));
@@ -78,12 +74,18 @@ test("after 30 seconds offline Resume reads the pending ID once without starting
     await route.abort("internetdisconnected");
   }, { times: 1 });
   const resume = page.getByRole("button", { name: "Resume", exact: true });
-  const id = await analyzeFixture(page, "bakery.fixture.test", (p) => p.getByTestId("analysis-progress"));
+  const id = await analyzeFixture(page, "offline.fixture.test", (p) => p.getByTestId("analysis-progress"));
   await firstFailure;
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
   await page.clock.fastForward(30_000);
   await expect(resume).toBeVisible();
   await expect(page.getByTestId("score-total")).toHaveCount(0);
+  // Wait for this crawl to finish without touching the visitor's private record.
+  const score = await request.get(`/api/score?url=${encodeURIComponent(site)}`);
+  expect(await score.json()).toMatchObject({ status: "ready", score: 62 });
+  const count = BAKERY_REQUEST_COUNT + "?host=offline.fixture.test";
+  const before = await (await request.get(count)).json();
+  expect(before).toBeGreaterThan(0);
   const pausedAt = reads.length;
   await context.setOffline(false);
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -94,7 +96,7 @@ test("after 30 seconds offline Resume reads the pending ID once without starting
   await expect(page).toHaveURL(`/r/${id}`);
   expect(reads).toEqual(Array(pausedAt + 1).fill(`/api/analyze/${id}?include=result`));
   expect(starts).toEqual([site]);
-  expect(await (await request.get(BAKERY_REQUEST_COUNT)).json()).toBe(before);
+  expect(await (await request.get(count)).json()).toBe(before);
 });
 
 test("going back during a poll cancels the outstanding request", async ({ page }) => {
@@ -105,7 +107,7 @@ test("going back during a poll cancels the outstanding request", async ({ page }
     await release.promise;
     await route.continue();
   }, { times: 1 });
-  const id = await analyzeFixture(page, "bakery.fixture.test", (p) => p.getByTestId("analysis-progress"));
+  const id = await analyzeFixture(page, "cancel.fixture.test", (p) => p.getByTestId("analysis-progress"));
   const poll = await pending;
   const aborted = page.waitForEvent("requestfailed", (r) => r === poll);
   try {
@@ -118,7 +120,7 @@ test("going back during a poll cancels the outstanding request", async ({ page }
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page).toHaveURL("/");
   expect(reads).toEqual([`/api/analyze/${id}?include=result`]);
-  expect(starts).toEqual([fixtureOrigin("bakery.fixture.test")]);
+  expect(starts).toEqual([fixtureOrigin("cancel.fixture.test")]);
 });
 
 test("an expired copy gives the owner an explicit new start and no private actions", async ({ page }) => {
@@ -163,9 +165,9 @@ test("Retry reopens the same URL after an account read outage without exposing i
 
 test("the scan fills a phone screen, respects reduced motion and gives way to the report", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  // Hold the first status read so even a cached score exercises the initial view.
+  // Hold the first status read on an uncached host to exercise the initial view.
   await page.goto("/");
-  await page.getByLabel("Your website address").fill(fixtureOrigin("bakery.fixture.test"));
+  await page.getByLabel("Your website address").fill(fixtureOrigin("phone.fixture.test"));
   const resume = Promise.withResolvers<void>();
   await page.route(RESULT_POLL, async (route) => {
     await resume.promise;
@@ -200,7 +202,7 @@ test("the knowledge graph labels observed crawler steps and keeps the active nod
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await page.getByLabel("Your website address").fill(fixtureOrigin("bakery.fixture.test"));
+  await page.getByLabel("Your website address").fill(fixtureOrigin("map.fixture.test"));
   let step = "queued";
   await page.route(RESULT_POLL, (route) =>
     route.fulfill({ json: { status: step === "queued" ? "queued" : "crawling", step, scoreReady: false, report: null, bundleReady: false } }),
@@ -269,7 +271,7 @@ test("a counting refusal cannot renew the three starts on a new report ID", asyn
   await page.route(RESULT_POLL, (route) => route.fulfill({ json: {
     status: "failed", step: "failed", scoreReady: false, report: null, bundleReady: false, failure: { code: "counting", ...refusal },
   } }));
-  await analyzeFixture(page, "bakery.fixture.test", (p) => p.getByText("Analysis stopped", { exact: true }));
+  await analyzeFixture(page, "blocked.fixture.test", (p) => p.getByText("Analysis stopped", { exact: true }));
   await expect.poll(() => new Set(reads).size).toBe(2);
   await expect(page.getByText(/Still counting|Please wait/)).toBeVisible();
   expect(starts).toHaveLength(3);
@@ -279,4 +281,34 @@ test("a counting refusal cannot renew the three starts on a new report ID", asyn
   await expect(retry).toBeDisabled();
   await expect(retry).toBeEnabled();
   expect(starts).toHaveLength(4);
+});
+
+test("the first private read on day six restores the original result without another crawl", async ({ page, request }) => {
+  const url = fixtureOrigin("absence.fixture.test");
+  const started = await page.request.post("/api/analyze", { data: { url }, headers: { origin: RETROFIT_ORIGIN } });
+  expect(started.status()).toBe(200);
+  const { id } = await started.json();
+  const response = await request.get(`/api/score?url=${encodeURIComponent(url)}`);
+  const original = await response.json();
+  expect(original).toMatchObject({ status: "ready", score: 62 });
+  const count = BAKERY_REQUEST_COUNT + "?host=absence.fixture.test";
+  const before = await (await request.get(count)).json();
+  expect(before).toBeGreaterThan(0);
+  const { starts, reads } = recordAnalysisRequests(page);
+  try {
+    // This advances the analysis clock. The retention and database tests also expire the Store rows.
+    await setClockOffset(request, 6 * 86_400_000);
+    await page.goto(`/r/${id}`);
+    await expect(page.getByTestId("score-total")).toHaveText("62");
+    await expect(page.getByTestId("preview-label")).toContainText(original.fetchedAt.slice(0, 10));
+    expect(reads).toEqual([`/api/analyze/${id}?include=result`]);
+    await page.reload();
+    await expect(page.getByTestId("score-total")).toHaveText("62");
+    await expect(page.getByTestId("own-key")).toBeAttached();
+    expect(starts).toHaveLength(0);
+    expect(reads).toHaveLength(1);
+    expect(await (await request.get(count)).json()).toBe(before);
+  } finally {
+    await setClockOffset(request, 0);
+  }
 });

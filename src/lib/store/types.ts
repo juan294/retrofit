@@ -1,3 +1,6 @@
+import type { Analysis } from "../analysis/record";
+import type { CrawlJob } from "../crawl/jobs";
+
 /**
  * Store contract shared by the memory adapter (tests, local development) and the
  * Supabase adapter (production, Phase 7). Every operation is async and atomic.
@@ -17,6 +20,13 @@ export interface LeasedClaim {
 }
 
 export interface Store {
+  /** Register against the live public job, or upgrade a versioned pending record. */
+  registerAnalysis(analysis: Analysis, ttlSeconds: number, adopt?: boolean): Promise<Analysis | null>;
+  /** Commit the worker's terminal transition and any demanded result under the same lease. */
+  finishCrawl(next: CrawlJob, token: string, ttlSeconds: number): Promise<boolean>;
+  /** Owner-authorized read of one job or its still-live private result. */
+  getPrivateJob<S, R>(id: string): Promise<CrawlJob<S, R> | null>;
+
   get<T = unknown>(key: string): Promise<T | null>;
   set<T = unknown>(key: string, value: T, ttlSeconds: number): Promise<void>;
   delete(key: string): Promise<void>;

@@ -23,6 +23,9 @@ export interface Analysis<R = unknown> {
    */
   readonly accountId?: string;
   readonly jobId: string;
+  /** Absent on analyses created before private result registration. */
+  readonly privateHops?: number;
+  readonly jobFailure?: CrawlFailure;
   readonly inputOrigin: string;
   readonly createdAt: number;
   /** createdAt + ANALYSIS_TTL_S. */
@@ -81,8 +84,18 @@ export async function createAnalysis(
     createdAt: now,
     expiresAt: now + deps.config.analysisTtlS * 1000,
   };
-  await deps.store.set(analysisKey(analysis.id), analysis, storeTtl(analysis, now));
-  return analysis;
+  let registered: Analysis | null;
+  try {
+    registered = await deps.store.registerAnalysis(analysis, storeTtl(analysis, now));
+  } catch (error) {
+    // Registration may have committed. Verify this exact private ID before acknowledging it.
+    registered = await getAnalysis(deps.store, analysis.id);
+    if (!registered || registered.id !== analysis.id || registered.ownerHash !== analysis.ownerHash
+      || registered.accountId !== analysis.accountId || registered.inputOrigin !== analysis.inputOrigin
+      || registered.expiresAt !== analysis.expiresAt) throw error;
+  }
+  if (!registered) throw new Error("Analysis registration failed");
+  return registered;
 }
 
 export async function getAnalysis<R = unknown>(store: Store, id: string): Promise<Analysis<R> | null> {
@@ -117,6 +130,7 @@ export function copiedView<R>(analysis: Analysis<R>, now: number): AnalysisView<
   if (isExpired(analysis, now)) {
     return { status: "expired", step: "expired", failure: { code: "expired", message: visitorTexts.expired(new Date(analysis.expiresAt)) }, analysis };
   }
+  if (analysis.jobFailure) return { status: "failed", step: "failed", failure: failureView(analysis.jobFailure), analysis };
   if (analysis.snapshot !== undefined) {
     const failure = legacyHomeFailure(analysis.snapshot, analysis.readyAt ?? analysis.createdAt);
     if (failure) return { status: "failed", step: "failed", failure: failureView(failure), analysis };
@@ -126,52 +140,69 @@ export function copiedView<R>(analysis: Analysis<R>, now: number): AnalysisView<
   return null;
 }
 
-/**
- * The visitor's view of an analysis. Reads the job exactly once (through
- * readJobMarkingStale without following joins, which marks a stale job failed).
- * A `joined` job is reported as running (step "joined") and the analysis moves
- * to the job it joined, so the next read is again one analysis and one job read.
- * When the job is ready, the analysis copies its snapshot and score, so later
- * reads need no job read at all. A reader that loses the compare-and-set of
- * that copy answers with the same copy, so a ready view always carries the
- * score.
- */
-export async function readAnalysisView<R>(deps: JobDeps, analysis: Analysis<R>): Promise<AnalysisView<R>> {
+/** A poll reads at most one job. A one-shot reader follows the same bounded chain to completion. */
+export async function readAnalysisView<R>(
+  deps: JobDeps, analysis: Analysis<R>, options: { singleHop?: boolean } = {},
+): Promise<AnalysisView<R>> {
   const now = deps.clock();
   const copy = copiedView(analysis, now);
   if (copy) return copy;
+  const missing = (): AnalysisView<R> => copiedView(analysis, deps.clock()) ?? ({
+    status: "failed", step: "failed", failure: { code: "stale", message: "This result is no longer available. Start a new analysis." }, analysis,
+  });
 
-  const job = await readJobMarkingStale<Snapshot, R>(deps, analysis.jobId, { followJoins: false });
-  if (!job) {
-    // The job left the store before this analysis copied it (no read for over a day).
-    return { status: "failed", step: "failed", failure: failureView({ code: "stale", message: "" }), analysis };
-  }
-
-  const joinedTo = job.status === "joined" ? job.joinedTo : undefined;
+  // Sign-in can win the first legacy upgrade. Retry once with the attached account intact.
   let current = analysis;
-  if (job.status === "ready" || joinedTo) {
-    const next: Analysis<R> = {
-      ...analysis,
-      version: analysis.version + 1,
-      jobId: joinedTo ?? job.id,
-      ...(job.status === "ready" ? { snapshot: job.snapshot, score: job.score, readyAt: job.updatedAt } : {}),
-    };
-    // A lost compare-and-set means another reader (a second tab) copied first, or sign-in attached
-    // the analysis to an account in between (owner.ts). Ready and joined jobs no longer change, so
-    // the copy is the same either way: answer with `next`, with no extra read. After an attach the
-    // next read copies again onto the attached record.
-    await deps.store.compareAndSet(analysisKey(analysis.id), analysis, next, storeTtl(next, now));
-    current = next;
-    // The scored host is known now. It can differ from the typed one (a redirect), so the account's
-    // list entry follows it; a failure costs only that entry's host, so it is logged.
-    if (job.status === "ready" && next.accountId) {
-      await setAccountAnalysisHost(deps.store, next.accountId, next.id, analysisHost(next), accountListTtl(deps.config)).catch((e: unknown) => {
-        console.error("Account analysis host failed:", e instanceof Error ? e.name : "unknown error");
-      });
+  for (let attempt = 0; current.privateHops === undefined; attempt++) {
+    if (attempt === 2) throw new Error("Analysis changed during registration");
+    const adopted = await deps.store.registerAnalysis(current, storeTtl(current, now), true) as Analysis<R> | null;
+    if (!adopted) return missing();
+    current = adopted;
+    const complete = copiedView(current, deps.clock());
+    if (complete) {
+      if (complete.status === "ready") await updateHost(deps, current);
+      return copiedView(current, deps.clock()) ?? missing();
     }
   }
-  if (joinedTo) return { status: "crawling", step: "joined", analysis: current };
-  return { ...viewOfJob(job, deps.config, now), analysis: current };
+
+  for (;;) {
+    const job = await readJobMarkingStale<Snapshot, R>(deps, current.jobId, { privateResult: true });
+    const readAt = deps.clock();
+    const expired = copiedView(current, readAt);
+    if (expired) return expired;
+    if (!job) return missing();
+    if (job.status !== "joined" && job.status !== "ready") return { ...viewOfJob(job, deps.config, readAt), analysis: current };
+    const hops = current.privateHops ?? 0;
+    if (job.status === "joined" && (!job.joinedTo || hops >= 3)) return missing();
+    // A one-shot reader writes only the final copy. An intermediate CAS could lose to
+    // sign-in and make a later hop overwrite the account with a version it never stored.
+    if (job.status === "joined" && !options.singleHop) {
+      current = { ...current, jobId: job.joinedTo!, privateHops: hops + 1 };
+      continue;
+    }
+    const next: Analysis<R> = {
+      ...current,
+      version: current.version + 1,
+      ...(job.status === "ready"
+        ? { snapshot: job.snapshot, score: job.score, readyAt: job.updatedAt }
+        : { jobId: job.joinedTo!, privateHops: hops + 1 }),
+    };
+    // A competing copy or account attachment wins the stored fields. The terminal result is immutable.
+    await deps.store.compareAndSet(analysisKey(current.id), current, next, storeTtl(next, deps.clock()));
+    current = next;
+    if (job.status === "ready") {
+      await updateHost(deps, current);
+      return copiedView(current, deps.clock()) ?? missing();
+    }
+    return copiedView(current, deps.clock()) ?? { status: "crawling", step: "joined", analysis: current };
+  }
+}
+
+async function updateHost(deps: JobDeps, analysis: Analysis) {
+  if (!analysis.accountId) return;
+  await setAccountAnalysisHost(deps.store, analysis.accountId, analysis.id, analysisHost(analysis), accountListTtl(deps.config)).catch((e: unknown) => {
+    console.error("Account analysis host failed:", e instanceof Error ? e.name : "unknown error");
+  });
 }
 
 function viewOfJob(job: CrawlJob, config: Config, now: number): Omit<AnalysisView, "analysis"> {

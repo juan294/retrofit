@@ -1,3 +1,5 @@
+import type { Analysis } from "@/lib/analysis/record";
+import type { CrawlJob } from "@/lib/crawl/jobs";
 import { serviceCall, serviceClient, ServiceUnavailable, type ServiceClientOptions, type ServiceClientSource } from "@/lib/supabase/client";
 import { type LeasedClaim, type Store, type Versioned, requireNextVersion, requirePositive } from "./types";
 
@@ -38,6 +40,40 @@ export function createSupabaseStore(source: ServiceClientSource): Store & Requir
   }
 
   return {
+    async registerAnalysis(analysis, ttlSeconds, adopt = false) {
+      requirePositive(ttlSeconds, "ttlSeconds");
+      const record = await call<Analysis | null>("registerAnalysis", "analysis", "store_register_analysis", {
+        p_analysis: analysis,
+        p_ttl_seconds: ttlSeconds,
+        p_adopt: adopt,
+      });
+      // Adoption may lose to an account attachment. The visitor and lifetime never change.
+      if (record !== null && (record.id !== analysis.id || record.ownerHash !== analysis.ownerHash
+        || record.inputOrigin !== analysis.inputOrigin || record.createdAt !== analysis.createdAt || record.expiresAt !== analysis.expiresAt
+        || !record.jobId || !Number.isInteger(record.version)
+        || (!adopt && (record.accountId !== analysis.accountId || record.privateHops !== 0 || record.version !== analysis.version)))) {
+        throw new StoreUnavailable("registerAnalysis", "bad_outcome");
+      }
+      return record;
+    },
+
+    async finishCrawl(next, token, ttlSeconds) {
+      requirePositive(ttlSeconds, "ttlSeconds");
+      const committed = await call<boolean>("finishCrawl", "crawl-job", "store_finish_crawl", {
+        p_next: next,
+        p_token: token,
+        p_ttl_seconds: ttlSeconds,
+      });
+      if (typeof committed !== "boolean") throw new StoreUnavailable("finishCrawl", "bad_outcome");
+      return committed;
+    },
+
+    async getPrivateJob<S, R>(id: string) {
+      const job = await call<CrawlJob<S, R> | null>("getPrivateJob", "crawl-job", "store_get_private_job", { p_id: id });
+      if (job !== null && job.id !== id) throw new StoreUnavailable("getPrivateJob", "bad_outcome");
+      return job;
+    },
+
     async get<T>(key: string) {
       return call<T | null>("get", key, "store_get", { p_key: key });
     },

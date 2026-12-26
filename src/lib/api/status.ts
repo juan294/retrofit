@@ -58,7 +58,7 @@ export async function handleAnalysisStatus(request: Request, deps: ServerDeps, i
     const dispatch = dispatchQueued(dispatchDeps, { startedAt: dispatchDeps.clock() });
     dispatchDeps.waitUntil(dispatch);
     measure?.onDispatch(dispatch);
-    const view = await readAnalysisView(deps, analysis);
+    const view = await readAnalysisView(deps, analysis, { singleHop: true });
     const body = compact(view);
     if (new URL(request.url).searchParams.get("include") !== "result") return json(200, body);
     return json(200, { ...body, ...fullResult(view, deps.config) });

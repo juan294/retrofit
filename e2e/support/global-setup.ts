@@ -69,6 +69,9 @@ export default async function globalSetup() {
   const server = await serveSites(
     () => ({
       "bakery.fixture.test": bakery,
+      // Tests of pending reads need a host whose ready job has not already been copied at start.
+      ...Object.fromEntries(["progress", "recover", "offline", "cancel", "phone", "map", "absence", "free-retry"]
+        .map((name) => [`${name}.fixture.test`, bakery])),
       "blocked.fixture.test": blocked,
       "document.fixture.test": { "/": { headers: { "content-type": "text/plain" }, body: "Plain text home page" } },
       "retry.fixture.test": bakery,
@@ -78,6 +81,8 @@ export default async function globalSetup() {
       "hostile.fixture.test": hostile,
       "agentified.fixture.test": agentified,
       "claim.fixture.test": bakery,
+      "claim-redirect.fixture.test": { ...bakery, "/": { status: 302, headers: { location: fixtureOrigin("claim-final.fixture.test") }, body: "" } },
+      "claim-final.fixture.test": bakery,
       "flaky.fixture.test": bakery,
       "plain.fixture.test": bakery,
       // Analyzed only after BILLING_START (billing.spec.ts and its layout checks move the server clock there).
@@ -88,8 +93,9 @@ export default async function globalSetup() {
       ...claims,
       "127.0.0.1": {
         ...claims["127.0.0.1"],
-        "/bakery-requests": (_req, res): void => {
-          const count = server.requests.filter(({ host }) => host === "bakery.fixture.test").length;
+        "/bakery-requests": (req, res): void => {
+          const site = new URL(req.url!, "http://127.0.0.1").searchParams.get("host") ?? "bakery.fixture.test";
+          const count = server.requests.filter(({ host }) => host === site).length;
           res.writeHead(200, { "content-type": "application/json" }).end(String(count));
         },
       },

@@ -59,3 +59,38 @@ The simplification pass kept the existing start controller, retry deadline, repo
 `review3` blocked a fourth automatic start across report IDs, an early start despite a longer server wait, malformed timestamps, contradictory transitions, an unavailable Retry after a timed limit and an invalid expiry check. The lead reproduced all four POSTs at `e2e/analyze.spec.ts:260-281`. Only the latest successful start in this tab can use the action's remaining allowance. A new explicit action gets its own three attempts. A later review caught immediate Retry for an untimed daily limit. The repair at `src/components/analysis/AnalysisView.tsx:162-174` requires a valid time for a limit. The reviewer approved the updated tree. The first legacy fixture import lacked the JSON attribute. The repaired browser run passed. All attempts are retained under `p3/`.
 
 The 30-second disconnection uses real Chromium offline mode with a controlled browser clock. The large v1 browser refusal is injected. The matching server eligibility test uses the real formatter. A cold browser without a connection still needs the network to reopen the URL. Compare the exact build with `p3/baseline.ndjson` after the gate and before Phase 4.
+
+Phase 3 passed all 15 local checks at `e61ba062bf587bc921e884e63494e8b9f4311efd`. The analyzer accepted 2687 unit, 137 database, 3 performance and 254 Chromium tests. Coverage was 93.59% statements and 87.94% branches. The lead verified disposal and archived the reports under `p3/gate-e61ba06/`. Its status p95 was 49.1 ms for 260 requests.
+
+### Matched return visits
+
+Both production builds used the same archived script, 390 × 844 Chromium 159, 300 ms latency, 125,000 bytes/s down and 62,500 up. Each row has 30 independent contexts after one warmup, with one earlier visit per primed context. Values are median / nearest-rank p95 in ms. All 120 visits returned 62 and the fixture answer. Neither build repeated a start.
+
+| Build and cache | Visible score | Usable input | Scroll to input | Answer from navigation | Median transferred bytes | Status reads |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `2238389` cold | 3559 / 3602 | 10055 / 10135 | 6500 / 6594 | 11958 / 12042 | 445853 | 2 |
+| `e61ba06` cold | 349 / 1144 | 9712 / 9744 | 9347 / 9399 | 11611 / 11649 | 451902 | 0 |
+| `2238389` primed | 1007 / 1024 | 7171 / 7205 | 6167 / 6201 | 9073 / 9105 | 35960 | 2 |
+| `e61ba06` primed | 337 / 353 | 6704 / 6772 | 6366 / 6429 | 8604 / 8669 | 37924 | 0 |
+
+Cold score median improved 10.2× and primed 3.0×. The median first byte stayed at 301 and 300 ms. Median HTML grew from 4,383 to 8,399 bytes. Earlier scrolling increased the wait from intent to input. Phase 5 must address that separately. The three slower-CPU repeats per condition also completed with zero candidate status requests. See `p3/summary-baseline-candidate.json` and both raw NDJSON files. These measurements cover the local synthetic report only.
+
+## Phase 4
+
+- [x] D2 and R6 for unopened private results. Reviewed tree `5671fd9e74c78fa88d45f74127985579c02d62a3` from `e61ba06`.
+
+Two owners started 137 ms apart. Only the first opened the result. The original build lost the second result on day six and the first database check found no pending demand. See `p4/red.log` and `p4/dbRed.log`. The repaired path stores a single expiration per job and retains one outcome only when needed. The public alias and shared cache stay independent. The public score handler recrawled the site and a new visitor received the new read. Both existing owners kept 62 and the original timestamp. Their deadlines remained 137 ms apart. The wrong browser still received 404.
+
+The lead owns the worker, memory Store, registration, recovery and browser fixtures. `p4_db` added the migration, checks and adapter. The local database run passed 151 tests. The plan with 10,000 unrelated KV rows used one lookup for a live job and two on a public miss. Counts were four and eight buffer hits with no physical reads. For one shared job with 1, 10 and 50 pending analyses, the completion wrote one companion, no waiting analysis and one 69-byte test snapshot. See `p4/db1.log`. The memory tests at `tests/analysis/retention.test.ts:122-153` use the 285,549-byte payload on both shared and distinct jobs. They verify the retained payload count and absence of account and visitor fields.
+
+`p4_claims` covered first reads for save, installation, preview, publication and host selection. All six initial cases failed. A stale selection issued a token for the typed host. Now the server resolves the owned source, rejects a mismatch before charging a change and offers a fresh choice. An expired analysis no longer masks a saved source. A test of the hourly limit previously landed at the analysis expiry. It now tests the last millisecond before reset and the reset itself, with an independent expiry case. The first targeted Chromium run passed 41 cases. Uncached fixtures keep pending-state tests meaningful now that an existing completed job is copied at registration.
+
+### Review and deviations
+
+Sign-in won the race to upgrade an old record at `tests/analysis/retention.test.ts:76-87`. Registration now retries once against the actual winner. `review4` identified a lost account on an intermediate joined write, a second terminal mutation when reconciliation failed, an expiry crossed during host correction and a missing public-score proof. The first three failed at `tests/analysis/retention.test.ts:155-207` before repair. The final resolver skips intermediate writes for one-shot readers. Status still takes one hop. A commit error cannot become a crawl failure. Clock checks after waiting preserve expiry. The simplification pass reused the existing version, worker lease and cleanup mechanism. No recipient lists, new tables or periodic tasks.
+
+The browser fixture shifts application time only. For the independent expiry proof the service used 2 seconds of cache, 61 seconds of stale allowance and 3 seconds of queue allowance. Chromium waited 68 real seconds after completion, moved the application clock to day six and read the private report, with no second crawl. Compare `p4/day6Final.log` with `p4/day6-final-harness/`. The clock and lifetime overrides are local to the proof.
+
+**Cutover.** Before enabling registration, install `supabase/migrations/20261226110000_private_results.sql:1-203` and compatible readers, quiesce admissions and drain old dispatchers and workers. A health probe cannot fence an older worker that writes the job alone. On rollback retain compatible reads and completion through the last registered expiry. Old unopened results whose job has already expired cannot be reconstructed. No hosted change was made.
+
+The reviewer approved the repaired tree. The final targeted run passed 941 unit cases, typecheck, lint, build and the real expiry run. Disabling companion reads in an isolated copy returned a failed report on day six. The same test passed on restoration. The next step is the exact gate before Phase 5.

@@ -30,6 +30,33 @@ async function setup(o: { clock?: ReturnType<typeof fakeClock>; records?: string
 }
 
 describe("POST /api/claims (create)", () => {
+  it("refuses malformed host hints and treats a saved report's host as authoritative", async () => {
+    const { d, create } = await setup();
+    const host = "shop.example.com";
+    const saved = await d.accounts.saveReport(TEST_ACCOUNT.userId, { host, report: { status: "ready", host }, fetchedAt: new Date(d.clock()).toISOString() });
+    if (saved.outcome === "full") throw new Error("save failed");
+    const source = `report:${saved.report.id}`;
+    for (const expectedHost of [null, 1, "", ["shop.example.com"], "shop.example.com/path"]) {
+      expect((await create({ source, expectedHost, method: "meta" })).status).toBe(400);
+    }
+    const conflict = await create({ source, expectedHost: "other.example.com", method: "meta" });
+    expect(conflict.status).toBe(409);
+    expect(await read(conflict)).toMatchObject({ error: "host_changed" });
+    expect(await d.accounts.listClaims(TEST_ACCOUNT.userId)).toEqual([]);
+    const created = await create({ source, expectedHost: host, method: "meta" });
+    expect(created.status).toBe(201);
+    expect(await read(created)).toMatchObject({ claim: { host } });
+  });
+
+  it("rejects an expired analysis even while its expiry notice is still stored", async () => {
+    const clock = fakeClock();
+    const { d, create } = await setup({ clock });
+    const id = await analysisOf(d, "https://shop.example.com", TEST_ACCOUNT.userId);
+    clock.advance(3600_000);
+    expect((await create({ source: `analysis:${id}`, method: "dns" })).status).toBe(404);
+    expect(await d.accounts.listClaims(TEST_ACCOUNT.userId)).toEqual([]);
+  });
+
   // Fails if a claim can be created signed out, from another site, or with a body that is not small JSON.
   it("refuses signed-out (401), cross-origin (403) and too large (413) requests", async () => {
     const { d, create } = await setup();
@@ -214,7 +241,9 @@ describe("check, start over and remove", () => {
     const refused = await create({ source, method: "dns" });
     expect(refused.status).toBe(429);
     expect(await read(refused)).toMatchObject({ error: "limit", retryAt: "2026-11-23T11:00:00.000Z", message: CLAIMS_TEXT.changeLimit(new Date("2026-11-23T11:00:00.000Z")) });
-    clock.advance(3_600_000);
+    clock.set(Date.parse("2026-11-23T10:59:59.999Z"));
+    expect((await create({ source, method: "dns" })).status).toBe(429);
+    clock.advance(1);
     expect((await create({ source, method: "dns" })).status).toBe(201);
   });
 
