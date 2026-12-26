@@ -22,6 +22,8 @@ import {
 
 const exec = promisify(execFile);
 const host = new URL(BAKERY_ORIGIN).host;
+// The form tests can already have a completed report for this exact loopback origin.
+const freshReadMs = 24 * 3600_000 + 1000;
 const ownerRereadMs = (OWNER_REREAD_S + 60) * 1000;
 const installChecks = ["aw.manifest", "aw.network-valid", "aw.cors"];
 
@@ -63,7 +65,8 @@ test("the bakery demo scores, reviews, installs, publishes and confirms two priv
       try {
         expect((await request.get(`${BAKERY_ORIGIN}/agent-manifest.json`)).status()).toBe(404);
         const resume = Promise.withResolvers<void>();
-        // Keep the actual report response waiting briefly, so even a cache hit shows the inspection map.
+        // Start after the shared cache expires, then hold the first read to inspect the map.
+        await setClockOffset(request, freshReadMs);
         await page.route(/\/api\/analyze\/[0-9a-f]{32}\?include=result$/, async route => {
           await resume.promise;
           await route.continue();
@@ -128,7 +131,7 @@ test("the bakery demo scores, reviews, installs, publishes and confirms two priv
       const installed = await serveDemoBakery({ publicDir, hostingConfig });
       try {
         await test.step("Analyze the installation after the owner window, publish, and read the badge", async () => {
-          await setClockOffset(request, ownerRereadMs);
+          await setClockOffset(request, freshReadMs + ownerRereadMs);
           await analyzeBakery(page);
           await expect(page.getByTestId("score-total")).toHaveText("67");
           expect(await checkResults()).toEqual({ ...baseline, ...Object.fromEntries(installChecks.map(id => [id, "pass"])) });

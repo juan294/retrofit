@@ -80,6 +80,7 @@ export default async function globalSetup() {
       "wrong-home.fixture.test": { ...bakery, "/": { status: 404, headers: { "content-type": "text/html" }, body: "<h1>Missing document</h1>" } },
       "hostile.fixture.test": hostile,
       "agentified.fixture.test": agentified,
+      "legacy.fixture.test": agentified,
       "claim.fixture.test": bakery,
       "claim-redirect.fixture.test": { ...bakery, "/": { status: 302, headers: { location: fixtureOrigin("claim-final.fixture.test") }, body: "" } },
       "claim-final.fixture.test": bakery,

@@ -179,6 +179,21 @@ describe("the free-analysis limit", () => {
     expect((await analyze(d, { cookie: "", ip: "2001:db8:1:3::1" })).status).toBe(200);
   });
 
+  it("counts a committed private start exactly once after a lost registration reply", async () => {
+    const { d } = await ready(0);
+    const register = d.store.registerAnalysis;
+    const calls = vi.spyOn(d.store, "registerAnalysis").mockImplementationOnce(async (...args) => {
+      await register(...args);
+      throw new Error("lost registration reply");
+    });
+    const first = await analyze(d);
+    expect(first.status).toBe(200);
+    expect(await d.store.get("analysis:" + first.body.id)).toMatchObject({ id: first.body.id });
+    expect(calls).toHaveBeenCalledTimes(1);
+    expect(await statuses(d, 5)).toEqual([200, 200, 200, 200, 403]);
+    expect(calls).toHaveBeenCalledTimes(5);
+  });
+
   // Fails if a start that did not happen uses up a free analysis: a bad address, the hourly cap, the daily cap, an undecided
   // count, a queue failure or a failed analysis write.
   it("a refused or failed start does not count", async () => {
@@ -187,7 +202,7 @@ describe("the free-analysis limit", () => {
       ["bad address", () => ({}), 400, 5],
       ["daily cap", () => ({ env: { CRAWL_MAX_HOSTS_PER_DAY: "1" } }), 429, 0],
       ["queue", () => ({ store: (s) => ({ ...s, enqueue: async () => { throw new Error("queue down"); } }) }), 503, 0],
-      ["write", () => ({ store: (s) => ({ ...s, set: async (key, ...rest) => { if (key.startsWith("analysis:")) throw new Error("write failed"); return s.set(key, ...rest); }, putIfAbsent: async (key, ...rest) => { if (key.startsWith("analysis:")) throw new Error("write failed"); return s.putIfAbsent(key, ...rest); } }) }), 503, 0],
+      ["write", () => ({ store: (s) => ({ ...s, registerAnalysis: async () => { throw new Error("write failed"); } }) }), 503, 0],
     ];
     for (const [name, make, status] of refused) {
       const backing = createMemoryBacking();

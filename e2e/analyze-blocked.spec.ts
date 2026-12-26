@@ -33,7 +33,7 @@ test("a legacy score stays visible when generation refuses the download and prev
   await page.route(RESULT_POLL, (route) => route.fulfill({
     json: { status: "ready", step: "ready", scoreReady: true, bundleReady: false, report: { status: "ready", ...legacy, checks, cachedUntil: "2026-11-21T08:00:00.000Z" } },
   }));
-  const id = await analyzeFixture(page, "agentified.fixture.test");
+  const id = await analyzeFixture(page, "legacy.fixture.test");
   await expect(page.getByTestId("score-total")).toHaveText("15");
   await expect(page.getByTestId("score-passed")).toHaveText("3 of 14 checks passed.");
   const sitemap = page.getByTestId("check-disc.sitemap");
@@ -44,7 +44,7 @@ test("a legacy score stays visible when generation refuses the download and prev
   await expect(page.locator('a[href="#report-install"]')).toHaveCount(0);
   await expect(page.getByTestId("score-total")).toHaveText("15");
   expect(reads).toEqual([`/api/analyze/${id}?include=result`]);
-  expect(starts).toEqual([fixtureOrigin("agentified.fixture.test")]);
+  expect(starts).toEqual([fixtureOrigin("legacy.fixture.test")]);
 });
 
 test("a missing home needs a corrected address, with no same-address retry", async ({ page }) => {
