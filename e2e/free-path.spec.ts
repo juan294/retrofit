@@ -167,3 +167,23 @@ test("a partial upstream answer then a failure shows the provider text and no pa
   await page.waitForTimeout(1000);
   expect((await upstreamLog()).filter((e) => e.path === "chat").length).toBe(1);
 });
+
+test("a failed form inventory can retry, a retained content failure needs a reload", async ({ page }) => {
+  let inventories = 0;
+  let snapshots = 0;
+  await page.route("**/p/*/site-forms.json", (route) => ++inventories === 1 ? route.fulfill({ status: 503 }) : route.continue());
+  await page.route("**/p/*/site-content.json", (route) => ++snapshots === 1 ? route.fulfill({ status: 503 }) : route.continue());
+  const id = await analyzeFixture(page, "bakery.fixture.test");
+  await page.getByRole("button", { name: "Retry chat" }).click({ timeout: 10_000 });
+  await expect(page.getByTestId("score-total")).toHaveText("62");
+  const reload = page.getByRole("button", { name: "Reload this page" });
+  await expect(reload).toBeVisible();
+  expect([inventories, snapshots]).toEqual([2, 1]);
+  await expect(page.getByText(/unsent text/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry chat" })).toHaveCount(0);
+  await reload.click();
+  await expect(page).toHaveURL(new RegExp("/r/" + id + "$"));
+  await expect(page.locator("#ns-input")).toBeEnabled();
+  expect(snapshots).toBe(2);
+  expect((await upstreamLog()).filter((e) => e.path === "chat")).toHaveLength(0);
+});

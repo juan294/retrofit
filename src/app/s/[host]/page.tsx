@@ -48,7 +48,7 @@ export default async function PublishedPage({ params }: Props) {
     <PageShell form="Form R-03 · Public record">
       <main className="fi-published">
         <ScoreReport report={storedReportView(site.report)} readOn={saved} overviewHeader={overviewHeader}>
-          <PublishedAgent key={site.host} host={site.host} />
+          <PublishedAgent key={site.host + site.refreshedAt} host={site.host} />
         </ScoreReport>
         <section className="fi-published-cta fi-on-accent" aria-labelledby="published-cta">
           <h2 className="fi-display" id="published-cta">{HOME_TEXT.publicReportTitle}</h2>

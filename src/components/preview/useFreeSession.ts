@@ -6,73 +6,110 @@ import type { Inference } from "./Preview";
 
 export const RENEW_EVERY_MS = 30 * 60 * 1000;
 
-/** The pool the session answer names: "judge" after a judge code in this browser. */
 export type FreePool = "public" | "judge";
-
 export type FreeState =
   | { readonly status: "starting" }
-  | { readonly status: "ready"; readonly inference: Inference; readonly pool: FreePool }
-  | { readonly status: "unavailable"; readonly message: string };
+  | { readonly status: "ready"; readonly inference: Inference; readonly pool: FreePool; readonly startedAt: number; readonly retry: () => void }
+  | { readonly status: "unavailable"; readonly message: string; readonly retry: () => void };
 
 /** A judge is never told to bring a key. */
 export const unavailableText = (pool: FreePool | null) => (pool === "judge" ? JUDGE_UNAVAILABLE_MESSAGE : UNAVAILABLE_MESSAGE);
 
-async function startSession(): Promise<{ ok: true; pool: FreePool } | { ok: false; message: string }> {
-  const res = await fetch("/api/inference/session", { method: "POST", credentials: "same-origin" });
-  // Always read the body, so the response completes (an unread body keeps the request open).
-  const body = (await res.json().catch(() => null)) as { message?: string; pool?: unknown } | null;
-  if (res.ok) return { ok: true, pool: body?.pool === "judge" ? "judge" : "public" };
-  return { ok: false, message: body?.message ?? UNAVAILABLE_MESSAGE };
+type Session = { pool: FreePool; expiresAt: number };
+type Answer = { session: Session } | { refusal: string };
+
+async function startSession(signal: AbortSignal): Promise<Answer> {
+  const res = await fetch("/api/inference/session", { method: "POST", credentials: "same-origin", signal });
+  const body = await res.json() as { message?: unknown; pool?: unknown; expiresAt?: unknown } | null;
+  if (!res.ok) return { refusal: typeof body?.message === "string" && body.message.trim() ? body.message : UNAVAILABLE_MESSAGE };
+  if (body?.pool !== "judge" && body?.pool !== "public") return { refusal: UNAVAILABLE_MESSAGE };
+  const expiresAt = typeof body.expiresAt === "string" ? Date.parse(body.expiresAt) : NaN;
+  if (!(expiresAt > Date.now())) return { refusal: unavailableText(body.pool) };
+  return { session: { pool: body.pool, expiresAt } };
 }
 
-async function freeModel(): Promise<string | null> {
-  const res = await fetch("/api/inference/v1/models", { credentials: "same-origin", cache: "no-store" });
-  if (!res.ok) return null;
-  const body = (await res.json().catch(() => null)) as { data?: { id?: unknown }[] } | null;
-  const id = body?.data?.[0]?.id;
-  return typeof id === "string" ? id : null;
+async function freeModel(signal: AbortSignal): Promise<string | null> {
+  const res = await fetch("/api/inference/v1/models", { credentials: "same-origin", cache: "no-store", signal });
+  const body = await res.json() as { data?: { id?: unknown }[] } | null;
+  const id = Array.isArray(body?.data) && body.data[0]?.id;
+  return res.ok && typeof id === "string" && id.trim() ? id.trim() : null;
 }
 
-/**
- * Retrofit's free path: a session cookie scoped to /api/inference, renewed every
- * 30 minutes and when the tab becomes visible, and the runtime booted with the
- * placeholder key and Retrofit's own router. `active` false stops it (a visitor key is in use).
- */
+/** Bound headers and body together. A component unmount cancels all remaining reads. */
+async function timed<T>(owner: AbortSignal, read: (signal: AbortSignal) => Promise<T>): Promise<T | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    return await read(AbortSignal.any([controller.signal, owner]));
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function useFreeSession(active: boolean): FreeState {
   const [state, setState] = useState<FreeState>({ status: "starting" });
+  const [reuse, setReuse] = useState<{ session?: Session; model?: string } | null>(null);
   useEffect(() => {
-    if (!active) return;
-    let stopped = false;
-    const begin = async () => {
-      let pool: FreePool | null = null;
-      try {
-        const started = await startSession();
-        if (stopped) return;
-        if (!started.ok) return setState({ status: "unavailable", message: started.message });
-        pool = started.pool;
-        const model = await freeModel();
-        if (stopped) return;
-        if (!model) return setState({ status: "unavailable", message: unavailableText(pool) });
-        setState({ status: "ready", pool: started.pool, inference: { router: `${window.location.origin}/api/inference/v1`, key: FREE_PLACEHOLDER_KEY, model } });
-      } catch {
-        if (!stopped) setState({ status: "unavailable", message: unavailableText(pool) });
+    if (!active) {
+      setReuse(null);
+      setState({ status: "starting" });
+      return;
+    }
+    const owner = new AbortController();
+    const { signal } = owner;
+    let pending = false;
+    let current = reuse?.session;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    // Renewal can change the pool (judge activation in another tab). Keep the live inference and conversation.
+    async function renew() {
+      if (pending || signal.aborted) return;
+      pending = true;
+      const answer = await timed(signal, startSession);
+      pending = false;
+      if (signal.aborted) return;
+      current = answer && "session" in answer ? answer.session : undefined;
+      if (current) {
+        const { pool } = current;
+        setState(s => s.status === "ready" && s.pool !== pool ? { ...s, pool } : s);
       }
-    };
+    }
+    const onVisible = () => document.visibilityState === "visible" && void renew();
+    async function begin() {
+      setState({ status: "starting" });
+      const startedAt = Date.now();
+      const [answer, id] = await Promise.all([
+        current ? { session: current } : timed(signal, startSession),
+        reuse?.model || timed(signal, freeModel),
+      ]);
+      if (signal.aborted) return;
+      current = answer && "session" in answer ? answer.session : undefined;
+      const retry = () => {
+        if (signal.aborted) return;
+        const now = Date.now();
+        setReuse({
+          // A new timer starts when setup succeeds. The existing cookie must last through that renewal.
+          session: !pending && current && current.expiresAt > now + RENEW_EVERY_MS + 30_000 ? current : undefined,
+          model: id && now - startedAt < RENEW_EVERY_MS ? id : undefined,
+        });
+      };
+      if (!current || !id || current.expiresAt <= Date.now()) {
+        const message = answer && "refusal" in answer ? answer.refusal : unavailableText(current?.pool ?? null);
+        setState({ status: "unavailable", message, retry });
+        return;
+      }
+      const inference = { router: `${window.location.origin}/api/inference/v1`, key: FREE_PLACEHOLDER_KEY, model: id };
+      setState({ status: "ready", pool: current.pool, inference, startedAt, retry });
+      timer = setInterval(renew, RENEW_EVERY_MS);
+      document.addEventListener("visibilitychange", onVisible);
+    }
     void begin();
-    // Renewal keeps the same session (sid, pool and counters); it never reboots the runtime (the same `inference`).
-    // Its pool changes when judge access was turned on in another tab.
-    const renew = () =>
-      void startSession()
-        .then((r) => !stopped && r.ok && setState((s) => (s.status === "ready" && s.pool !== r.pool ? { ...s, pool: r.pool } : s)))
-        .catch(() => undefined);
-    const timer = setInterval(renew, RENEW_EVERY_MS);
-    const onVisible = () => document.visibilityState === "visible" && renew();
-    document.addEventListener("visibilitychange", onVisible);
     return () => {
-      stopped = true;
+      owner.abort();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [active]);
+  }, [active, reuse]);
   return state;
 }

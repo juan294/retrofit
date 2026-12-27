@@ -61,3 +61,22 @@ test("a partner page runs score_site through Retrofit's bridge and gets the same
   expect(outcome.executed?.value).toMatchObject({ ok: true, status: "ready" });
   expect(outcome.executed?.value?.report?.score).toBe(expected.score);
 });
+
+test("the partner bridge relays the same wait as the score API and does not poll after an outage", async ({ page }) => {
+  const site = fixtureOrigin("unavailable.fixture.test");
+  const calls: string[] = [];
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname === "/api/score") calls.push(r.url());
+  });
+  const score = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/score");
+  await page.goto(`${HOST_PAGE}?score=${encodeURIComponent(site)}`);
+  const result = page.locator("#result");
+  await expect(result).toHaveAttribute("data-state", "connected", { timeout: 30_000 });
+  const { retryAt, retryAfterSeconds } = await (await score).json();
+  const outcome = JSON.parse((await result.textContent()) ?? "{}");
+  expect(outcome.executed.value).toEqual({
+    ok: false, status: "error", error: "unavailable", retryAfterSeconds,
+    reason: `The home page is temporarily unavailable. Tell the user to try again after ${retryAt} (in ${retryAfterSeconds} ${retryAfterSeconds === 1 ? "second" : "seconds"}).`,
+  });
+  expect(calls).toEqual([`${RETROFIT_ORIGIN}/api/score?url=${encodeURIComponent(site)}`]);
+});

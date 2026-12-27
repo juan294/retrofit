@@ -13,7 +13,7 @@ import { createFetchContext } from "@/lib/fetch/context";
 import type { FetchContext } from "@/lib/fetch/http";
 import { scoreSnapshot } from "@/lib/score/score";
 import type { Snapshot } from "@/lib/snapshot/types";
-import { createMemoryStore } from "@/lib/store/memory";
+import { createMemoryBacking, createMemoryStore, type MemoryBacking } from "@/lib/store/memory";
 import { createSupabaseStore } from "@/lib/store/supabase";
 import { createServiceClient, type ServiceClient } from "@/lib/supabase/client";
 import { createFixtureAuth, type FixtureAuth } from "@/lib/test-fixtures/auth";
@@ -76,6 +76,7 @@ export function selfKick(config: Config): () => Promise<void> {
 interface Singletons {
   /** One service client per Supabase project, shared by the Store and AccountData adapters. */
   supabase?: { readonly url: string; readonly serviceRoleKey: string; readonly client: ServiceClient };
+  memory?: MemoryBacking;
   store?: Store;
   accounts?: AccountData;
   auth?: AuthGateway;
@@ -113,14 +114,17 @@ function dataAdapter<T>(config: Config, name: string, supabase: (client: Service
 
 /** The process-wide Store (dataAdapter). */
 export function getStore(config: Config = getConfig()): Store {
-  singletons.store ??= dataAdapter(config, "store", createSupabaseStore, createMemoryStore);
+  singletons.store ??= dataAdapter(config, "store", createSupabaseStore, () => createMemoryStore({ clock: serverClock(config), backing: singletons.memory ??= createMemoryBacking() }));
   return singletons.store;
 }
 
 /** The process-wide AccountData (dataAdapter). In fixtures mode browser tests can turn on an outage. */
 export function getAccountData(config: Config = getConfig()): AccountData {
   if (!singletons.accounts) {
-    const data = dataAdapter(config, "account data", createSupabaseAccountData, createMemoryAccountData);
+    const data = dataAdapter(config, "account data", createSupabaseAccountData, () => createMemoryAccountData({
+      store: singletons.memory ??= createMemoryBacking(),
+      hasIdentity: (email, id) => getFixtureAuth(config)?.userIdOf(email) === id,
+    }));
     singletons.accounts = config.fixturesEnabled ? fixtureOutage(data) : data;
   }
   return singletons.accounts;

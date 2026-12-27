@@ -22,6 +22,7 @@ export default async function UnsubscribePage({ searchParams }: { searchParams: 
         <Notice tone="action" className="fi-unsubscribe-notice">
           <form method="post" action="/api/unsubscribe" className="flex flex-col items-start gap-3">
             <p>{UNSUBSCRIBE_TEXT.confirm}</p>
+            <p>If interrupted before confirmation, reopen this unsubscribe link and try again.</p>
             <input type="hidden" name="t" value={state.token} />
             <Button type="submit">{UNSUBSCRIBE_TEXT.confirmButton}</Button>
           </form>

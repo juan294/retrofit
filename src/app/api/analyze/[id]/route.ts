@@ -23,7 +23,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (dispatch) {
     const started = await dispatch.catch(() => null);
     // A failed dispatch reports null, which fails the oracle instead of reading as zero.
-    if (started !== null) work = { ...work, dispatch: { started, operations: background.operations(), claims: background.byOperation().claimWithLease ?? 0 } };
+    if (started !== null) work = { ...work, dispatch: { started, operations: background.operations(), claims: background.byOperation().claimCrawl ?? 0 } };
   }
   response.headers.set("x-retrofit-store-reads", String(foreground.reads()));
   response.headers.set("x-retrofit-store-work", JSON.stringify(work));

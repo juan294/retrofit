@@ -1,6 +1,6 @@
 import type { BillingRecord } from "@/lib/accounts/data";
 import type { Account } from "@/lib/accounts/session";
-import { realSleep } from "@/lib/fetch/timers";
+import { beforeDeadline, realSleep, TIMED_OUT } from "@/lib/fetch/timers";
 import type { ServerDeps } from "@/lib/server/runtime";
 import { billingStarted } from "./entitlements";
 import { BillingUnavailable } from "./gateway";
@@ -14,10 +14,12 @@ type Deps = Pick<ServerDeps, "config" | "clock" | "store" | "accounts" | "billin
 /** `subscribed`: a subscription is open (the portal changes it). `no_account`: the account was deleted meanwhile. `busy`: another checkout of the account is being opened. */
 export type CheckoutResult = { readonly ok: true; readonly url: string } | { readonly ok: false; readonly code: "subscribed" | "no_account" | "busy" };
 
-/** One checkout of an account is opened at a time; a second request waits this long for the first. */
-const LEASE_S = 60;
-const LEASE_WAITS = 50;
-const LEASE_WAIT_MS = 100;
+/** Shared with account deletion. An unacknowledged lease expires on its own. */
+export const LEASE_S = 60;
+export const checkoutLease = (id: string) => `billing-checkout:${id}`;
+const WAIT_MS = 5_000;
+const ATTEMPTS_MS = [0, 100, 300, 700, 1_500, 2_500, 3_500, 4_500, WAIT_MS];
+const RELEASE_MS = 1_000;
 
 /** A hosted page's URL, or BillingUnavailable for anything else (urls.ts). */
 export function requireBillingUrl(deps: Pick<Deps, "config">, operation: string, url: string): string {
@@ -43,25 +45,61 @@ export function checkoutPrice(deps: Pick<Deps, "config" | "clock">, plan: PaidPl
  * checkout. Throws when Stripe or the account data is unavailable.
  */
 export async function startCheckout(deps: Deps, account: Pick<Account, "accountId" | "email">, priceId: string): Promise<CheckoutResult> {
-  const leaseKey = `billing-checkout:${account.accountId}`;
+  const leaseKey = checkoutLease(account.accountId);
   const token = await waitForLease(deps, leaseKey);
   if (token === null) return { ok: false, code: "busy" };
   try {
-    return await openCheckout(deps, account, priceId);
+    return await openCheckout(deps, account, priceId, token);
   } finally {
-    await deps.store.releaseLease(leaseKey, token);
+    await release(deps.store, leaseKey, token);
   }
 }
 
-async function waitForLease(deps: Pick<Deps, "store" | "sleep">, key: string): Promise<string | null> {
-  for (let i = 0; ; i++) {
-    const token = await deps.store.acquireLease(key, LEASE_S);
-    if (token !== null || i >= LEASE_WAITS) return token;
-    await (deps.sleep ?? realSleep)(LEASE_WAIT_MS);
+async function release(store: Deps["store"], key: string, token: string): Promise<void> {
+  try {
+    if (await beforeDeadline(store.releaseLease(key, token), RELEASE_MS) === true) return;
+  } catch {
+    // A lost release reply must not replace the validated URL or original failure.
   }
+  console.error("Releasing checkout lease failed. Any remaining lease will expire.");
 }
 
-async function openCheckout(deps: Deps, account: Pick<Account, "accountId" | "email">, priceId: string): Promise<CheckoutResult> {
+async function waitForLease({ store, clock, sleep = realSleep }: Deps, key: string): Promise<string | null> {
+  const start = clock();
+  const end = start + WAIT_MS;
+  let cost = 0;
+  for (const slot of ATTEMPTS_MS) {
+    // Budget the last measured round trip for the final attempt. Skip earlier
+    // slots that have passed or would leave no room for that attempt.
+    const final = slot === WAIT_MS;
+    const at = final ? end - cost : start + slot;
+    const delay = at - clock();
+    if (!final && slot > 0 && delay < 0) continue;
+    // A round trip longer than the widest gap is a stall. Probe on the
+    // next available slot instead of spending the final attempt early.
+    if (!final && cost <= 1000 && at + 2 * cost > end) continue;
+    if (delay > 0) await sleep(delay);
+    const sent = clock();
+    if (sent > end) break;
+    const request = store.acquireLease(key, LEASE_S);
+    const token = await beforeDeadline(request, end - sent);
+    const now = clock();
+    if (token === TIMED_OUT || now > end) {
+      // The store can commit after the caller has stopped waiting. Only a
+      // returned token can release that lease, even if a successor now owns it.
+      void request.then(late => {
+        if (late !== null) return release(store, key, late);
+      }).catch(() => {});
+      return null;
+    }
+    if (token !== null) return token;
+    cost = Math.max(0, now - sent);
+  }
+  return null;
+}
+
+async function openCheckout(deps: Deps, account: Pick<Account, "accountId" | "email">, priceId: string, token: string): Promise<CheckoutResult> {
+  const ownsTurn = async () => !!(await deps.accounts.getProfile(account.accountId)) && await deps.store.renewLease(checkoutLease(account.accountId), token, LEASE_S);
   let record = await deps.accounts.getBilling(account.accountId);
   if (!record) {
     const linked = await deps.accounts.linkBillingCustomer(account.accountId, await deps.billing.createCustomer({ accountId: account.accountId, email: account.email }));
@@ -73,6 +111,7 @@ async function openCheckout(deps: Deps, account: Pick<Account, "accountId" | "em
 
   const { publicOrigin } = deps.config;
   try {
+    if (!await ownsTurn()) throw new BillingUnavailable("createCheckout", "lease_lost");
     const url = await deps.billing.createCheckout({
       accountId: account.accountId,
       customerId: record.customerId,
@@ -80,6 +119,13 @@ async function openCheckout(deps: Deps, account: Pick<Account, "accountId" | "em
       successUrl: `${publicOrigin}/account?checkout=success`,
       cancelUrl: `${publicOrigin}/pricing?checkout=cancelled`,
     });
+    if (!await ownsTurn().catch(() => false)) {
+      // Only a proven deleted customer is safe to cancel. A successor might own a live plan.
+      console.error("[BILLING_ALERT] Could not confirm checkout ownership after provider creation");
+      if (await deps.accounts.isDeletedCustomer(record.customerId)) await deps.billing.cancelSubscriptions(record.customerId);
+      else await subscribed(deps, record);
+      throw new BillingUnavailable("createCheckout", "lease_lost");
+    }
     return { ok: true, url: requireBillingUrl(deps, "createCheckout", url) };
   } catch (e) {
     // An earlier checkout was paid while this one was being opened: the plan is bought. Until Stripe shows it, try again.

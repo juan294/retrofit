@@ -34,7 +34,7 @@ const base: Claim = {
   lastResult: "robots_blocked",
   lastDetail: null,
 };
-const render = (claims: Claim[], options = [{ value: `analysis:${"b".repeat(32)}`, label: "shop.example.com (recent analysis)" }]) =>
+const render = (claims: Claim[], options = [{ value: `analysis:${"b".repeat(32)}`, host: base.host, label: "shop.example.com (recent analysis)" }]) =>
   renderToStaticMarkup(createElement(ClaimsSection, { claims: accountClaimViews(claims, [], config), options }));
 
 describe("claim panels before hydration", () => {

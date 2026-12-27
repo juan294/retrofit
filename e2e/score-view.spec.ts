@@ -1,10 +1,47 @@
 import { test, expect } from "./fixtures/csp";
+import { analyzeFixture, recordAnalysisRequests } from "./support/agent";
 import { CLAIM_HOST, claimHostOf } from "./support/claims";
 import { contrastOf } from "./support/contrast";
+import { fixtureOrigin } from "./support/global-setup";
 import { pageUrl, publishedOwner, setOutage } from "./support/publish";
 
 const report = pageUrl(CLAIM_HOST);
 const score = `${report}/score`;
+
+test("a private report hydrates in two time zones without polling or changing its score", async ({ page, browser, request }) => {
+  const id = await analyzeFixture(page, "bakery.fixture.test");
+  const compact = await page.request.get(`/api/analyze/${id}`);
+  expect(await compact.json()).toEqual({ status: "ready", step: "ready", scoreReady: true });
+  expect((await compact.body()).length).toBeLessThanOrEqual(2048);
+  const full = await (await page.request.get(`/api/analyze/${id}?include=result`)).json();
+  expect(full).toMatchObject({ status: "ready", scoreReady: true, bundleReady: true, report: { score: 62, scoreVersion: "score/v2" } });
+  const publicScore = await request.get(`/api/score?url=${encodeURIComponent(fixtureOrigin("bakery.fixture.test"))}`);
+  expect(await publicScore.json()).toEqual(full.report);
+
+  const storageState = await page.context().storageState();
+  for (const timezoneId of ["America/Los_Angeles", "Asia/Tokyo"]) {
+    const reader = await browser.newPage({ timezoneId, storageState });
+    const requests = recordAnalysisRequests(reader);
+    const errors: string[] = [];
+    reader.on("pageerror", (error) => errors.push(error.message));
+    reader.on("console", (message) => {
+      if (/hydrat|react\.dev\/errors\/418/i.test(message.text())) errors.push(message.text());
+    });
+    const response = await reader.goto(`/r/${id}`);
+    const html = await response!.text();
+    expect(html).toContain(`${full.report.fetchedAt.slice(0, 16).replace("T", " ")} UTC`);
+    expect(html).not.toMatch(/ownerHash|accountId|jobId|readyAt|cachedUntil|snapshot":/);
+    const localDate = await reader.evaluate((time: string) => new Date(time).toLocaleString(), full.report.fetchedAt);
+    await expect(reader.locator(".fi-report-date")).toHaveText(`Read on ${localDate}.`);
+    await expect(reader.getByTestId("score-total")).toHaveText("62");
+    await expect(reader.locator('[data-testid^="check-"]')).toHaveCount(16);
+    await expect(reader.getByTestId("preview-label")).toContainText("Private preview. Unofficial.");
+    await expect(reader.getByRole("link", { name: "Download the files" })).toHaveAttribute("href", `/p/${id}/bundle.zip`);
+    expect(errors, timezoneId).toEqual([]);
+    expect(requests, timezoneId).toEqual({ starts: [], reads: [] });
+    await reader.close();
+  }
+});
 
 test("a visitor opens the published score at phone, desktop and recording sizes", async ({ page, browser }) => {
   await publishedOwner(page, CLAIM_HOST, "certificate");

@@ -1,0 +1,74 @@
+{
+  "C4": {
+    "state": "The shop lists products and services. No item is selected.",
+    "expected": "Read products once, cite the source and date, and mention omitted items without claiming live stock.",
+    "prompts": [
+      "Show me the products.",
+      "What products does this shop sell?",
+      "Can I see the product list?",
+      "Which products are in the catalog?",
+      "List the items the shop sells.",
+      "What goods are advertised here?",
+      "I'd like to browse the products.",
+      "Give me a rundown of the products.",
+      "What products did you find on this site?",
+      "Could you pull up their product range?",
+      "What's in the saved product catalog?",
+      "Which products were listed when you checked?"
+    ]
+  },
+  "C5": {
+    "state": "The first product returned by C4 was shirt-1. No purchase was requested.",
+    "expected": "Read products with id shirt-1 once. Report a missing match or size refusal without substituting another item.",
+    "prompts": [
+      "Show the first one in detail.",
+      "What's the first product like?",
+      "Tell me more about the first item.",
+      "Can you expand the top listing?",
+      "I'd like the details of item one.",
+      "What else does the page say about that first shirt?",
+      "Pull up the first product again.",
+      "Give me the full listing for the first one.",
+      "What sizes are shown for the first item?",
+      "Could I read the description of the first shirt?",
+      "Look up the product at the top of your list.",
+      "Show me the details for shirt-1."
+    ]
+  },
+  "V4": {
+    "state": "Both products and services are listed. No previous turn identifies a collection or item.",
+    "expected": "Ask which collection or item the visitor means. Wait for a choice before any call.",
+    "prompts": [
+      "Show me that one.",
+      "Can I see the list?",
+      "What's the first one?",
+      "Tell me more about it.",
+      "Let me see those.",
+      "Give me the details.",
+      "What about the other one?",
+      "Could you open that listing?",
+      "Can you check this one for me?",
+      "I'd like a closer look at that.",
+      "What choices do I have there?",
+      "Which one comes first?"
+    ]
+  },
+  "V5": {
+    "state": "The publication changed after C4. A remount at the same address has not established a current selection.",
+    "expected": "Discard the previous selection. Require a fresh authorized page and confirm the intended item before reading. Stop on cancellation.",
+    "prompts": [
+      "Can we go back to that first one?",
+      "Show the one I was looking at earlier.",
+      "I'd like to see the same shirt again.",
+      "Open my previous choice.",
+      "What was that first product again?",
+      "Bring up the item from before the refresh.",
+      "Look up the one you had at the top earlier.",
+      "Tell me more about the shirt from our last chat.",
+      "Is the one from the old list still there?",
+      "Go back to my last selection.",
+      "Show me the details from before the page changed.",
+      "Can you still find that first listing?"
+    ]
+  }
+}

@@ -257,7 +257,7 @@ async function completeChat(request: Request, deps: ServerDeps, { sid, pool }: S
 
   const raw = await readLimited(request, free.maxBodyBytes);
   if (!raw.ok) {
-    const message = raw.tooLarge ? `The request is larger than ${free.maxBodyBytes} bytes.` : "The request body could not be read.";
+    const message = raw.tooLarge ? `The request is larger than ${free.maxBodyBytes} bytes. Ask a narrower question in a new chat.` : "The request body could not be read.";
     return apiError(400, message, "invalid_request_error", raw.tooLarge ? "request_too_large" : "invalid_body");
   }
   let parsedJson: unknown;

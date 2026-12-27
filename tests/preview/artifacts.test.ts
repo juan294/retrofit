@@ -181,6 +181,7 @@ it("serves the form inventory and browser assets only to the preview owner", asy
   ]), skipped: [] });
   for (const [file, type] of [
     ["site-actions.js", "text/javascript; charset=utf-8"],
+    ["catalog.js", "text/javascript; charset=utf-8"],
     ["form-dialog.js", "text/javascript; charset=utf-8"],
     ["form-submit.js", "text/javascript; charset=utf-8"],
     ["form-dialog.css", "text/css; charset=utf-8"],

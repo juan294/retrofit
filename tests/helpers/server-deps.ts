@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 import type { AccountData } from "@/lib/accounts/data";
 import { createAccountMemoryBacking, createMemoryAccountData, type AccountMemoryBacking } from "@/lib/accounts/memory";
-import { createAccountSession } from "@/lib/accounts/session";
+import { createAccountSession, expectedSession } from "@/lib/accounts/session";
 import type { AuthGateway, VerifiedAccount } from "@/lib/auth/gateway";
 import type { BillingGateway } from "@/lib/billing/gateway";
 import { createFixtureAuth, type FixtureAuth } from "@/lib/test-fixtures/auth";
@@ -9,6 +9,7 @@ import { createFixtureBilling, type FixtureBilling } from "@/lib/test-fixtures/b
 import { loadConfig, type Env } from "@/lib/config";
 import { slotKey } from "@/lib/analysis/capacity";
 import { analysisKey, type Analysis } from "@/lib/analysis/record";
+import { cookieValue } from "@/lib/security/cookies";
 import { sha256Hex } from "@/lib/security/tokens";
 import { createFetchContext } from "@/lib/fetch/context";
 import type { Resolver } from "@/lib/fetch/guard";
@@ -112,8 +113,12 @@ export function testDeps(o: TestDepsOptions = {}): TestDeps {
   const backing = o.backing ?? createMemoryBacking();
   const store = o.store ?? createMemoryStore({ clock, backing, instrument: o.instrument });
   const accountsBacking = createAccountMemoryBacking();
-  const accounts = o.accounts ?? createMemoryAccountData({ clock, backing: accountsBacking });
   const fixtureAuth = createFixtureAuth({ clock, origin: PUBLIC_ORIGIN });
+  const accounts = o.accounts ?? createMemoryAccountData({
+    clock, backing: accountsBacking, store: backing, instrument: o.instrument,
+    // Synthetic profiles are created directly. A mailbox identity must still exist at issuance.
+    hasIdentity: (email, id) => !fixtureAuth.latestLink(email) || fixtureAuth.userIdOf(email) === id,
+  });
   const fixtureBilling = createFixtureBilling({ clock, origin: PUBLIC_ORIGIN, webhookSecret: config.billing?.webhookSecret ?? "", prices: config.billing?.prices ?? {} });
   const fetch = createFetchContext({ config, store, clock, sleep: sleepFor(clock), lookup: o.lookup ?? privateResolver, minIntervalMs: 1, lateStartToleranceMs: FAST_TOLERANCE_MS });
   const pending: Promise<unknown>[] = [];
@@ -147,7 +152,7 @@ export function testDeps(o: TestDepsOptions = {}): TestDeps {
  * Stores an analysis of `inputOrigin` (attached to `accountId` when given), as startAnalysis would, and
  * returns it. The id defaults to a hash of the origin and account, so a test can call it again.
  */
-export async function storeAnalysis(d: Pick<ServerDeps, "store" | "clock">, o: Partial<Analysis> & { readonly inputOrigin: string }): Promise<Analysis> {
+export async function storeAnalysis(d: Pick<ServerDeps, "store" | "clock" | "accounts">, o: Partial<Analysis> & { readonly inputOrigin: string }): Promise<Analysis> {
   const now = d.clock();
   const analysis: Analysis = {
     version: 1,
@@ -158,6 +163,7 @@ export async function storeAnalysis(d: Pick<ServerDeps, "store" | "clock">, o: P
     expiresAt: now + 3_600_000,
     ...o,
   };
+  if (analysis.accountId) await d.accounts.ensureProfile(analysis.accountId);
   await d.store.set(analysisKey(analysis.id), analysis, 7200);
   return analysis;
 }
@@ -251,6 +257,8 @@ export async function waitFor(check: () => boolean | Promise<boolean>, what = "c
 
 export interface RequestOptions {
   cookie?: string;
+  /** Cookie when an account form was rendered. Defaults to the current cookie. An empty string omits the binding. */
+  renderedCookie?: string;
   ip?: string;
   origin?: string | null;
   fetchSite?: string | null;
@@ -265,6 +273,10 @@ export function postRequest(path: string, body: unknown, o: RequestOptions = {})
   if (o.fetchSite !== null) headers.set("sec-fetch-site", o.fetchSite ?? "same-origin");
   if (o.origin) headers.set("origin", o.origin);
   if (o.cookie) headers.set("cookie", o.cookie);
+  if (/^\/api\/(?:account\/(?:keys|reports)|billing\/(?:checkout|portal)|claims|publish)(?:\/|$)/.test(path)) {
+    const token = cookieValue(o.renderedCookie ?? o.cookie ?? null, ACCOUNT_COOKIE);
+    if (token) headers.set("x-retrofit-session", expectedSession(sha256Hex(token)));
+  }
   if (o.auth !== undefined) headers.set("authorization", o.auth);
   return new Request(`${PUBLIC_ORIGIN}${path}`, { method: "POST", headers, body: typeof body === "string" ? body : JSON.stringify(body), signal: o.signal });
 }
@@ -291,7 +303,8 @@ export const SIGN_IN_COOKIE = "__Host-retrofit_signin";
 export const PENDING_COOKIE = "__Host-retrofit_confirm";
 
 /** A new session for `account` as a Cookie header value (`__Host-retrofit_account=<id>`). */
-export async function accountCookie(d: Pick<ServerDeps, "store" | "clock">, account: VerifiedAccount = TEST_ACCOUNT): Promise<string> {
+export async function accountCookie(d: Pick<ServerDeps, "accounts" | "clock">, account: VerifiedAccount = TEST_ACCOUNT): Promise<string> {
+  await d.accounts.ensureProfile(account.userId);
   return `${ACCOUNT_COOKIE}=${(await createAccountSession(d, account)).token}`;
 }
 

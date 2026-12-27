@@ -1,6 +1,6 @@
 import * as cheerio from "cheerio";
 import { sameHash } from "@/lib/analysis/visitor";
-import type { Claim, ClaimResult } from "@/lib/accounts/data";
+import type { Claim, ClaimResult, ScheduledCheck } from "@/lib/accounts/data";
 import { CrawlDelayTooLong, FetchTimeoutError, NotPublicError, RobotsBlocked, RobotsUnavailable } from "@/lib/fetch/errors";
 import { guardedFetch } from "@/lib/fetch/http";
 import { sha256Hex } from "@/lib/security/tokens";
@@ -42,6 +42,8 @@ export interface CheckDeadline {
   readonly maxWaitMs: number;
   readonly startedBy: "visitor" | "recheck";
 }
+
+type RecordDeadline = CheckDeadline & ({ startedBy: "visitor" } | { startedBy: "recheck"; scheduled: ScheduledCheck });
 
 /** A visitor's check (Check again or Start over) may start requests for this long; a route invocation has 60 s. */
 export const CHECK_DEADLINE_MS = 20_000;
@@ -136,14 +138,18 @@ export async function checkClaim(deps: ClaimCheckDeps, claim: Pick<Claim, "host"
  * the claim's state), so no published page needs a write here.
  * Throws when the account data is unavailable.
  */
-export async function runClaimCheck(deps: ClaimCheckDeps & Pick<ServerDeps, "accounts">, claim: Claim, deadline?: CheckDeadline): Promise<{ claim: Claim; checked: boolean; deferred?: true }> {
+export async function runClaimCheck(deps: ClaimCheckDeps & Pick<ServerDeps, "accounts">, claim: Claim, deadline?: RecordDeadline): Promise<{ claim: Claim; checked: boolean; deferred?: true }> {
   if (claim.status === "superseded") return { claim, checked: false };
   const outcome = await checkClaim(deps, claim, deadline);
   if (outcome.passed === null) return { claim, checked: false, deferred: true };
-  const checkedAt = new Date(deps.clock()).toISOString();
+  const input = {
+    tokenHash: claim.tokenHash,
+    checkedAt: new Date(deps.clock()).toISOString(),
+    scheduled: deadline?.startedBy === "recheck" ? deadline.scheduled : undefined,
+  };
   const recorded = outcome.passed
-    ? await deps.accounts.verifyClaim(claim.id, { tokenHash: claim.tokenHash, checkedAt })
-    : await deps.accounts.recordClaimFailure(claim.id, { tokenHash: claim.tokenHash, result: outcome.result, detail: outcome.detail, checkedAt, byVisitor: deadline?.startedBy === "visitor" });
+    ? await deps.accounts.verifyClaim(claim.id, input)
+    : await deps.accounts.recordClaimFailure(claim.id, { ...input, result: outcome.result, detail: outcome.detail, byVisitor: deadline?.startedBy === "visitor" });
   if (recorded.outcome === "missing") return { claim, checked: false };
   return { claim: recorded.claim, checked: recorded.outcome === "verified" || recorded.outcome === "updated" };
 }

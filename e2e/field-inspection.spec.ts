@@ -277,7 +277,9 @@ test("the agent boot failure is a readable Field Inspection notice", async ({ pa
   await page.goto("/");
   const agent = page.getByRole("region", { name: "Agent", exact: true });
   const alert = agent.getByRole("alert");
-  await expect(alert).toHaveText(message);
+  await expect(alert).toHaveText(`${message} Retry chat`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectPhoneControl(alert.getByRole("button", { name: "Retry chat" }));
   await expect(agent.getByText("Action needed", { exact: true })).toBeVisible();
   const { ratio, color, background } = await contrastOf(alert);
   expect(ratio, `${color} on ${background}`).toBeGreaterThanOrEqual(4.5);

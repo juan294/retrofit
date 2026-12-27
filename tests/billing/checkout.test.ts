@@ -64,6 +64,23 @@ describe("POST /api/billing/checkout", () => {
     expect(await early.d.accounts.getBilling(OWNER)).toBeNull();
   });
 
+  it("never returns a checkout URL after the lease expired during provider creation", async () => {
+    const { d, clock, cookie } = await setup();
+    d.fixtureBilling.before("createCheckout", () => clock.advance(61_000));
+    const r = await checkout(d, cookie);
+    expect(r.status).toBe(503);
+    expect(r.body.url).toBeUndefined();
+  });
+
+  it("reports uncertainty when the post-create lease check cannot be read", async () => {
+    const { d, cookie } = await setup();
+    const lines: string[] = [];
+    captureConsole(lines);
+    d.fixtureBilling.before("createCheckout", () => { d.store.renewLease = async () => { throw new Error("offline"); }; });
+    expect((await checkout(d, cookie)).status).toBe(503);
+    expect(lines.join(" ")).toContain("[BILLING_ALERT]");
+  });
+
   // Fails if a double click (also racing) creates two customers or two payable checkouts.
   it("a double click opens one checkout for one customer", async () => {
     const { d, cookie } = await setup();

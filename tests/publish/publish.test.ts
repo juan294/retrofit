@@ -9,6 +9,9 @@ import type { AccountData, RefreshError } from "@/lib/accounts/data";
 import { AccountDataUnavailable, MAX_PUBLISHED_SNAPSHOT_BYTES } from "@/lib/accounts/data";
 import { PUBLISH_PER_HOUR, PUBLISH_TRIES_PER_HOUR } from "@/lib/accounts/limits";
 import { handlePublish, handleUnpublish, type PublishDeps } from "@/lib/api/publish";
+import { handleSaveReport } from "@/lib/api/saved-reports";
+import { handlePreviewFile } from "@/lib/preview/artifacts";
+import { previewRequest } from "../generate/preview-setup";
 import type { PublishedView } from "@/lib/publish/view";
 import { PUBLISH_TEXT } from "@/lib/site/publish-texts";
 import { accountCookie, fakeClock, OTHER_ACCOUNT, postRequest, PUBLIC_ORIGIN, testDeps, TEST_ACCOUNT, type TestDeps } from "../helpers/server-deps";
@@ -92,6 +95,26 @@ describe("POST /api/publish preconditions", () => {
 });
 
 describe("the analysis that is published", () => {
+  it("keeps the previous copy and refuses saving or installing a legacy home error", async () => {
+    const { d, owner, publish } = await setup();
+    await verifiedClaim(d);
+    await publishDirect(d, snapshotOf(HOST, T1));
+    const previous = await d.accounts.getPublicSnapshot(HOST);
+    const snapshot = snapshotOf(HOST, T2, "temporary outage");
+    snapshot.pages[0]!.status = 503;
+    const { id } = await listedAnalysis(d, { snapshot });
+    expect(await publish()).toMatchObject({ status: 409, body: { error: "no_analysis" } });
+    expect(await d.accounts.getPublicSnapshot(HOST)).toEqual(previous);
+    const save = await handleSaveReport(postRequest("/api/account/reports", { analysisId: id }, { cookie: owner }), d);
+    expect(save.status).toBe(409);
+    expect(await d.accounts.listSavedReports(OWNER)).toEqual([]);
+    for (const path of ["site-content.json", "bundle.zip"]) {
+      const file = await handlePreviewFile(previewRequest(id, [path], owner), d, id, [path]);
+      expect(file.status).toBe(404);
+      expect(await file.json()).toMatchObject({ error: "not_ready" });
+    }
+  });
+
   // Fails if anything but a ready, unexpired analysis attached to the account for that exact scored host is published.
   it("without a ready analysis of the exact host attached to the account it answers 409 and says to analyze it first", async () => {
     const { d, publish } = await setup();

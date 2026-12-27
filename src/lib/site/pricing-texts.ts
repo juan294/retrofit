@@ -28,7 +28,7 @@ export const PRICING_TEXT = {
 export const NOTIFY_FORM_TEXT = {
   emailLabel: "Email",
   consentLabel: "Send me product news",
-  privacyBefore: "We email you once when paid plans start. Every message has an unsubscribe link. Read the ",
+  privacyBefore: "This list is for the start of paid plans. Every message has an unsubscribe link. Read the ",
   privacyLink: "privacy notice",
   privacyAfter: ".",
   submit: "Notify me",

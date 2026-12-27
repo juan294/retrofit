@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AccountData } from "@/lib/accounts/data";
+import { publishDirect, verifiedClaim, snapshotOf } from "../publish/setup";
+import { previewRequest } from "../generate/preview-setup";
+import { handlePreviewFile } from "@/lib/preview/artifacts";
 import { deleteAccount } from "@/lib/accounts/delete";
 import { indexAccountAnalyses } from "@/lib/analysis/owner";
-import { abandonAccountDeletion, beginAccountDeletion, createAccountSession, endAccountSessions, readAccount, readAccountByToken } from "@/lib/accounts/session";
+import { createAccountSession, readAccount, readAccountByToken, readAccountAccess, expectedSession } from "@/lib/accounts/session";
+import { createMemoryBacking } from "@/lib/store/memory";
+import { sha256Hex } from "@/lib/security/tokens";
 import { handleAccountDelete } from "@/lib/api/account-delete";
 import type { AuthGateway } from "@/lib/auth/gateway";
 import { createFixtureAuth } from "@/lib/test-fixtures/auth";
@@ -31,23 +36,24 @@ async function signedIn(o: { failData?: boolean } = {}) {
     deleteUser: async (id) => (log.push("auth.deleteUser"), fixture.deleteUser(id)),
   };
   const backing = createAccountMemoryBacking();
-  const memory = createMemoryAccountData({ clock: clock.clock, backing });
+  const store = createMemoryBacking();
+  const memory = createMemoryAccountData({ clock: clock.clock, backing, store });
   const accounts: AccountData = {
     ...memory,
-    deleteAccountData: async (id) => {
-      log.push("accounts.deleteAccountData");
+    commitDeletion: async (...args) => {
+      log.push("accounts.commitDeletion");
       if (o.failData) throw new Error("database unavailable");
-      return memory.deleteAccountData(id);
+      return memory.commitDeletion(...args);
     },
   };
-  const d = testDeps({ clock: clock.clock, auth, accounts });
+  const d = testDeps({ clock: clock.clock, auth, accounts, backing: store });
   await accounts.ensureProfile(userId);
   await accounts.saveReport(userId, REPORT);
   await accounts.saveReport(userId, { ...REPORT, fetchedAt: "2026-11-23T08:00:00.000Z" });
   const here = (await createAccountSession(d, { userId, email: "gone@example.test" })).token;
   const elsewhere = (await createAccountSession(d, { userId, email: "gone@example.test" })).token;
   const account = (await readAccountByToken(here, d))!;
-  return { d, log, fixture, userId, backing, accounts, here, elsewhere, account };
+  return { d, log, clock, fixture, userId, backing, accounts, here, elsewhere, account };
 }
 
 describe("account deletion", () => {
@@ -55,7 +61,7 @@ describe("account deletion", () => {
   it("deletes the profile, saved reports and every session, and deletes the auth user last", async () => {
     const s = await signedIn();
     expect(await deleteAccount(s.d, s.account)).toMatchObject({ stage: "deleted" });
-    expect(s.log).toEqual(["auth.getUser", "accounts.deleteAccountData", "auth.deleteUser"]);
+    expect(s.log).toEqual(["auth.getUser", "accounts.commitDeletion", "auth.deleteUser"]);
     expect(await s.accounts.getProfile(s.userId)).toBeNull();
     expect(await s.accounts.listSavedReports(s.userId)).toEqual([]);
     expect(await readAccountByToken(s.here, s.d)).toBeNull();
@@ -65,7 +71,7 @@ describe("account deletion", () => {
   });
 
   // Strix 2026-11-25. Fails if a sign-in that runs during the deletion, at any of its steps, leaves a session of the deleted account.
-  it.each(["auth.getUser", "accounts.deleteAccountData", "auth.deleteUser"])("no session created during %s survives", async (step) => {
+  it.each(["auth.getUser", "accounts.commitDeletion", "auth.deleteUser"])("no session created during %s survives", async (step) => {
     const s = await signedIn();
     const created: string[] = [];
     const push = s.log.push.bind(s.log);
@@ -81,44 +87,39 @@ describe("account deletion", () => {
     expect(storeDump(s.d.backing)).not.toContain("gone@example.test");
   });
 
-  // Fails if a session written between the index read and the index write of the deletion survives (its record would have no index entry).
-  it("a session that enters the index while the others end is ended too", async () => {
+  it("preserves a different account when legacy deletion markers block sign-in", async () => {
     const s = await signedIn();
-    const store = s.d.store;
-    let raced = false;
-    const get = store.get.bind(store);
-    const racy = { ...store, get: async <T,>(key: string) => {
-      const value = await get<T>(key);
-      if (!raced && key.startsWith("account-sessions:")) {
-        raced = true;
-        await createAccountSession({ ...s.d, store }, { userId: s.userId, email: "gone@example.test" }).catch(() => undefined);
+    const other = await createAccountSession(s.d, { userId: "6f1c2b8e-1d2a-4e55-9c3b-2a1b0c9d8e7f", email: "other@example.test" }, null, s.d.clock());
+    for (const ids of [["first", "second"], ["second"]]) {
+      await s.d.store.set(`account-deleting:${s.userId}`, { version: 1, ids }, 600);
+      for (const token of [other.token, s.here]) {
+        await expect(createAccountSession(s.d, { userId: s.userId, email: "gone@example.test" }, await readAccountByToken(token, s.d))).rejects.toThrow("being deleted");
+        expect(await readAccountByToken(token, s.d)).not.toBeNull();
       }
-      return value;
-    } };
-    await endAccountSessions(racy, s.userId, s.account.sessionHash);
-    expect([...s.d.backing.values.keys()].filter((k) => k.startsWith("account-session:"))).toEqual([`account-session:${s.account.sessionHash}`]);
-  });
-
-  // Fails if a sign-in for an account that is being deleted ends another account's session of that browser, or the deleting browser's own.
-  it("a refused sign-in leaves the browser's current session as it is", async () => {
-    const s = await signedIn();
-    const other = await createAccountSession(s.d, { userId: "6f1c2b8e-1d2a-4e55-9c3b-2a1b0c9d8e7f", email: "other@example.test" });
-    await beginAccountDeletion(s.d.store, s.userId);
-    for (const token of [other.token, s.here]) {
-      await expect(createAccountSession(s.d, { userId: s.userId, email: "gone@example.test" }, await readAccountByToken(token, s.d))).rejects.toThrow("being deleted");
-      expect(await readAccountByToken(token, s.d)).not.toBeNull();
     }
+    s.clock.advance(600_001);
+    expect((await createAccountSession(s.d, { userId: s.userId, email: "gone@example.test" })).token).toMatch(/^[0-9a-f]{32}$/);
   });
 
-  // Fails if one of two deletions at once, when it fails, lets sessions be created while the other one runs.
-  it("a deletion that fails does not end another one's marker", async () => {
+  it.each(["commitDeletion", "finishDeletion"] as const)("checks the committed result when %s loses its reply", async (step) => {
     const s = await signedIn();
-    const first = await beginAccountDeletion(s.d.store, s.userId);
-    const second = await beginAccountDeletion(s.d.store, s.userId);
-    await abandonAccountDeletion(s.d.store, s.userId, first);
-    await expect(createAccountSession(s.d, { userId: s.userId, email: "gone@example.test" })).rejects.toThrow("being deleted");
-    await abandonAccountDeletion(s.d.store, s.userId, second);
-    expect((await createAccountSession(s.d, { userId: s.userId, email: "gone@example.test" })).token).toMatch(/^[0-9a-f]{32}$/);
+    let lost = false;
+    const loseFirst = async (result: Promise<boolean>) => {
+      const committed = await result;
+      if (lost || !committed) return committed;
+      lost = true;
+      throw new Error("reply lost");
+    };
+    const accounts: AccountData = {
+      ...s.accounts,
+      commitDeletion: (...args) => step === "commitDeletion" ? loseFirst(s.accounts.commitDeletion(...args)) : s.accounts.commitDeletion(...args),
+      finishDeletion: (...args) => step === "finishDeletion" ? loseFirst(s.accounts.finishDeletion(...args)) : s.accounts.finishDeletion(...args),
+    };
+    expect(await deleteAccount({ ...s.d, accounts }, s.account)).toMatchObject({ stage: "deleted" });
+    expect(lost).toBe(true);
+    expect(await readAccountByToken(s.here, s.d)).toBeNull();
+    expect(await readAccountByToken(s.elsewhere, s.d)).toBeNull();
+    expect(await readAccountAccess(s.here, s.d)).toBeNull();
   });
 
   // Fails if a deletion that failed blocks the owner from signing in again, or a deleted account's marker blocks another account.
@@ -129,11 +130,11 @@ describe("account deletion", () => {
     const late = await signedIn();
     const auth: AuthGateway = { ...late.d.auth, deleteUser: async () => { throw new Error("provider down"); } };
     expect(await deleteAccount({ ...late.d, auth }, late.account)).toMatchObject({ stage: "user" });
-    expect((await createAccountSession(late.d, { userId: late.userId, email: "gone@example.test" })).token).toMatch(/^[0-9a-f]{32}$/);
+    expect((await createAccountSession(late.d, { userId: late.userId, email: "gone@example.test" }, null, late.d.clock())).recovery).toBe(true);
     const s = await signedIn();
     await deleteAccount(s.d, s.account);
     await expect(createAccountSession(s.d, { userId: s.userId, email: "gone@example.test" })).rejects.toThrow();
-    expect((await createAccountSession(s.d, { userId: "6f1c2b8e-1d2a-4e55-9c3b-2a1b0c9d8e7f", email: "other@example.test" })).token).toMatch(/^[0-9a-f]{32}$/);
+    expect((await createAccountSession(s.d, { userId: "6f1c2b8e-1d2a-4e55-9c3b-2a1b0c9d8e7f", email: "other@example.test" }, null, s.d.clock())).token).toMatch(/^[0-9a-f]{32}$/);
   });
 
   // P3-R7. Fails if the account's list of analyses (the claim choices) outlives the account.
@@ -161,22 +162,43 @@ describe("account deletion", () => {
   it("keeps the data, the auth user and this session when the data deletion fails", async () => {
     const s = await signedIn({ failData: true });
     expect(await deleteAccount(s.d, s.account)).toMatchObject({ stage: "data", cancelled: false });
-    expect(s.log).toEqual(["auth.getUser", "accounts.deleteAccountData"]);
+    expect(s.log).toEqual(["auth.getUser", "accounts.commitDeletion"]);
     expect(await s.accounts.getProfile(s.userId)).not.toBeNull();
     expect(await s.accounts.listSavedReports(s.userId)).toHaveLength(2);
     expect(s.fixture.userIdOf("gone@example.test")).toBe(s.userId);
     expect(await readAccountByToken(s.here, s.d)).not.toBeNull();
   });
 
+  it("blocks ordinary access during recovery even after the initial grant expires", async () => {
+    const s = await signedIn();
+    s.fixture.fail("deleteUser");
+    expect(await deleteAccount(s.d, s.account)).toMatchObject({ stage: "user" });
+    expect(await readAccountByToken(s.here, s.d)).toBeNull();
+    expect(await readAccountByToken(s.elsewhere, s.d)).toBeNull();
+    s.clock.advance(31 * 86400_000);
+    expect(await readAccountAccess(s.here, s.d)).toBeNull();
+    expect(await deleteAccount(s.d, s.account)).toMatchObject({ stage: "unknown" });
+    const refreshed = await createAccountSession(s.d, { userId: s.userId, email: "gone@example.test" }, null, s.d.clock());
+    expect(await readAccountAccess(refreshed.token, s.d)).toMatchObject({ cancelled: false });
+    expect(await readAccountByToken(refreshed.token, s.d)).toBeNull();
+    s.clock.advance(600_001);
+    expect(await readAccountAccess(refreshed.token, s.d)).toBeNull();
+    await expect(s.accounts.saveReport(s.userId, REPORT)).rejects.toThrow();
+    await expect(s.accounts.createApiKey(s.userId, { keyHash: sha256Hex("key"), hint: "1234" })).rejects.toThrow();
+    await expect(s.accounts.createClaim(s.userId, { host: "d.example", method: "dns", tokenHash: sha256Hex("token") })).rejects.toThrow();
+    expect(await s.accounts.linkBillingCustomer(s.userId, "cus_late")).toEqual({ outcome: "no_account" });
+  });
+
   // Fails if a failed auth deletion signs the visitor out (no retry possible) or a retry cannot finish.
-  it("reports a partial deletion when the auth user cannot be deleted, keeps this session, and a retry finishes", async () => {
+  it("reports a partial deletion when the auth user cannot be deleted, keeps only deletion access and a retry finishes", async () => {
     const s = await signedIn();
     s.fixture.fail("deleteUser");
     expect(await deleteAccount(s.d, s.account)).toMatchObject({ stage: "user", cancelled: false });
     expect(await s.accounts.listSavedReports(s.userId)).toEqual([]);
-    expect(await readAccountByToken(s.here, s.d)).not.toBeNull();
+    expect(await readAccountByToken(s.here, s.d)).toBeNull();
+    expect(await readAccountAccess(s.here, s.d)).toMatchObject({ cancelled: false });
     s.fixture.heal();
-    expect(await deleteAccount(s.d, s.account)).toMatchObject({ stage: "deleted" });
+    expect(await deleteAccount(s.d, (await readAccountAccess(s.here, s.d))!)).toMatchObject({ stage: "deleted" });
     expect(s.fixture.userIdOf("gone@example.test")).toBeNull();
     expect(await readAccountByToken(s.here, s.d)).toBeNull();
   });
@@ -190,13 +212,58 @@ describe("POST /api/account/delete", () => {
       body,
     });
 
-  // Fails if deletion does not clear the cookie and show the deleted notice.
-  it("deletes with the confirmation box ticked, clears the cookie and redirects to the deleted notice", async () => {
+  it("a retry after Auth failure requires a fresh Finish and leaves visitor-only access", async () => {
     const s = await signedIn();
-    const res = await handleAccountDelete(post("confirm=yes", `${ACCOUNT_COOKIE}=${s.here}`), s.d);
+    const snapshot = snapshotOf("recover.example.com", new Date(s.d.clock()).toISOString());
+    await verifiedClaim(s.d, s.userId, snapshot.host);
+    await publishDirect(s.d, snapshot, { accountId: s.userId });
+    const keyHash = sha256Hex("own key");
+    await s.accounts.createApiKey(s.userId, { keyHash, hint: "9876" });
+    const visitor = "c".repeat(32);
+    const a = await storeAnalysis(s.d, { inputOrigin: "https://recover.example.com", ownerHash: sha256Hex(visitor), accountId: s.userId, snapshot, score: { score: 11 }, readyAt: s.d.clock() });
+    const path = ["agent-manifest.json"];
+    const get = async (cookie: string) => (await handlePreviewFile(previewRequest(a.id, path, cookie), s.d, a.id, path)).status;
+    const owner = `${ACCOUNT_COOKIE}=${s.here}`;
+    expect(await get(owner)).toBe(200);
+    expect(await s.accounts.getPublicSite(snapshot.host)).not.toBeNull();
+    expect(await s.accounts.findApiKeyAccount(keyHash)).toBe(s.userId);
+    s.fixture.fail("deleteUser");
+    const submit = (purpose: string) => handleAccountDelete(post("confirm=yes&expectedSession=" + sha256Hex(purpose + s.account.sessionHash), owner), s.d);
+    expect((await submit("account-form:")).headers.get("location")).toBe(PUBLIC_ORIGIN + "/account?delete=partial");
+    expect(await get(owner)).toBe(404);
+    expect(await get(`retrofit_visitor=${visitor}`)).toBe(200);
+    expect(await s.accounts.getPublicSite(snapshot.host)).toBeNull();
+    expect(await s.accounts.listClaims(s.userId)).toEqual([]);
+    expect(await s.accounts.findApiKeyAccount(keyHash)).toBeNull();
+    expect(await s.accounts.listSavedReports(s.userId)).toEqual([]);
+    s.fixture.heal();
+    expect((await submit("account-form:")).headers.get("location")).toBe(PUBLIC_ORIGIN + "/account?delete=stale");
+    expect(s.fixture.userIdOf("gone@example.test")).toBe(s.userId);
+    expect((await submit("finish-deletion:")).headers.get("location")).toBe(PUBLIC_ORIGIN + "/sign-in?account=deleted");
+  });
+
+  it("revokes even an unlisted session before the owner can see success", async () => {
+    const s = await signedIn();
+    const key = `account-sessions:${s.userId}`;
+    await s.d.store.set(key, { version: 3, ids: [s.account.sessionHash] }, 100);
+    const form = "confirm=yes&expectedSession=" + sha256Hex("account-form:" + s.account.sessionHash);
+    const res = await handleAccountDelete(post(form, `${ACCOUNT_COOKIE}=${s.here}`), s.d);
+    expect(res.headers.get("location")).toBe(`${PUBLIC_ORIGIN}/sign-in?account=deleted`);
+    expect(await readAccountByToken(s.elsewhere, s.d)).toBeNull();
+    expect(await readAccountByToken(s.here, s.d)).toBeNull();
+    expect(await s.d.store.get(key)).toBeNull();
+    expect(await s.accounts.getProfile(s.userId)).toBeNull();
+    expect(s.fixture.userIdOf("gone@example.test")).toBeNull();
+    expect(await s.accounts.listSavedReports(s.userId)).toEqual([]);
+  });
+
+  // Fails if the deletion POST clears a newer session.
+  it("deletes with the confirmation box ticked, delays the cookie clear until the matching redirect", async () => {
+    const s = await signedIn();
+    const res = await handleAccountDelete(post("confirm=yes&expectedSession=" + expectedSession(s.account.sessionHash), `${ACCOUNT_COOKIE}=${s.here}`), s.d);
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe(`${PUBLIC_ORIGIN}/sign-in?account=deleted`);
-    expect(res.headers.get("set-cookie")).toMatch(new RegExp(`^${ACCOUNT_COOKIE}=; .*Max-Age=0`));
+    expect(res.headers.get("set-cookie")).toMatch(/^__Host-retrofit_deleted=.*Max-Age=300/);
     expect(await s.accounts.getProfile(s.userId)).toBeNull();
   });
 
@@ -205,7 +272,7 @@ describe("POST /api/account/delete", () => {
     const s = await signedIn();
     const unticked = await handleAccountDelete(post("", `${ACCOUNT_COOKIE}=${s.here}`), s.d);
     expect(unticked.headers.get("location")).toBe(`${PUBLIC_ORIGIN}/account?delete=confirm`);
-    expect((await handleAccountDelete(post("confirm=yes", `${ACCOUNT_COOKIE}=${s.here}`, { cross: true }), s.d)).status).toBe(403);
+    expect((await handleAccountDelete(post("confirm=yes&expectedSession=" + expectedSession(s.account.sessionHash), `${ACCOUNT_COOKIE}=${s.here}`, { cross: true }), s.d)).status).toBe(403);
     const signedOut = await handleAccountDelete(post("confirm=yes", ""), s.d);
     expect(signedOut.headers.get("location")).toBe(`${PUBLIC_ORIGIN}/sign-in?returnTo=%2Faccount`);
     expect(s.log).toEqual([]);
@@ -216,7 +283,7 @@ describe("POST /api/account/delete", () => {
   it("redirects a failure to the account page with its notice and keeps the cookie", async () => {
     const s = await signedIn();
     s.fixture.fail("getUser");
-    const res = await handleAccountDelete(post("confirm=yes", `${ACCOUNT_COOKIE}=${s.here}`), s.d);
+    const res = await handleAccountDelete(post("confirm=yes&expectedSession=" + expectedSession(s.account.sessionHash), `${ACCOUNT_COOKIE}=${s.here}`), s.d);
     expect(res.headers.get("location")).toBe(`${PUBLIC_ORIGIN}/account?delete=failed`);
     expect(res.headers.get("set-cookie")).toBeNull();
     expect(await readAccount(new Request(PUBLIC_ORIGIN, { headers: { cookie: `${ACCOUNT_COOKIE}=${s.here}` } }), s.d)).not.toBeNull();
@@ -224,13 +291,13 @@ describe("POST /api/account/delete", () => {
 });
 
 describe("deletion failure text", () => {
-  // Fails if the failure text says nothing was deleted although the account's other sessions may already be ended.
-  it("says the data was not deleted and that other devices may be signed out", async () => {
+  // A rollback keeps all sessions.
+  it("says the data was not deleted and leaves other devices signed in", async () => {
     const s = await signedIn({ failData: true });
     expect(await deleteAccount(s.d, s.account)).toMatchObject({ stage: "data", cancelled: false });
-    expect(await readAccountByToken(s.elsewhere, s.d)).toBeNull();
+    expect(await readAccountByToken(s.elsewhere, s.d)).not.toBeNull();
     expect(ACCOUNT_TEXT.deleteFailed).toContain("Your data was not deleted");
-    expect(ACCOUNT_TEXT.deleteFailed).toContain("you may have been signed out on other devices");
+    expect(ACCOUNT_TEXT.deleteFailed).not.toContain("you may have been signed out on other devices");
     expect(ACCOUNT_TEXT.deleteFailed).not.toContain("Nothing was deleted");
   });
 });
@@ -251,9 +318,61 @@ describe("account deletion with a subscription", () => {
     const s = await subscribed();
     s.d.fixtureBilling.before("cancelSubscriptions", () => void s.log.push("stripe.cancel"));
     expect(await deleteAccount(s.d, s.account)).toMatchObject({ stage: "deleted" });
-    expect(s.log).toEqual(["auth.getUser", "stripe.cancel", "accounts.deleteAccountData", "auth.deleteUser", "stripe.cancel"]);
+    expect(s.log).toEqual(["auth.getUser", "stripe.cancel", "accounts.commitDeletion", "auth.deleteUser", "stripe.cancel"]);
     expect(await s.statuses()).toEqual(["canceled"]);
     expect(await s.accounts.getBilling(s.userId)).toBeNull();
+  });
+
+  it("reconciles a new binding after an empty precheck before committing", async () => {
+    const s = await signedIn();
+    const customer = await s.d.billing.createCustomer({ accountId: s.userId, email: "gone@example.test" });
+    let inserted = false;
+    const accounts: AccountData = { ...s.accounts, commitDeletion: async (...args) => {
+      if (!inserted) {
+        inserted = true;
+        await s.accounts.linkBillingCustomer(s.userId, customer);
+        s.d.fixtureBilling.subscribe(customer, { priceIds: ["price_late"] });
+      }
+      return s.accounts.commitDeletion(...args);
+    } };
+    expect(await deleteAccount({ ...s.d, accounts }, s.account)).toMatchObject({ stage: "deleted", cancelled: true });
+    expect((await s.d.billing.getSubscriptions(customer)).map((row) => row.status)).toEqual(["canceled"]);
+  });
+
+  it.each(["lease", "session"])("rechecks the %s before cancelling any plan", async (lost) => {
+    const s = await subscribed();
+    const accounts = { ...s.accounts, getBilling: async (id: string) => {
+      const row = await s.accounts.getBilling(id);
+      if (lost === "lease") s.clock.advance(61_000);
+      else await s.accounts.endSession(s.account.sessionHash);
+      return row;
+    } };
+    expect((await deleteAccount({ ...s.d, accounts }, s.account)).stage).toBe("unknown");
+    expect(await s.statuses()).toEqual(["active"]);
+    expect(await s.accounts.getProfile(s.userId)).not.toBeNull();
+  });
+
+  it("keeps a confirmed result when the lease release reply is lost", async () => {
+    const s = await subscribed();
+    let released = false;
+    const store = { ...s.d.store, releaseLease: async (key: string, token: string) => {
+      released = await s.d.store.releaseLease(key, token);
+      throw new Error("offline");
+    } };
+    expect((await deleteAccount({ ...s.d, store }, s.account)).stage).toBe("deleted");
+    expect(released).toBe(true);
+    expect(await s.statuses()).toEqual(["canceled"]);
+  });
+
+  it("reconciles a late payment without a webhook even if Auth fails", async () => {
+    const s = await subscribed();
+    const auth = { ...s.d.auth, deleteUser: async () => {
+      s.d.fixtureBilling.subscribe(s.customer, { priceIds: ["price_late"] });
+      throw new Error("offline");
+    } };
+    expect(await deleteAccount({ ...s.d, auth }, s.account)).toMatchObject({ stage: "user" });
+    expect(await s.statuses()).toEqual(["canceled", "canceled"]);
+    expect(await deleteAccount(s.d, (await readAccountAccess(s.here, s.d))!)).toMatchObject({ stage: "deleted" });
   });
 
   // Fails if a refused cancellation deletes anything, ends a session, or hides why (the plan's stuck-state text, word for word).
@@ -267,7 +386,7 @@ describe("account deletion with a subscription", () => {
     expect(await s.accounts.listSavedReports(s.userId)).toHaveLength(2);
     expect(await readAccountByToken(s.elsewhere, s.d)).not.toBeNull();
     expect(s.fixture.userIdOf("gone@example.test")).toBe(s.userId);
-    const res = await handleAccountDelete(new Request(`${PUBLIC_ORIGIN}/api/account/delete`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", cookie: `${ACCOUNT_COOKIE}=${s.here}`, "sec-fetch-site": "same-origin" }, body: "confirm=yes" }), s.d);
+    const res = await handleAccountDelete(new Request(`${PUBLIC_ORIGIN}/api/account/delete`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", cookie: `${ACCOUNT_COOKIE}=${s.here}`, "sec-fetch-site": "same-origin" }, body: "confirm=yes&expectedSession=" + expectedSession(s.account.sessionHash) }), s.d);
     expect(res.headers.get("location")).toBe(`${PUBLIC_ORIGIN}/account?delete=subscription`);
     expect(ACCOUNT_TEXT.deleteSubscriptionKept).toBe("We could not cancel your subscription. Nothing was deleted. Try again or email retrofit@thecreativetoken.com.");
     s.d.fixtureBilling.fail(false);
@@ -283,7 +402,7 @@ describe("account deletion with a subscription", () => {
     expect(await deleteAccount(s.d, s.account)).toEqual({ stage: "user", cancelled: true });
     expect(await s.statuses()).toEqual(["canceled"]);
     s.fixture.heal();
-    expect(await deleteAccount(s.d, s.account)).toMatchObject({ stage: "deleted" });
+    expect(await deleteAccount(s.d, (await readAccountAccess(s.here, s.d))!)).toMatchObject({ stage: "deleted" });
     expect(s.fixture.userIdOf("gone@example.test")).toBeNull();
   });
 
@@ -292,11 +411,11 @@ describe("account deletion with a subscription", () => {
     const s = await subscribed();
     vi.spyOn(console, "error").mockImplementation(() => {});
     let failData = true;
-    const d = { ...s.d, accounts: { ...s.accounts, deleteAccountData: async (id: string) => { if (failData) throw new Error("down"); return s.accounts.deleteAccountData(id); } } };
+    const d = { ...s.d, accounts: { ...s.accounts, commitDeletion: async (...args: Parameters<AccountData["commitDeletion"]>) => { if (failData) throw new Error("down"); return s.accounts.commitDeletion(...args); } } };
     expect(await deleteAccount(d, s.account)).toEqual({ stage: "data", cancelled: true });
     expect(await s.accounts.getBilling(s.userId)).toMatchObject({ status: "canceled" });
     expect(await deleteAccount(d, s.account)).toEqual({ stage: "data", cancelled: true });
-    const post = () => handleAccountDelete(new Request(`${PUBLIC_ORIGIN}/api/account/delete`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", cookie: `${ACCOUNT_COOKIE}=${s.here}`, "sec-fetch-site": "same-origin" }, body: "confirm=yes" }), d);
+    const post = () => handleAccountDelete(new Request(`${PUBLIC_ORIGIN}/api/account/delete`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", cookie: `${ACCOUNT_COOKIE}=${s.here}`, "sec-fetch-site": "same-origin" }, body: "confirm=yes&expectedSession=" + expectedSession(s.account.sessionHash) }), d);
     expect((await post()).headers.get("location")).toBe(`${PUBLIC_ORIGIN}/account?delete=cancelled`);
     for (const text of [ACCOUNT_TEXT.deleteFailedCancelled, ACCOUNT_TEXT.deletePartialCancelled]) expect(text).toMatch(/^We cancelled your plan/);
     failData = false;

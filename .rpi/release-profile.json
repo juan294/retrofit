@@ -27,10 +27,11 @@
     "hosting-and-domain-decision"
   ],
   "current_gaps": [
-    "Accepted known issues of v0.3.0 (S3 PE-M1, S3 BE-L3, S4 the owner's refused new read) and v0.3.1 (S3 R-1, S4 R-2 to R-6 and R-8; docs/release/2026-11-28-v0.3.1-notes.md) are open for a later release.",
+    "Accepted known issues of v0.3.0 (S3 PE-M1, S3 BE-L3, S4 the owner's refused new read) and v0.3.1 (S4 R-2 to R-6 and R-8; docs/release/2026-11-28-v0.3.1-notes.md) are open for a later release.",
     "Stripe is not configured in production; its setup is a separate authorized release.",
     "Field Inspection owner visual review remains open for the desktop and phone screens and the two phone journeys (analysis and sign-in through publishing).",
-    "v0.6.0 accepted known issues R2, R3 and V3 (S3) and R4 and V8 (S4) are open for a later release (docs/release/2026-12-09-v0.6.0-notes.md)."
+    "v0.6.0 accepted known issues R2, R3 and V3 (S3) and R4 and V8 (S4) are open for a later release (docs/release/2026-12-09-v0.6.0-notes.md).",
+    "v0.8.0 accepted known issue D3-send (S3, accepted by Juan on 2026-12-27) is open against the unchanged organizers' runtime. v0.8.0 repairs R-1 of v0.3.1 (docs/release/2026-12-27-v0.8.0-notes.md)."
   ],
   "invariants": [
     "passing-check-count-greater-than-zero",
@@ -165,13 +166,26 @@
         "previous_deployment": "dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7",
         "evidence": "docs/plans/2026-12-09-demo-ui-polish-notes.md"
       }
+    },
+    {
+      "version": "v0.7.1",
+      "commit": "c647e123dce94803365b1d4146309a8d695fa362",
+      "date": "2026-12-15",
+      "deployment": "dpl_Bm2Vd52jbqVspoz348gLraktvMZC",
+      "release": "https://github.com/juan294/retrofit/releases/tag/v0.7.1",
+      "evidence": [
+        "docs/release/2026-12-15-v0.7.1-notes.md",
+        "docs/plans/2026-12-15-record-id-performance-notes.md#production-deployment-of-v071",
+        "node tools/release/analyze-evidence.mjs c647e123dce94803365b1d4146309a8d695fa362 --production .local/evidence/production/dpl_Bm2Vd52jbqVspoz348gLraktvMZC (ACCEPTED, 24 cases)"
+      ],
+      "rollback_deployment": "dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3"
     }
   ],
   "prepared_release": {
-    "version": "v0.7.1",
+    "version": "v0.8.0",
     "status": "release-candidate: Wave A gate on the local main merge",
-    "notes": "docs/release/2026-12-15-v0.7.1-notes.md",
-    "rollback_deployment": "dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3",
+    "notes": "docs/release/2026-12-27-v0.8.0-notes.md",
+    "rollback_deployment": "dpl_Bm2Vd52jbqVspoz348gLraktvMZC",
     "production_release_authorized": false
   }
 }

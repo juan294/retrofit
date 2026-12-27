@@ -1,10 +1,11 @@
+import { startOrJoinCrawl } from "../helpers/queued-job";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CRAWL_QUEUE } from "@/lib/analysis/capacity";
 import { getAnalysis } from "@/lib/analysis/record";
 import { handleAnalysisStatus } from "@/lib/api/status";
 import { handleAnalyze } from "@/lib/api/analyze";
-import { getJob, jobKey, leaseKey, OWNER_REREAD_S, startOrJoinCrawl, updateJob, type CrawlJob } from "@/lib/crawl/jobs";
+import { getJob, jobKey, leaseKey, OWNER_REREAD_S, updateJob, type CrawlJob } from "@/lib/crawl/jobs";
 import { shortHash, utcDay } from "@/lib/fetch/limits";
 import { bakery } from "../fixtures/sites";
 import { serveSites } from "../helpers/sites";
@@ -157,7 +158,7 @@ describe("GET /api/analyze/[id]", () => {
   // Fails if the status route reads the store more than once for the analysis and once for its job.
   it("makes one store read for the analysis and one for its job", async () => {
     let gets: string[] = [];
-    const d = testDeps({ instrument: (op, key) => void (op === "get" && gets.push(key)) });
+    const d = testDeps({ instrument: (op, key) => void ((op === "get" || op === "getPrivateJob") && gets.push(key)) });
     await holdAllSlots(d);
     const res = await handleAnalyze(analyzeRequest({ url: "https://bakery.example.com" }), d);
     const { id } = (await res.json()) as { id: string };
@@ -311,11 +312,24 @@ describe("a new read for the verified owner", () => {
 });
 
 describe("review fixes", () => {
+  it("only a confirmed counting failure advertises a bounded two-second start delay", async () => {
+    const d = testDeps();
+    await holdAllSlots(d);
+    const res = await handleAnalyze(analyzeRequest({ url: "https://count.example.com" }), d);
+    const cookie = cookieFrom(res);
+    const { id } = await res.json();
+    const jobId = (await getAnalysis(d.store, id))!.jobId;
+    await updateJob(d, (await getJob(d.store, jobId))!, { status: "failed", step: "failed", failure: { code: "counting", message: "pending" } });
+    const status = await handleAnalysisStatus(statusRequest(id, { cookie, include: "result" }), d, id);
+    expect(await status.json()).toMatchObject({ status: "failed", scoreReady: false, report: null, bundleReady: false, failure: { code: "counting", retryAfterSeconds: 2 } });
+  });
+
+
   // P3-R4a. Fails if the status read follows a join in the same request (3 reads), or does not move
   // the analysis to the joined job so the next read is 2 reads.
   it("reports a joined job as running without following it, then reads the joined job next time", async () => {
     let gets: string[] = [];
-    const d = testDeps({ instrument: (op, key) => void (op === "get" && gets.push(key.split(":")[0] as string)) });
+    const d = testDeps({ instrument: (op, key) => void ((op === "get" || op === "getPrivateJob") && gets.push(key.split(":")[0] as string)) });
     await holdAllSlots(d);
     const res = await handleAnalyze(analyzeRequest({ url: "https://converge-a.example.com" }), d);
     const cookie = cookieFrom(res);
@@ -367,7 +381,7 @@ describe("review fixes", () => {
   it("does not re-read the job after losing the race to mark it stale", async () => {
     const fc = fakeClock();
     let gets = 0;
-    const d = testDeps({ clock: fc.clock, instrument: (op, key) => void (op === "get" && key.startsWith("crawl-job:") && gets++) });
+    const d = testDeps({ clock: fc.clock, instrument: (op, key) => void ((op === "get" || op === "getPrivateJob") && key.startsWith("crawl-job:") && gets++) });
     await holdAllSlots(d);
     const res = await handleAnalyze(analyzeRequest({ url: "https://slow.example.com" }), d);
     const cookie = cookieFrom(res);

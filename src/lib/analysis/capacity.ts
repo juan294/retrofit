@@ -1,8 +1,9 @@
-import { getJob, isQueueExpired, startOrJoinCrawl, updateJob, type JobDeps, type StartOptions } from "@/lib/crawl/jobs";
-import { runCrawl, type WorkerOutcome } from "@/lib/crawl/worker";
-import { countOnce, nextUtcMidnight, shortHash, ttlUntil, utcDay } from "@/lib/fetch/limits";
+import { getJob, jobTtl, originAliasKey, proposeCrawl, type CrawlJob, type JobDeps, type StartOptions } from "@/lib/crawl/jobs";
+import { runCrawl } from "@/lib/crawl/worker";
+import { DECISION_WAIT_LIMIT_MS, nextUtcMidnight, shortHash, ttlUntil, utcDay } from "@/lib/fetch/limits";
 import type { ServerDeps } from "@/lib/server/runtime";
-import { visitorTexts } from "./texts";
+import { beforeDeadline, TIMED_OUT } from "@/lib/fetch/timers";
+import type { CrawlAlias } from "@/lib/store/types";
 
 /**
  * Global crawl capacity (phase-3.md "Capacity"):
@@ -11,49 +12,58 @@ import { visitorTexts } from "./texts";
  * - the Store queue `crawl-queue`, whose items live QUEUE_MAX_WAIT_S;
  * - a daily counter of distinct input origins against CRAWL_MAX_HOSTS_PER_DAY.
  */
-export const CRAWL_QUEUE = "crawl-queue";
+export { CRAWL_QUEUE } from "@/lib/store/types";
 export const slotKey = (n: number) => `crawl-slot:${n}`;
 
-export interface Slot {
-  readonly key: string;
-  readonly token: string;
-}
-
 export type StartCrawlResult =
-  | { readonly ok: true; readonly jobId: string; readonly created: boolean }
-  | { readonly ok: false; readonly code: "daily_limit"; readonly retryAt: number }
+  | { readonly ok: true; readonly job: CrawlJob; readonly created: boolean }
+  | { readonly ok: false; readonly code: "daily_limit" | "home_unavailable"; readonly retryAt: number }
   | { readonly ok: false; readonly code: "counting" };
 
-/**
- * startOrJoinCrawl plus capacity: a new job counts against the daily origin cap
- * and is queued. The caller then calls dispatchQueued, which starts it when a
- * slot is free. A job over the daily cap is marked failed `daily_limit`, so it
- * is never reused and a later request (after 00:00 UTC) creates a new one.
- *
- * `counting`: another request of this origin is still being counted today, so
- * the cap's answer is not known. The job is not queued or counted; it is marked
- * failed `counting`, so it is never crawled or reused, and the caller answers a
- * short retry. The retry creates a new job and decides again.
- */
-export async function startCrawlJob(deps: JobDeps, inputOrigin: string, o: Pick<StartOptions, "ownedOf"> = {}): Promise<StartCrawlResult> {
-  const now = deps.clock();
-  const midnight = nextUtcMidnight(now);
-  const day = utcDay(now);
-  const count = () => countOnce(deps.store, `crawl-origin-day:${day}:${shortHash(inputOrigin)}`, `crawl-origins:${day}`, ttlUntil(midnight, now), deps.config.crawlMaxHostsPerDay);
-  // An owner's new read is counted before it replaces the cached one, which stays when the cap refuses it.
-  const { jobId, created } = await startOrJoinCrawl(deps, inputOrigin, { ...o, mayReplace: async () => (await count()) === "admitted" });
-  if (!created) return { ok: true, jobId, created };
-  const decision = await count();
-  if (decision !== "admitted") {
-    // Requests that joined this job meanwhile read the same answer from it.
-    const refused = decision === "refused";
-    const failure = refused ? { code: "daily_limit", message: visitorTexts.dailyLimit } : { code: "counting", message: visitorTexts.counting };
-    const job = await getJob(deps.store, jobId);
-    if (job) await updateJob(deps, job, { status: "failed", step: "failed", failure });
-    return refused ? { ok: false, code: "daily_limit", retryAt: midnight } : { ok: false, code: "counting" };
+/** Publish the alias only with a counted, queued job. An alias conflict requires a fresh policy decision. */
+export async function startCrawlJob(deps: JobDeps, inputOrigin: string, o: StartOptions = {}): Promise<StartCrawlResult> {
+  const { config, clock, store } = deps;
+  const deadline = o.deadline ?? Infinity;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (clock() >= deadline) throw new Error("Admission timed out");
+    const proposal = await proposeCrawl(deps, inputOrigin, o);
+    const now = clock();
+    if (now >= deadline) throw new Error("Admission timed out");
+    if ("current" in proposal) {
+      if (proposal.retryAt !== undefined) return { ok: false, code: "home_unavailable", retryAt: proposal.retryAt };
+      return { ok: true, job: proposal.current, created: false };
+    }
+    const { job, expected, fallback } = proposal;
+    const day = utcDay(now);
+    const midnight = nextUtcMidnight(now);
+    const waitMs = Math.min(DECISION_WAIT_LIMIT_MS, deadline - now, midnight - now);
+    const end = Date.now() + waitMs;
+    let decision;
+    try {
+      decision = await beforeDeadline(store.admitCrawl({
+        job, expected, aliasTtl: config.crawlCacheTtlS, jobTtl: jobTtl(config), queueTtl: config.queueMaxWaitS,
+        count: {
+          marker: `crawl-origin-day:${day}:${shortHash(inputOrigin)}`, counter: `crawl-origins:${day}`,
+          limit: config.crawlMaxHostsPerDay, endsAt: midnight, ttlSeconds: ttlUntil(midnight, now), waitMs, deadline: now + waitMs,
+        },
+      }), waitMs);
+    } catch (error) {
+      // Only a committed transaction can expose this exact new ID under the origin.
+      const left = Math.min(end - Date.now(), deadline - clock());
+      if (left <= 0) throw error;
+      const proof = await beforeDeadline(Promise.all([
+        store.get<CrawlAlias>(originAliasKey(inputOrigin)), getJob(store, job.id),
+      ]), left);
+      if (proof === TIMED_OUT || proof[0]?.jobId !== job.id || proof[1]?.id !== job.id || proof[1].inputOrigin !== inputOrigin) throw error;
+      decision = "admitted";
+    }
+    if (decision === TIMED_OUT || clock() >= deadline) throw new Error("Admission unconfirmed");
+    if (decision === "conflict") continue;
+    if (decision === "admitted") return { ok: true, job, created: true };
+    if (fallback) return { ok: true, job: fallback, created: false };
+    return decision === "refused" ? { ok: false, code: "daily_limit", retryAt: midnight } : { ok: false, code: "counting" };
   }
-  await deps.store.enqueue(CRAWL_QUEUE, jobId, deps.config.queueMaxWaitS);
-  return { ok: true, jobId, created };
+  throw new Error("Too much crawl contention");
 }
 
 /** The routes' `maxDuration` (seconds). Route files repeat the literal 60, which Next.js needs statically. */
@@ -67,6 +77,19 @@ export interface Invocation {
   readonly startedAt: number;
 }
 
+/** Never begin queue work or compute a deadline without a valid start time. */
+export function beginInvocation(deps: ServerDeps): Invocation | null {
+  try {
+    const startedAt = deps.clock();
+    if (!Number.isFinite(startedAt)) return null;
+    const invocation = { startedAt };
+    deps.waitUntil(dispatchQueued(deps, invocation));
+    return invocation;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * True when this invocation has time left for a whole crawl: elapsed time plus
  * CRAWL_BUDGET_MS plus START_MARGIN_MS fits in MAX_DURATION_S. A worker that
@@ -77,64 +100,28 @@ export function hasTimeForCrawl(deps: Pick<ServerDeps, "config" | "clock">, invo
   return deps.clock() - invocation.startedAt + deps.config.crawlBudgetMs + START_MARGIN_MS <= MAX_DURATION_S * 1000;
 }
 
-/**
- * Starts queued jobs while slots, queued jobs and invocation time remain
- * (phase-3.md `dispatchQueued`). Called at the end of every worker run (with
- * that worker's invocation) and on every analyze and score request and every
- * owner's status request. Returns the number of workers emitted.
- *
- * Each round is one Store.claimWithLease call (one RPC on Supabase): it takes
- * the oldest queued job together with the first free slot, or changes nothing
- * when the queue is empty or every slot is held. So a dispatch with nothing to
- * start costs one store operation.
- *
- * Each emitted worker first checks its job: a job that is no longer queued or
- * whose queue time passed is skipped, its slot released and dispatch repeated
- * (the pseudo-code's "fail" line). The check runs inside the worker task, so a
- * request that dispatches makes no extra job read of its own.
- */
+/** Reserve each worker in one operation. An unconfirmed reservation stays on its original queue row. */
 export async function dispatchQueued(deps: ServerDeps, invocation: Invocation): Promise<number> {
-  // Every slot's lease key, in order (built once per dispatch).
-  const slotKeys = Array.from({ length: deps.config.crawlMaxConcurrent }, (_, n) => slotKey(n));
+  const keys = Array.from({ length: deps.config.crawlMaxConcurrent }, (_, n) => slotKey(n));
+  const latestStart = invocation.startedAt + MAX_DURATION_S * 1000 - START_MARGIN_MS - deps.config.crawlBudgetMs;
   let started = 0;
-  for (;;) {
-    if (!hasTimeForCrawl(deps, invocation)) return started;
-    const claim = await deps.store.claimWithLease(CRAWL_QUEUE, slotKeys, deps.config.crawlLeaseTtlS);
-    if (!claim) return started;
-    deps.waitUntil(runInSlot(deps, claim.itemId, { key: claim.leaseKey, token: claim.token }, invocation));
+  while (started < keys.length && deps.clock() <= latestStart) {
+    const claim = await deps.store.claimCrawl(keys, deps.config.crawlLeaseTtlS);
+    if (!claim) break;
+    if (deps.clock() > latestStart) {
+      await deps.store.releaseLease(claim.leaseKey, claim.token);
+      break;
+    }
+    deps.waitUntil(runCrawl(claim, latestStart, {
+      store: deps.store, config: deps.config, clock: deps.clock, fetch: deps.fetch, score: deps.score,
+      onFinish: async ran => {
+        // A failed start must not immediately retry a still-queued item in a loop.
+        if (!ran) return;
+        if (hasTimeForCrawl(deps, invocation) || !deps.kick) await dispatchQueued(deps, invocation).catch(() => 0);
+        else await deps.kick().catch(() => undefined);
+      },
+    }));
     started++;
   }
-}
-
-/**
- * Runs one claimed job in its slot. The slot lease is renewed every third of
- * its TTL while the worker runs, and released when the worker finishes,
- * whatever the outcome (including `busy` and `skipped`); then the next queued
- * job is dispatched if this invocation has time for it. An unexpected error
- * rejects after that, so the runtime's waitUntil wrapper reports it.
- */
-async function runInSlot(deps: ServerDeps, jobId: string, slot: Slot, invocation: Invocation): Promise<WorkerOutcome> {
-  const ttl = deps.config.crawlLeaseTtlS;
-  const heartbeat = setInterval(() => {
-    deps.store.renewLease(slot.key, slot.token, ttl).catch(() => false);
-  }, Math.max(1, Math.floor((ttl * 1000) / 3)));
-  let finished = false;
-  const onFinish = async () => {
-    if (finished) return;
-    finished = true;
-    clearInterval(heartbeat);
-    await deps.store.releaseLease(slot.key, slot.token).catch(() => false);
-    if (hasTimeForCrawl(deps, invocation) || !deps.kick) await dispatchQueued(deps, invocation).catch(() => 0);
-    // Too little time left here: a fresh invocation dispatches the next job, so a queued
-    // job does not wait for the next visitor or agent request.
-    else await deps.kick().catch(() => undefined);
-  };
-  try {
-    const job = await getJob(deps.store, jobId);
-    if (!job || job.status !== "queued" || isQueueExpired(job, deps.config, deps.clock())) return "skipped";
-    return await runCrawl(jobId, { store: deps.store, config: deps.config, clock: deps.clock, fetch: deps.fetch, score: deps.score, onFinish });
-  } finally {
-    clearInterval(heartbeat);
-    await onFinish();
-  }
+  return started;
 }

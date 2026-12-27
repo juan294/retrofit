@@ -1,11 +1,12 @@
-import { registerActions as registerContent } from "../content-actions.js";
+import { ContentActions } from "../content-actions.js";
+import { registerContent } from "../catalog.js";
 import { loadFormInventory } from "../form-submit.js";
 
 const sharedFormKinds = new Set(["booking", "order", "contact"]);
 
 export async function registerActions(actions) {
   // Public snapshot reads use the same data and schema as the site's own assistant.
-  await registerContent({
+  await registerContent(ContentActions, {
     register: definition => actions.register({ ...definition, availability: "bridge", callerOrigins: ["*"] }),
   });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** Runs `work` under `key`. Ignored while an earlier action works. Work that answers "leaving" keeps the page busy: it navigates. */
 export type RunAction = (key: string, work: () => Promise<"leaving" | void>) => Promise<void>;
@@ -25,9 +25,20 @@ export function createGate(onBusy: (key: string | null) => void): RunAction {
 }
 
 /** One request at a time for one form or section: a press while one works does nothing. `busy` is the key of the action that works. */
-export function useOneAtATime(): { busy: string | null; run: RunAction } {
+export function useOneAtATime() {
   const [busy, setBusy] = useState<string | null>(null);
-  const [run] = useState(() => createGate(setBusy));
+  const [gate] = useState(() => createGate(setBusy));
+  const live = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    live.current = controller;
+    return () => controller.abort();
+  }, []);
+  const run = (key: string, work: (signal: AbortSignal) => Promise<"leaving" | void>) =>
+    gate(key, async () => {
+      const signal = live.current?.signal;
+      if (signal && !signal.aborted) return work(signal);
+    });
   return { busy, run };
 }
 

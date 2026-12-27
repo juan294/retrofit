@@ -1,3 +1,5 @@
+import { isUuid } from "./id";
+import { CLAIM_SLOW_AFTER_S, CLAIM_SLOW_RECHECK_AFTER_S } from "./limits";
 import type { BillingState } from "@/lib/billing/state";
 import { PLANS } from "@/lib/billing/plans";
 import { isNormalizedHost } from "@/lib/fetch/url";
@@ -144,22 +146,46 @@ export type CreateClaimResult = { readonly outcome: "created" | "exists"; readon
  */
 export type RestartClaimResult = { readonly outcome: "restarted"; readonly claim: Claim } | { readonly outcome: "verified" | "superseded"; readonly claim: Claim } | { readonly outcome: "full" | "missing" };
 
+/** The counted timestamp excludes failed manual checks of verified claims. */
+export interface DueClaim extends Claim {
+  readonly countedAt: string | null;
+}
+
+/** Recheck the observed state under the claim lock before applying a scheduled result. */
+export interface ScheduledCheck {
+  readonly startedAt: string;
+  readonly countedAt: string | null;
+  readonly status: ClaimStatus;
+}
+
+/** Ordinary checks use the run's UTC calendar date. Long-lapsed claims still wait a full week. */
+export function claimCutoffs(now: string) {
+  const date = new Date(requireTime("now", now));
+  const ms = date.getTime();
+  return {
+    day: date.setUTCHours(0, 0, 0, 0),
+    slowLapsed: ms - CLAIM_SLOW_AFTER_S * 1000,
+    slowChecked: ms - CLAIM_SLOW_RECHECK_AFTER_S * 1000,
+  };
+}
+
 export interface ClaimCheckInput {
   /** The token hash the check compared with: a check against a token that Start over replaced is not applied. */
   readonly tokenHash: string;
   /** ISO 8601, from the server clock. */
   readonly checkedAt: string;
+  readonly scheduled?: ScheduledCheck;
 }
 
 export interface ClaimFailureInput extends ClaimCheckInput {
   readonly result: Exclude<ClaimResult, "verified">;
   readonly detail: number | null;
-  /** A visitor started the check (Check again). Default false: the daily recheck. */
+  /** A visitor started the check (Check again). */
   readonly byVisitor?: boolean;
 }
 
 /**
- * `updated` (or `verified` for verifyClaim): applied. `stale`: the token changed after the check started; nothing
+ * `updated` (or `verified` for verifyClaim): applied. `stale`: the token changed or the run no longer owns this date. Nothing
  * applied. `superseded`: the claim is terminal; nothing applied. `missing`: no such claim.
  */
 export type ClaimFailureResult = { readonly outcome: "updated" | "stale" | "superseded"; readonly claim: Claim } | { readonly outcome: "missing" };
@@ -265,7 +291,15 @@ export interface NewApiKey {
 
 export type CreateApiKeyResult = { readonly outcome: "created"; readonly key: ApiKey } | { readonly outcome: "full" };
 
+export type SessionAccess = { accountId: string; email: string } | { accountId: string; cancelled: boolean };
+
 export interface AccountData {
+  /** Serialize changes to grants, profile and account rows under the same account lock. */
+  issueSession(hash: string, input: { accountId: string; email: string; createdAt: number; verifiedAt: number; replaceHash: string | null; replaceAccountId: string | null }): Promise<"active" | "recovery" | "refused">;
+  readSession(hash: string, now: number, renew: boolean): Promise<SessionAccess | null>;
+  endSession(hash: string): Promise<void>;
+  commitDeletion(hash: string, input: { accountId: string; lease: string; customerId: string | null; cancelled: boolean }): Promise<boolean>;
+  finishDeletion(hash: string, accountId: string): Promise<boolean>;
   /**
    * Resolves when the newest objects that the account features need exist and can be read (it reads no row), so a
    * deployment before its migrations is found. Throws AccountDataUnavailable.
@@ -348,13 +382,12 @@ export interface AccountData {
    */
   verifyClaim(claimId: string, input: ClaimCheckInput): Promise<VerifyClaimResult>;
   /**
-   * The claims due for the daily recheck at `now` (ISO 8601), at most `limit`: verified and lapsed claims last checked over
-   * CLAIM_RECHECK_AFTER_S before `now`; a claim lapsed over CLAIM_SLOW_AFTER_S before `now` only once its last check is over
-   * CLAIM_SLOW_RECHECK_AFTER_S old. Verified claims first, then lapsed ones, each least recently checked or attempted first.
+   * At most `limit` claims due on the UTC date of `now` (ISO 8601). Long-lapsed claims follow the weekly rule.
+   * Verified claims first, then lapsed ones, each least recently checked or attempted first.
    */
-  listClaimsDueForRecheck(now: string, limit: number): Promise<Claim[]>;
+  listClaimsDueForRecheck(now: string, limit: number): Promise<DueClaim[]>;
   /** Records that a recheck was attempted at `at` (ISO 8601) without a result, so the claim goes behind the others that are due. An unknown claim is no error. */
-  recordClaimAttempt(claimId: string, at: string): Promise<void>;
+  recordClaimAttempt(claimId: string, at: string, scheduled?: ScheduledCheck & { tokenHash: string }): Promise<void>;
   /** Withdraws one claim of the account (a published site of the claim goes with it). False when there was none. */
   deleteClaim(accountId: string, claimId: string): Promise<boolean>;
 
@@ -428,17 +461,12 @@ export interface AccountData {
   findApiKeyAccount(keyHash: string): Promise<string | null>;
 }
 
-export { MAX_API_KEYS, CLAIM_LAPSE_AFTER, CLAIM_RECHECK_AFTER_S, CLAIM_SLOW_AFTER_S, CLAIM_SLOW_RECHECK_AFTER_S, MAX_PENDING_CLAIMS, MAX_SAVED_REPORTS } from "./limits";
+export { MAX_API_KEYS, CLAIM_LAPSE_AFTER, CLAIM_SLOW_AFTER_S, CLAIM_SLOW_RECHECK_AFTER_S, MAX_PENDING_CLAIMS, MAX_SAVED_REPORTS } from "./limits";
 /** Maximum size of a stored score report in UTF-8 JSON bytes. */
 export const MAX_REPORT_BYTES = 256 * 1024;
 /** The stored form of a 12-page snapshot is at most about 240 KB of text and its records; a larger one than this cannot be published. */
 export const MAX_PUBLISHED_SNAPSHOT_BYTES = 2 * 1024 * 1024;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-/** True for a lower-case UUID (an account or saved report id). */
-export function isUuid(id: string): boolean {
-  return UUID.test(id);
-}
+export { isUuid };
 
 export function requireAccountId(accountId: string): string {
   if (!isUuid(accountId)) throw new RangeError("accountId must be a UUID");

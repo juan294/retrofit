@@ -20,13 +20,18 @@ export const ACCOUNT_TEXT = {
   deleteConfirm: "Yes, delete my account and everything in it",
   deleteButton: "Delete my account",
   deleteNeedsConfirm: "Tick the box to confirm, then choose Delete my account.",
-  /** A failure before the data deletion; the account's other sessions may already be ended (src/lib/accounts/delete.ts). */
-  deleteFailed: `We could not delete your account. Your data was not deleted, but you may have been signed out on other devices. Try again or email ${LEAD_EMAIL}.`,
+  finishHeading: "Finish deleting your account",
+  finishIntro: "You can only finish deletion or sign out. If this session expires, request a fresh sign-in link for the same address.",
+  finishConfirm: "Yes, finish deleting my account",
+  finishButton: "Finish deletion",
+  deleteStale: "Your session changed. Reopen your account and confirm again.",
+  deleteUnknown: `We could not confirm deletion. Reopen your account to check. If you need help, email ${LEAD_EMAIL}.`,
+  deleteFailed: `We could not delete your account. Your data was not deleted. Try again or email ${LEAD_EMAIL}.`,
   /** The parent plan's stuck-state text: Stripe refused the cancellation, which comes before anything else. */
   deleteSubscriptionKept: `We could not cancel your subscription. Nothing was deleted. Try again or email ${LEAD_EMAIL}.`,
   deletePartial: `We deleted your saved reports and other data, but could not finish deleting your account. Try again or email ${LEAD_EMAIL}.`,
   /** deleteFailed and deletePartial, after the plan was already cancelled. */
-  deleteFailedCancelled: `We cancelled your plan, but could not delete your account. Your data was not deleted, but you may have been signed out on other devices. Try again or email ${LEAD_EMAIL}.`,
+  deleteFailedCancelled: `We cancelled your plan, but could not delete your account. Your data was not deleted. Try again or email ${LEAD_EMAIL}.`,
   deletePartialCancelled: `We cancelled your plan and deleted your saved reports and other data, but could not finish deleting your account. Try again or email ${LEAD_EMAIL}.`,
   unavailable: "Retrofit could not load your account right now. Try again in a few minutes.",
   crossOrigin: "Open Retrofit at its own address to change your account.",

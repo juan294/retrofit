@@ -1,13 +1,14 @@
+import { startOrJoinCrawl } from "../helpers/queued-job";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadConfig } from "@/lib/config";
-import { getJob, resolveJob, startOrJoinCrawl, type JobDeps } from "@/lib/crawl/jobs";
-import { runCrawl, type WorkerDeps } from "@/lib/crawl/worker";
+import { destAliasKey, getJob, resolveJob, type JobDeps } from "@/lib/crawl/jobs";
+import { runCrawl as runClaimedCrawl, type WorkerDeps } from "@/lib/crawl/worker";
 import { createFetchContext } from "@/lib/fetch/context";
 import type { FetchContext } from "@/lib/fetch/http";
 import { createMemoryBacking, createMemoryStore } from "@/lib/store/memory";
 import type { Snapshot } from "@/lib/snapshot/types";
 import { bakery, blocked, convergeTo, redirectWww } from "../fixtures/sites";
-import { FAST_TOLERANCE_MS } from "../helpers/server-deps";
+import { FAST_TOLERANCE_MS, storeDump } from "../helpers/server-deps";
 import { serveSites } from "../helpers/sites";
 
 const config = loadConfig({ SESSION_SECRET: "x".repeat(32), RETROFIT_TEST_FIXTURES: "1" });
@@ -22,7 +23,57 @@ function instance(backing: ReturnType<typeof createMemoryBacking>, clock: () => 
   return { store, config, clock, fetch: createFetchContext({ config, store, clock, minIntervalMs: 1, lateStartToleranceMs: FAST_TOLERANCE_MS }) };
 }
 
+async function runCrawl(jobId: string, deps: WorkerDeps) {
+  const claim = await deps.store.claimCrawl([`slot:${jobId}`], 60);
+  if (claim?.itemId !== jobId) throw new Error("Missing test reservation");
+  return runClaimedCrawl(claim, deps.clock() + 30_000, deps);
+}
+
 describe("runCrawl", () => {
+  it.each([
+    { status: 503, body: "", code: "home_unavailable" },
+    { status: 429, body: "<main>Outage marker</main>", code: "home_unavailable" },
+    { status: 404, body: "<main>Outage marker</main>", code: "home_address" },
+    { status: 302, body: "<main>Outage marker</main>", code: "home_address" },
+  ])("fails on a final $status before claiming the destination or scoring", async ({ status, body, code }) => {
+    const server = await serveSites((origin) => ({
+      "start.fixture.test": { ...bakery, "/": { status: 302, headers: { location: origin("dest.fixture.test"), "retry-after": "70", "set-cookie": "sid=private" } } },
+      "dest.fixture.test": { ...bakery, "/": { status, headers: { "content-type": "text/html", "retry-after": "10", "x-secret": "marker-header" }, body } },
+    }));
+    close = () => server.close();
+    const backing = createMemoryBacking();
+    let now = Date.parse("2026-11-15T10:00:00Z");
+    const clock = () => now;
+    const store = createMemoryStore({ clock, backing });
+    const fetch = createFetchContext({ config, store, clock, sleep: async (ms) => void (now += ms) });
+    const deps = { config, store, clock, fetch };
+    const { jobId } = await startOrJoinCrawl(deps, server.origin("start.fixture.test"));
+    let scores = 0;
+    expect(await runCrawl(jobId, { ...deps, score: () => ++scores })).toBe("failed");
+    const job = await getJob(store, jobId);
+    const retry = code === "home_unavailable" ? { retryAt: "2026-11-15T10:00:12.500Z" } : {};
+    expect(job?.failure).toStrictEqual({ code, message: expect.any(String), ...retry });
+    expect(job?.status).toBe("failed");
+    expect(job?.destinationHost).toBeUndefined();
+    expect(await store.get(destAliasKey(new URL(server.origin("dest.fixture.test")).host))).toBeNull();
+    expect(job?.snapshot).toBeUndefined();
+    expect(job?.score).toBeUndefined();
+    expect(scores).toBe(0);
+    expect(storeDump(backing)).not.toMatch(/Outage marker|marker-header|sid=private|retry-after/i);
+    expect(server.requests.map((r) => r.host + r.path)).toEqual(["start.fixture.test/robots.txt", "start.fixture.test/", "dest.fixture.test/robots.txt", "dest.fixture.test/"]);
+    for (const r of server.requests) expect(r.headers.cookie).toBeUndefined();
+  });
+
+  it.each([{ location: "/", attempts: 6 }, { location: "http://[", attempts: 1 }])("classifies an unresolved redirect to $location without a retry time", async ({ location, attempts }) => {
+    const server = await serveSites(() => ({ "loop.fixture.test": { ...bakery, "/": { status: 301, headers: { location } } } }));
+    close = () => server.close();
+    const w = instance(createMemoryBacking(), Date.now);
+    const { jobId } = await startOrJoinCrawl(w, server.origin("loop.fixture.test"));
+    expect(await runCrawl(jobId, w)).toBe("failed");
+    expect((await getJob(w.store, jobId))?.failure).toStrictEqual({ code: "home_address", message: expect.any(String) });
+    expect(server.requests.filter((r) => r.path === "/")).toHaveLength(attempts);
+  });
+
   // Fails if the worker does not write the snapshot to the job.
   it("crawls a queued job to ready", async () => {
     const server = await serveSites(() => ({ "bakery.fixture.test": bakery }));
@@ -117,9 +168,10 @@ describe("runCrawl", () => {
   it("returns busy when the lease is held and still runs onFinish", async () => {
     const w = instance(createMemoryBacking(), Date.now);
     const { jobId } = await startOrJoinCrawl(w as JobDeps & WorkerDeps, "https://bakery.example");
+    const claim = await w.store.claimCrawl(["slot"], 60);
     await w.store.acquireLease(`crawl-lease:${jobId}`, 60);
     let finished = 0;
-    expect(await runCrawl(jobId, { ...w, onFinish: async () => void finished++ })).toBe("busy");
+    expect(await runClaimedCrawl(claim!, w.clock() + 30_000, { ...w, onFinish: async () => void finished++ })).toBe("busy");
     expect(finished).toBe(1);
   });
 });

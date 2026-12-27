@@ -24,7 +24,7 @@ test.describe("pricing and notify me", () => {
     const posted = page.waitForRequest((r) => r.url().endsWith("/api/notify") && r.method() === "POST");
     await page.getByRole("button", { name: "Notify me" }).click();
     expect((await posted).postDataJSON()).toEqual({ email: "e2e-unticked@example.test", consent: false });
-    await expect(page.getByRole("status")).toHaveText("You're on the list. We will email you when paid plans start.");
+    await expect(page.getByRole("status")).toHaveText("You're on the notification list.");
   });
 
   // Fails if a ticked box is not sent as consent, or a repeat signup answers differently from a new one.
@@ -36,7 +36,7 @@ test.describe("pricing and notify me", () => {
       const posted = page.waitForRequest((r) => r.url().endsWith("/api/notify") && r.method() === "POST");
       await page.getByRole("button", { name: "Notify me" }).click();
       expect((await posted).postDataJSON()).toEqual({ email: "E2E-Ticked@Example.test", consent });
-      await expect(page.getByRole("status")).toHaveText("You're on the list. We will email you when paid plans start.");
+      await expect(page.getByRole("status")).toHaveText("You're on the notification list.");
     }
   });
 

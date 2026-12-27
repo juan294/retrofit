@@ -1,4 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { deletionCookie, deletionReceipt } from "@/lib/accounts/receipt";
+import { accountClearCookie } from "@/lib/accounts/session";
+import { isSecureRequest } from "@/lib/analysis/visitor";
 import { PEER_HOST, peerHostRewrite } from "@/lib/peer/host";
 import { getConfig } from "@/lib/config";
 import { pageCsp } from "@/lib/security/headers";
@@ -28,6 +31,12 @@ export function proxy(request: NextRequest) {
   const response = fixtureCaller
     ? NextResponse.rewrite(new URL(`/test-fixtures/caller${request.nextUrl.pathname}`, request.url), { request: { headers: requestHeaders } })
     : NextResponse.next({ request: { headers: requestHeaders } });
+  if (request.method === "GET" && request.nextUrl.pathname === "/sign-in" && request.nextUrl.searchParams.get("account") === "deleted") {
+    const receipt = deletionReceipt(request.headers.get("cookie"), config);
+    const secure = isSecureRequest(request, config);
+    if (receipt !== "absent") response.headers.append("Set-Cookie", deletionCookie(config, secure));
+    if (receipt === "matched") response.headers.append("Set-Cookie", accountClearCookie(config, secure));
+  }
   response.headers.set("Content-Security-Policy", csp);
   // API routes set their own Cache-Control (the score contract requires exactly "no-store");
   // a header set here would win over the route's.

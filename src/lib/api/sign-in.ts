@@ -72,6 +72,7 @@ export async function isRememberedBrowser(deps: Pick<ServerDeps, "config" | "sto
 
 /** A verified sign-in that waits for Continue, in the Store under the SHA-256 of the browser's cookie. */
 interface PendingSignIn {
+  readonly verifiedAt: number;
   readonly version: number;
   readonly userId: string;
   readonly email: string;
@@ -80,9 +81,9 @@ interface PendingSignIn {
 const pendingKey = (hash: string) => `signin-pending:${hash}`;
 
 /** Keeps a verified account for this browser's Continue. Returns the Set-Cookie value. */
-export async function startPending(deps: Pick<ServerDeps, "config" | "store">, account: VerifiedAccount, secure: boolean): Promise<string> {
+export async function startPending(deps: Pick<ServerDeps, "config" | "store">, account: VerifiedAccount, secure: boolean, verifiedAt: number): Promise<string> {
   const token = newToken();
-  const pending: PendingSignIn = { version: 1, userId: account.userId, email: account.email };
+  const pending: PendingSignIn = { version: 1, verifiedAt, userId: account.userId, email: account.email };
   await deps.store.set(pendingKey(sha256Hex(token)), pending, PENDING_TTL_S);
   return pendingCookie(token, deps.config, secure, PENDING_TTL_S);
 }
@@ -99,12 +100,12 @@ export async function pendingSignIn(store: Store, cookieToken: string | null | u
  * Takes this browser's waiting sign-in, once (also among concurrent posts), or null. `ref`: the one whose
  * address the page showed; another link opened since then has replaced the cookie, and is not taken.
  */
-export async function takePending(store: Store, cookieToken: string | null, ref: string): Promise<VerifiedAccount | null> {
+export async function takePending(store: Store, cookieToken: string | null, ref: string): Promise<(VerifiedAccount & { verifiedAt: number }) | null> {
   if (!cookieToken || !TOKEN_PATTERN.test(cookieToken) || !sameHash(sha256Hex(cookieToken), ref)) return null;
   const pending = await store.get<PendingSignIn>(pendingKey(ref));
   if (pending?.version !== 1 || !(await store.compareAndSet(pendingKey(ref), pending, { ...pending, version: 2 }, PENDING_TTL_S))) return null;
   await store.delete(pendingKey(ref));
-  return { userId: pending.userId, email: pending.email };
+  return { userId: pending.userId, email: pending.email, verifiedAt: pending.verifiedAt ?? 0 };
 }
 
 /**

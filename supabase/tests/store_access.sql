@@ -1,4 +1,4 @@
--- Access test for supabase/migrations/*_store.sql and *_claim_with_lease.sql.
+-- Access test for Store, private results and crawl admission.
 --
 -- Run as `postgres` against a disposable stack after the migration:
 --   psql "$SUPABASE_GATE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/store_access.sql
@@ -65,6 +65,17 @@ insert into store_statements values
   ('function', $q$select public.store_enqueue('access:q', 'x', 60)$q$),
   ('function', $q$select public.store_claim_next('access:q')$q$),
   ('function', $q$select public.store_claim_with_lease('access:q', array['access:l'], 60)$q$),
+  ('function', $q$select * from public.store_lock_crawl('missing', null)$q$),
+  ('function', $q$select public.store_register_analysis('{"id":"access","jobId":"missing","expiresAt":4102444800000}', 60, false)$q$),
+  ('function', $q$select public.store_finish_crawl('{"id":"missing","status":"failed","version":2}', 'none', 60)$q$),
+  ('function', $q$select public.store_get_private_job('missing')$q$),
+  ('function', $q$select public.store_count_once('access:marker','access:count',1,60,null,1000,4102444800000)$q$),
+  ('function', $q$select public.store_admit_crawl('{"id":"access","version":1,"inputOrigin":"https://access.example.test","status":"queued","createdAt":0}',null,600,300,120,'access:origin','access:global',0,4102444800000,1000,4102444800000)$q$),
+  ('function', $q$select public.store_claim_crawl(array[]::text[],60)$q$),
+  ('function', $q$select public.store_start_crawl('missing',1,'crawl-slot:0','none',60,600,120,4102444800000,false)$q$),
+  ('function', $q$select public.store_crawl_ready()$q$),
+  ('function', $q$select public.store_attach_analysis(null, null, null, null, null)$q$),
+  ('function', $q$select public.store_analysis_candidates('00000000-0000-0000-0000-000000000001', array[]::text[])$q$),
   ('function', 'select public.store_cleanup()'),
   ('function', 'select public.store_ttl(60)');
 
@@ -159,6 +170,27 @@ begin
     perform pg_temp.expect_denied(v_role, 'update public.store_access_later set id = 2');
     perform pg_temp.expect_denied(v_role, 'select nextval(''public.store_access_later_seq'')');
     perform pg_temp.expect_denied(v_role, 'select public.store_access_later_fn()');
+  end loop;
+end;
+$$;
+
+-- Test RLS separately from grants. The temporary grants live only inside
+-- this transaction. Neither caller can see or change a stamped queue row.
+update public.queue set slot_key = 'crawl-slot:0', slot_token = gen_random_uuid() where queue = 'access:t';
+grant select, update, insert on public.queue to anon, authenticated;
+do $$
+declare
+  v_role text;
+begin
+  foreach v_role in array array['anon', 'authenticated'] loop
+    execute pg_catalog.format('set local role %I', v_role);
+    if exists (select slot_token from public.queue where queue = 'access:t') then
+      raise exception 'store_access: % read a slot token', v_role;
+    end if;
+    update public.queue set slot_key = null, slot_token = null where queue = 'access:t';
+    if found then raise exception 'store_access: % changed a claim', v_role; end if;
+    reset role;
+    perform pg_temp.expect_denied(v_role, $q$insert into public.queue(queue, item_id, seq, expires_at) values ('access:t','new',0,now())$q$);
   end loop;
 end;
 $$;

@@ -1,6 +1,7 @@
-// Source paths for Retrofit's form actions, shared by the preview, publication and install bundle.
+// Site action assets shared by the preview, publication and install bundle.
 export const FORM_ASSETS: readonly string[] = [
   "site-actions.js",
+  "catalog.js",
   "form-dialog.js",
   "form-dialog.css",
   "form-submit.js",

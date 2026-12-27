@@ -246,6 +246,72 @@ describe("confirmed form actions", () => {
   });
 
   it.each([
+    { check: 1, fault: "lost reply", response: () => { throw new Error(email); } },
+    { check: 1, fault: "server failure", response: () => html(live, 503) },
+    { check: 1, fault: "partial page", response: () => html(live, 206) },
+    { check: 2, fault: "wrong content type", response: () => new Response(live) },
+    { check: 2, fault: "empty page", response: () => html("") },
+    { check: 2, fault: "oversized page", response: () => html(live + " ".repeat(1024 * 1024)) },
+  ])("reports an unavailable form at check $check, then requires a fresh review ($fault)", async ({ check, response }) => {
+    mockDocument();
+    let reads = 0, posts = 0;
+    vi.stubGlobal("fetch", async (_url: URL, init: RequestInit) => {
+      if (init.method === "POST") {
+        posts++;
+        return html("Received");
+      }
+      return ++reads === check ? response() : html(live);
+    });
+    const { entry, run } = setup();
+    if (check === 1) await expect(run()).rejects.toThrow(/could not check.*nothing was sent/i);
+    else expect(await run()).toMatchObject({ result: { ok: false, reason: expect.stringMatching(/could not check.*nothing was sent/i) } });
+    expect(await entry.execute(args, {})).toMatchObject({ ok: false, reason: expect.stringMatching(/confirm/i) });
+    expect(posts).toBe(0);
+    expect(await run()).toMatchObject({ result: { ok: true, businessOutcome: "unverified" } });
+    expect(reads).toBe(check + 2);
+    expect(posts).toBe(1);
+  });
+
+  it.each([1, 2])("ends live check %i after its own five seconds, including a stalled body", async check => {
+    mockDocument();
+    vi.useFakeTimers();
+    let reads = 0, posts = 0;
+    let stalled: AbortSignal | undefined;
+    vi.stubGlobal("fetch", async (_url: URL, init: RequestInit) => {
+      if (init.method === "POST") {
+        posts++;
+        return html("Received");
+      }
+      if (++reads !== check) {
+        await new Promise(resolve => setTimeout(resolve, 4_000));
+        return html(live);
+      }
+      stalled = init.signal!;
+      return new Response(new ReadableStream(), { headers: { "content-type": "text/html" } });
+    });
+    const { run } = setup();
+    const results: string[] = [];
+    void run().then(receipt => results.push(JSON.stringify(receipt)), (error: Error) => results.push(error.message));
+    await vi.advanceTimersByTimeAsync(check === 1 ? 4_999 : 8_999);
+    expect(stalled?.aborted).toBe(false);
+    expect(results).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(stalled?.aborted).toBe(true);
+    expect(results).toEqual([expect.stringMatching(/could not check.*nothing was sent/i)]);
+    expect(posts).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("reports a proven change after review without sending anything", async () => {
+    mockDocument();
+    const fetch = vi.fn(async (_url: URL, _init: RequestInit) => html(live.replace("party", "guests")));
+    fetch.mockResolvedValueOnce(html(live));
+    vi.stubGlobal("fetch", fetch);
+    expect(await setup().run()).toMatchObject({ result: { ok: false, reason: expect.stringContaining("This form changed") } });
+    expect(fetch.mock.calls.map(([, init]) => init.method ?? "GET")).toEqual(["GET", "GET"]);
+  });
+
+  it.each([
     ["missing required", ""],
     ["too-short", "short@example.test"],
   ])("refuses a %s personal value before POST", async (_reason, value) => {
@@ -305,6 +371,28 @@ describe("confirmed form actions", () => {
     expect(JSON.stringify(receipt)).not.toContain(email);
     await expect(run()).rejects.toThrow("Your last request may have gone through.");
     expect(fetch.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(1);
+  });
+
+  it.each(["lost reply", "server failure", "stalled receipt"])("requires a destination check after a POST with a %s", async fault => {
+    mockDocument();
+    vi.useFakeTimers();
+    const fetch = vi.fn(async (_url: URL, init: RequestInit) => {
+      if (init.method !== "POST") return html(live);
+      if (fault === "lost reply") throw new Error(email);
+      if (fault === "server failure") return html(email, 503);
+      return new Response(new ReadableStream(), { headers: { "content-type": "text/html" } });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const { run, onReceipt } = setup();
+    const results: unknown[] = [];
+    void run().then(receipt => results.push(receipt));
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(results).toMatchObject([{ status: "unknown", error: expect.stringContaining("Check the site") }]);
+    expect(JSON.stringify(results)).not.toContain(email);
+    expect(onReceipt).not.toHaveBeenCalled();
+    await expect(run()).rejects.toThrow("Check your email or the site");
+    expect(fetch.mock.calls.map(([, init]) => init.method ?? "GET")).toEqual(["GET", "GET", "POST"]);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("refuses to review a combined call containing a form action", async () => {

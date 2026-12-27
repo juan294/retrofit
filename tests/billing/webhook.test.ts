@@ -432,7 +432,7 @@ describe("account deletion against a checkout", () => {
     const cus = (await d.accounts.getBilling(userId))?.customerId as string;
     // A checkout that was paid although deletion closed it: the payment was already under way.
     const pay = () => void (d.fixtureBilling.complete(session) ?? d.fixtureBilling.subscribe(cus, { priceIds: [PRICES.pro] }));
-    const accounts = { ...d.accounts, deleteAccountData: async (id: string) => { if (when === "after the cancellation") pay(); await d.accounts.deleteAccountData(id); if (when === "after the data is deleted") pay(); } };
+    const accounts = { ...d.accounts, commitDeletion: async (...args: Parameters<typeof d.accounts.commitDeletion>) => { if (when === "after the cancellation") pay(); const ok = await d.accounts.commitDeletion(...args); if (when === "after the data is deleted") pay(); return ok; } };
     const auth = { ...d.auth, deleteUser: async (id: string) => { await d.auth.deleteUser(id); if (when === "after the auth user is deleted") pay(); } };
     const racing: TestDeps = { ...d, accounts, auth };
     if (when === "before the cancellation") pay();
@@ -447,13 +447,15 @@ describe("account deletion against a checkout", () => {
   // P5-R1. Fails if a checkout request that was already under way when its account was deleted can still bind a customer and open a
   // checkout, or leaves a row for the deleted account.
   it("a checkout request overtaken by the deletion opens nothing", async () => {
-    const { d } = billingDeps(0);
+    const { d, clock } = billingDeps(0);
     await d.auth.signInWithOtp("late@example.test", `${PUBLIC_ORIGIN}/auth/confirm`);
     const userId = d.fixtureAuth.userIdOf("late@example.test") as string;
     await d.accounts.ensureProfile(userId);
     const { token } = await createAccountSession(d, { userId, email: "late@example.test" });
     const account = await readAccountByToken(token, d);
     d.fixtureBilling.before("createCustomer", async () => {
+      expect(await deleteAccount(d, account!)).toMatchObject({ stage: "unknown" });
+      clock.advance(61_000);
       expect(await deleteAccount(d, account!)).toMatchObject({ stage: "deleted" });
     });
     const res = await handleCheckout(postRequest("/api/billing/checkout", { plan: "pro" }, { cookie: `${ACCOUNT_COOKIE}=${token}` }), d);
@@ -462,33 +464,29 @@ describe("account deletion against a checkout", () => {
     expect(await d.accounts.getBilling(userId)).toBeNull();
   });
 
-  // P5-RR3. The one moment the deletion mark does not cover: between the deletion of the data and of the auth user, another tab of the
-  // deleting browser (its session is kept for a retry) buys a plan; the new record goes with the auth user (its foreign key cascades) and
-  // leaves no mark. Fails if a later payment is then cancelled without proof, or passes without an alert to the owner, or if a new sign-in
-  // can still reach that moment (Strix 2026-11-25).
-  it("a checkout opened between the data and the auth user is not cancelled when it is paid later: it raises the alert", async () => {
+  // P5-RR3. An unproven late payment from an older checkout must raise an alert, never an automatic cancellation.
+  it("blocks checkout during deletion and alerts on an unproven legacy customer", async () => {
     const { d } = billingDeps(0);
     await d.auth.signInWithOtp("window@example.test", `${PUBLIC_ORIGIN}/auth/confirm`);
     const userId = d.fixtureAuth.userIdOf("window@example.test") as string;
     await d.accounts.ensureProfile(userId);
     const { token } = await createAccountSession(d, { userId, email: "window@example.test" });
     const account = await readAccountByToken(token, d);
-    let session = "";
+    const cus = await d.billing.createCustomer({ accountId: userId, email: "window@example.test" });
+    const url = await d.billing.createCheckout({ customerId: cus, accountId: userId, priceId: PRICES.pro, successUrl: PUBLIC_ORIGIN, cancelUrl: PUBLIC_ORIGIN });
+    const session = new URL(url).searchParams.get("session")!;
+    let refused = 0;
     const auth = {
       ...d.auth,
       deleteUser: async (id: string) => {
         await d.accounts.ensureProfile(id);
-        await expect(createAccountSession(d, { userId: id, email: "window@example.test" })).rejects.toThrow("being deleted");
         const res = await handleCheckout(postRequest("/api/billing/checkout", { plan: "pro" }, { cookie: `${ACCOUNT_COOKIE}=${token}` }), d);
-        session = new URL(((await res.json()) as { url: string }).url).searchParams.get("session") as string;
+        refused = res.status;
         await d.auth.deleteUser(id);
-        // As the database does: the rows of a deleted auth user go with it.
-        d.accountsBacking.billing.delete(id);
-        d.accountsBacking.profiles.delete(id);
       },
     };
     expect(await deleteAccount({ ...d, auth }, account!)).toMatchObject({ stage: "deleted" });
-    const cus = d.fixtureBilling.session(session)?.customerId as string;
+    expect(refused).toBe(401);
     expect(d.fixtureBilling.complete(session)).not.toBeNull();
     lines.length = 0;
     for (const type of [COMPLETED, UPDATED]) expect((await deliver(d, { type, customer: cus, ref: userId })).status).toBe(200);

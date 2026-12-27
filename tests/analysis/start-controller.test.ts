@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { createStartController, type StartState } from "@/components/analysis/start-controller";
+import { describe, expect, it, vi } from "vitest";
+import { createStartController, continuationFor, type StartState } from "@/components/analysis/start-controller";
 import type { AnalysisRequestResult, RequestOptions } from "@/components/analysis/request";
 
 /** Manual timers and a request whose answers the test releases one at a time. */
@@ -33,6 +33,17 @@ const OK: AnalysisRequestResult = { ok: true, id: "c".repeat(32) };
 const URL_ = "https://pending.example.com";
 
 describe("createStartController (review F3, F4)", () => {
+  it("binds a home refusal to the submitted address even if the form has since changed", async () => {
+    const refusal = { ok: false, failure: { code: "home_unavailable", message: "Unavailable", retryAt: "2026-12-27T00:00:05.321Z" } } as const;
+    const onResult = vi.fn();
+    const controller = createStartController({ request: async () => refusal, onState: () => {}, onResult });
+    controller.start(URL_);
+    controller.start("https://another.example.com");
+    await Promise.resolve();
+    expect(onResult).toHaveBeenCalledExactlyOnceWith(refusal, URL_);
+    controller.dispose();
+  });
+
   // F3. Fails if the automatic retry and a click both send a request, or if the waiting state does not
   // mark the page busy (the Retry button would stay enabled while the automatic retry waits).
   it("sends one request when a click comes while the automatic retry waits", async () => {
@@ -95,4 +106,29 @@ describe("createStartController (review F3, F4)", () => {
     expect(h.results).toEqual([OK]);
     expect(h.states.at(-1)).toEqual({ busy: true, waiting: null });
   });
+});
+
+it("does not grant another 45 seconds when a start returns an ID before the counting refusal", async () => {
+  vi.useFakeTimers();
+  try {
+    const first = harness();
+    first.controller.start(URL_);
+    await vi.advanceTimersByTimeAsync(44_000);
+    first.requests[0]!.answer(OK);
+    await Promise.resolve();
+    first.controller.dispose();
+    const next = harness();
+    const { remaining, deadline } = continuationFor("c".repeat(32))!;
+    expect(remaining).toBe(2);
+    next.controller.schedule(URL_, 2000, "waiting", remaining, deadline);
+    await vi.advanceTimersByTimeAsync(2000);
+    next.fireTimers();
+    expect(next.requests).toHaveLength(0);
+    expect(next.states.at(-1)?.busy ?? false).toBe(false);
+    next.controller.start(URL_);
+    expect(next.requests).toHaveLength(1);
+    next.controller.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
 });

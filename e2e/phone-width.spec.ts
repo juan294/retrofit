@@ -1,6 +1,6 @@
 import { test, expect } from "./fixtures/csp";
 import { ACCOUNT_TEXT, SAVE_REPORT_TEXT } from "@/lib/site/account-texts";
-import { addressStep, CONFIRM_PATH, newEmail, signIn, signInFormState } from "./support/account";
+import { addressStep, CONFIRM_PATH, deletedNotice, newEmail, signIn, signInFormState } from "./support/account";
 import { analyzeFixture, mockOtari, submitKey } from "./support/agent";
 import { CLAIM_HOST, claimPanel, claimStates, FLAKY_HOST, FRESH_HOST, MISSING_HOST, mockLimit, setClockOffset, panelButton } from "./support/claims";
 import { CLAIMS_TEXT } from "@/lib/site/claims-texts";
@@ -14,7 +14,8 @@ test.use({ viewport: { width: 320, height: 640 } });
 // Pages with an agent panel wait for the free AI, so late content (key panel, preview) is measured too.
 for (const [path, hasAgent] of [["/", true], ["/conformance", true], ["/bot", false], ["/pricing", false], ["/privacy", false], ["/terms", false], ["/unsubscribe?t=0123456789abcdef0123456789abcdef", false], ["/unsubscribe?t=not-a-token", false], ["/sign-in", false], ["/sign-in?link=expired", false], ["/sign-in?link=unavailable", false], ["/sign-in?link=busy", false], ["/sign-in?account=deleted", false]] as const) {
   test(`${path} fits a 320 px phone screen without sideways scrolling`, async ({ page }) => {
-    await page.goto(path);
+    if (path === "/sign-in?account=deleted") await deletedNotice(page);
+    else await page.goto(path);
     if (hasAgent) await expect(page.getByText("Using Retrofit's free AI")).toBeVisible();
     else await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await fits(page);
@@ -66,7 +67,9 @@ test("the save button's error fits a 320 px phone screen", async ({ page }) => {
   await signIn(page, newEmail("phone-error"), `/r/${id}`);
   await page.route("**/api/account/reports", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "unavailable", message: SAVE_REPORT_TEXT.unavailable }) }));
   await page.getByRole("button", { name: SAVE_REPORT_TEXT.button }).click();
-  await expect(page.getByTestId("save-report").getByRole("alert")).toHaveText(SAVE_REPORT_TEXT.unavailable);
+  const alert = page.getByTestId("save-report").getByRole("alert");
+  await expect(alert).toHaveText("Retrofit could not confirm the save. Check your saved reports before saving again. Check account");
+  await expect(alert.getByRole("link", { name: "Check account" })).toHaveAttribute("href", "/account");
   await fits(page);
 });
 

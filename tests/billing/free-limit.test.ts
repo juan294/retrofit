@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryAccountData } from "@/lib/accounts/memory";
 import { handleAnalyze } from "@/lib/api/analyze";
 import { FREE_ANALYSES, FREE_WINDOW_S } from "@/lib/billing/free-limit";
+import { jobKey, originAliasKey } from "@/lib/crawl/jobs";
 import { networkOf } from "@/lib/fetch/limits";
 import { createMemoryBacking, createMemoryStore } from "@/lib/store/memory";
 import type { Store } from "@/lib/store/types";
@@ -88,6 +89,38 @@ describe("the free-analysis limit", () => {
     expect((await analyze(d)).status).toBe(403);
   });
 
+  it.each(["normal", "lost reply", "missed write"])("returns a known refusal without another analysis and releases each counter once (%s)", async (fault) => {
+    const { d } = await ready(0);
+    const url = "https://down.example.com";
+    expect((await analyze(d, { url })).status).toBe(200);
+    await d.settle();
+    const alias = await d.store.get<{ jobId: string }>(originAliasKey(url));
+    const key = jobKey(alias!.jobId);
+    const retryAt = new Date(d.clock() + 10000).toISOString();
+    await d.store.set(key, { ...await d.store.get<object>(key), status: "failed", failure: { code: "home_unavailable", retryAt } }, 60);
+    const before = [...d.backing.values.entries()];
+    const queue = structuredClone(d.backing.queues);
+    const add = d.store.incrementWindow;
+    const refunds: string[] = [];
+    vi.spyOn(d.store, "incrementWindow").mockImplementation(async (key, ttl, by) => {
+      if (by !== -1 || !key.startsWith("free-analyses:")) return add(key, ttl, by);
+      refunds.push(key);
+      if (fault === "missed write") throw new Error("not sent");
+      const result = await add(key, ttl, by);
+      if (fault === "lost reply") throw new Error("after commit");
+      return result;
+    });
+    const answer = await analyze(d, { url });
+    expect(answer).toMatchObject({ status: 503, body: { error: "home_unavailable", retryAt, retryAfterSeconds: 10 } });
+    expect(answer.res.headers.get("retry-after")).toBe("10");
+    await d.settle();
+    expect([...d.backing.values.entries()]).toEqual(before);
+    expect(d.backing.queues).toEqual(queue);
+    expect(refunds).toHaveLength(2);
+    expect(new Set(refunds).size).toBe(2);
+    for (const k of refunds) expect(d.backing.windows.get(k)?.count).toBe(fault === "missed write" ? 2 : 1);
+  });
+
   // Fails if joining another visitor's crawl, or a cached one, is free of the count.
   it("a joined analysis counts like any start", async () => {
     const { d } = await ready(0);
@@ -116,7 +149,7 @@ describe("the free-analysis limit", () => {
     let fail = false;
     let release!: () => void;
     const held = new Promise<void>((r) => (release = r));
-    const store: Store = { ...base, enqueue: async (...a) => { if (fail) { fail = false; await held; throw new Error("queue down"); } return base.enqueue(...a); } };
+    const store: Store = { ...base, admitCrawl: async (...a) => { if (fail) { fail = false; await held; throw new Error("queue down"); } return base.admitCrawl(...a); } };
     const { d } = await ready(0, { store, backing });
     const ip = "203.0.113.200";
     expect(await statuses(d, 4, { cookie: "", ip })).toEqual([200, 200, 200, 200]);
@@ -146,6 +179,21 @@ describe("the free-analysis limit", () => {
     expect((await analyze(d, { cookie: "", ip: "2001:db8:1:3::1" })).status).toBe(200);
   });
 
+  it("counts a committed private start exactly once after a lost registration reply", async () => {
+    const { d } = await ready(0);
+    const register = d.store.registerAnalysis;
+    const calls = vi.spyOn(d.store, "registerAnalysis").mockImplementationOnce(async (...args) => {
+      await register(...args);
+      throw new Error("lost registration reply");
+    });
+    const first = await analyze(d);
+    expect(first.status).toBe(200);
+    expect(await d.store.get("analysis:" + first.body.id)).toMatchObject({ id: first.body.id });
+    expect(calls).toHaveBeenCalledTimes(1);
+    expect(await statuses(d, 5)).toEqual([200, 200, 200, 200, 403]);
+    expect(calls).toHaveBeenCalledTimes(5);
+  });
+
   // Fails if a start that did not happen uses up a free analysis: a bad address, the hourly cap, the daily cap, an undecided
   // count, a queue failure or a failed analysis write.
   it("a refused or failed start does not count", async () => {
@@ -153,8 +201,8 @@ describe("the free-analysis limit", () => {
     const refused: [string, (backing: ReturnType<typeof createMemoryBacking>) => { env?: Record<string, string>; store?: (s: Store) => Store }, number, number][] = [
       ["bad address", () => ({}), 400, 5],
       ["daily cap", () => ({ env: { CRAWL_MAX_HOSTS_PER_DAY: "1" } }), 429, 0],
-      ["queue", () => ({ store: (s) => ({ ...s, enqueue: async () => { throw new Error("queue down"); } }) }), 503, 0],
-      ["write", () => ({ store: (s) => ({ ...s, set: async (key, ...rest) => { if (key.startsWith("analysis:")) throw new Error("write failed"); return s.set(key, ...rest); }, putIfAbsent: async (key, ...rest) => { if (key.startsWith("analysis:")) throw new Error("write failed"); return s.putIfAbsent(key, ...rest); } }) }), 503, 0],
+      ["queue", () => ({ store: (s) => ({ ...s, admitCrawl: async () => { throw new Error("queue down"); } }) }), 503, 0],
+      ["write", () => ({ store: (s) => ({ ...s, registerAnalysis: async () => { throw new Error("write failed"); } }) }), 503, 0],
     ];
     for (const [name, make, status] of refused) {
       const backing = createMemoryBacking();
@@ -222,6 +270,7 @@ describe("the analysis start before billing", () => {
       const { d } = await ready(offsetMs, { accounts: spy.accounts, instrument: (op, key) => void ops.push(`${op} ${key.split(":")[0]}`) });
       const cookie = signedIn ? `${VISITOR}; ${await accountCookie(d)}` : VISITOR;
       ops.length = 0;
+      spy.calls.length = 0;
       const { res } = await analyze(d, { cookie, url: "https://spy.example.com" });
       await d.settle();
       expect(res.status).toBe(200);
@@ -231,7 +280,7 @@ describe("the analysis start before billing", () => {
       const before = await run(-1, signedIn);
       expect(before).toEqual(await run(Date.parse("2026-11-23T10:00:00Z") - START, signedIn));
       // One ownership read of a signed-in start (an owner's new read, src/lib/claims/owner.ts), which has nothing to do with billing.
-      expect([before.accounts, before.stripe, before.cookie]).toEqual([signedIn ? ["listClaims"] : [], [], null]);
+      expect([before.accounts, before.stripe, before.cookie]).toEqual([signedIn ? ["readSession", "listClaims"] : [], [], null]);
       expect(before.ops.join()).not.toMatch(/free-analyses|account-window|billing/);
     }
     // The spy sees the new calls after the start.

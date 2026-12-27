@@ -122,6 +122,8 @@ describe("analyze load (perf project, against next start on 3014)", () => {
   // V16. Fails if a status poll at full capacity or with an empty queue makes more than one dispatch
   // store operation (the old dispatch made one lease attempt per slot, or acquire, claim and release).
   it("measures total store work per poll with every slot occupied and with an empty queue", async () => {
+    const copied = await analyze(server.origin("site1.fixture.test"), "198.51.100.70");
+    await waitAllComplete([copied], 30_000);
     const visitors = await Promise.all(SLOW_HOSTS.map((h, i) => analyze(server.origin(h), `198.51.100.${100 + i}`)));
     // Wait until eight crawls hold the eight slots and the ninth job is queued.
     const deadline = Date.now() + 5000;
@@ -133,6 +135,13 @@ describe("analyze load (perf project, against next start on 3014)", () => {
     }
     expect(statuses.filter((s) => s === "crawling")).toHaveLength(8);
     const queued = visitors[statuses.indexOf("queued")]!;
+
+    // A copied report opens even with all eight slots in use. No new scan or client-side status is needed.
+    const before = server.requests.filter((r) => r.host === "site1.fixture.test").length;
+    const page = await fetch(`${PERF_ORIGIN}/r/${copied.id}`, { headers: { cookie: copied.cookie } });
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('data-testid="score-total">62</span>');
+    expect(server.requests.filter((r) => r.host === "site1.fixture.test")).toHaveLength(before);
 
     // 20 simultaneous polls at full capacity with a job waiting.
     const occupied = (await Promise.all(Array.from({ length: 20 }, (_, i) => poll(visitors[i % visitors.length]!)))).map((t) => t.sample);

@@ -1,3 +1,4 @@
+import { registerContent } from "./catalog.js";
 import { actionKey, formReviewState } from "./form-dialog.js";
 import { loadFormInventory, repeatRefusal, submitConfirmedForm } from "./form-submit.js";
 
@@ -49,6 +50,6 @@ export async function registerActions(actions) {
   // The host serves the unchanged vendored content module from this same directory.
   const contentUrl = new URL("./content-actions.js", import.meta.url).href;
   const content = await import(/* @vite-ignore */ contentUrl);
-  await content.registerActions(actions);
+  await registerContent(content.ContentActions, actions);
   registerFormActions(actions, await loadFormInventory());
 }

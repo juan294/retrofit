@@ -13,7 +13,30 @@ const BLOCK_LABEL_TAGS = new Set("address article aside blockquote br dd details
 const EMAIL = /[A-Z0-9._%+-]{1,64}(?:@|%40)[A-Z0-9-]{1,63}(?:\.[A-Z0-9-]{1,63}){0,8}\.[A-Z]{2,24}/gi;
 
 const ownRequest = { mode: "same-origin", credentials: "same-origin", cache: "no-store", redirect: "error" };
-const stopAfter = (ms, signal) => signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
+
+// Each check and the send get their own deadline, including the body. A reader
+// that ignores cancellation must not hold the dialog open or return a late result.
+async function within(ms, signal, run) {
+  const controller = new AbortController();
+  const active = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+  active.throwIfAborted();
+  const deadline = Date.now() + ms;
+  const timer = setTimeout(() => controller.abort(), ms);
+  let stop;
+  const aborted = new Promise((_, reject) => {
+    stop = () => reject(active.reason);
+    active.addEventListener("abort", stop, { once: true });
+  });
+  try {
+    const result = await Promise.race([aborted, run(active)]);
+    if (Date.now() >= deadline) controller.abort();
+    active.throwIfAborted();
+    return result;
+  } finally {
+    clearTimeout(timer);
+    active.removeEventListener("abort", stop);
+  }
+}
 
 export const changedForm = ({ pageUrl }) => `This form changed since Retrofit read the site. Use the page: ${pageUrl}`;
 export const formValueRefusal = ({ pageUrl }) => `The site cannot accept one of these form values. Check the fields and use the page: ${pageUrl}`;
@@ -68,22 +91,27 @@ function templateContents(html) {
   return template.content;
 }
 
-async function boundedText(response, limit) {
+async function boundedText(response, limit, signal) {
+  signal.throwIfAborted();
   if (!response.body) return "";
   const reader = response.body.getReader();
-  const decoder = new globalThis.TextDecoder();
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal.addEventListener("abort", cancel, { once: true });
+  const decoder = new globalThis.TextDecoder("utf-8", { fatal: true });
   let length = 0;
   let text = "";
   try {
     for (;;) {
       const { done, value } = await reader.read();
+      signal.throwIfAborted();
       if (done) return text + decoder.decode();
       length += value.byteLength;
       if (length > limit) throw new Error("The form response exceeds the read limit.");
       text += decoder.decode(value, { stream: true });
     }
   } finally {
-    await reader.cancel().catch(() => {});
+    signal.removeEventListener("abort", cancel);
+    cancel();
   }
 }
 
@@ -238,13 +266,19 @@ export async function inspectLiveForm(action, signal) {
   if (action.method !== "post" || !ENCODINGS.has(action.enctype)) throw new Error(changedForm(action));
   let live;
   try {
-    const response = await fetch(pageUrl, { ...ownRequest, signal: stopAfter(FORM_PAGE_TIMEOUT_MS, signal) });
-    if (response.ok && response.headers.get("content-type")?.includes("text/html")) {
-      const page = templateContents(await boundedText(response, 1024 * 1024));
-      live = readLiveForm(page, pageUrl.href, actionUrl, action);
-    }
-  } catch {
-    // A GET failure happened before submission. No write can have started.
+    live = await within(FORM_PAGE_TIMEOUT_MS, signal, async active => {
+      const response = await fetch(pageUrl, { ...ownRequest, signal: active });
+      if (response.status !== 200 || response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "text/html") {
+        void response.body?.cancel().catch(() => {});
+        throw new Error();
+      }
+      const html = await boundedText(response, 1024 * 1024, active);
+      if (!html.trim()) throw new Error();
+      return readLiveForm(templateContents(html), pageUrl.href, actionUrl, action);
+    });
+  } catch (error) {
+    if (error instanceof FormOriginError) throw new Error(changedForm(action));
+    throw new Error(`Retrofit could not check this form. Nothing was sent. Review it again or use the page: ${action.pageUrl}`);
   }
   if (!live) throw new Error(changedForm(action));
   return { actionUrl, hidden: live.hidden, elements: live.elements };
@@ -291,10 +325,10 @@ function submitBody(action, args, personal, hidden) {
   return body;
 }
 
-async function localReceiptDetails(response, personal, hidden) {
+async function localReceiptDetails(response, personal, hidden, signal) {
   if (!response.headers.get("content-type")?.includes("text/html")) return {};
   try {
-    const page = templateContents(await boundedText(response, 32 * 1024));
+    const page = templateContents(await boundedText(response, 32 * 1024, signal));
     if (response.ok) {
       for (const paragraph of page.querySelectorAll("main p")) {
         const found = /^Request received, reference (LL-[A-F0-9]{6})\.$/.exec(paragraph.textContent.trim());
@@ -315,35 +349,40 @@ async function localReceiptDetails(response, personal, hidden) {
   }
 }
 
-export async function submitConfirmedForm(action, args, personal, { signal, onUnknown = () => {}, onReceipt = () => {} } = {}) {
+export async function submitConfirmedForm(action, args, personal, { signal, canSend = () => true, onUnknown = () => {}, onReceipt = () => {} } = {}) {
   let live;
   try {
     live = await inspectLiveForm(action, signal);
   } catch (error) {
-    const reason = error instanceof FormOriginError ? error.message : changedForm(action);
+    const reason = signal?.aborted ? "Confirmation closed before sending." : error.message;
     return { ok: false, reason, pageUrl: action.pageUrl };
   }
-  if (signal?.aborted) return { ok: false, reason: "Confirmation closed before sending.", pageUrl: action.pageUrl };
+  if (signal?.aborted || !canSend()) return { ok: false, reason: "Confirmation closed before sending.", pageUrl: action.pageUrl };
   if (!acceptsFormValues(action, live, args, personal)) {
     return { ok: false, reason: formValueRefusal(action), pageUrl: action.pageUrl };
   }
 
   const body = submitBody(action, args, personal, live.hidden);
-  const sendSignal = stopAfter(SUBMIT_TIMEOUT_MS, signal);
-  sendSignal.addEventListener("abort", onUnknown, { once: true });
-  let response;
+  let receipt;
   try {
-    response = await fetch(live.actionUrl, { ...ownRequest, method: "POST", body, signal: sendSignal });
+    receipt = await within(SUBMIT_TIMEOUT_MS, signal, async active => {
+      const response = await fetch(live.actionUrl, { ...ownRequest, method: "POST", body, signal: active });
+      // An upstream failure may follow a committed booking. A field refusal
+      // such as 422 still gives the visitor a specific correction.
+      if (response.status < 200 || response.status >= 500 || response.status === 408) {
+        void response.body?.cancel().catch(() => {});
+        throw new Error(unknownSubmission);
+      }
+      const display = await localReceiptDetails(response, personal, live.hidden, active);
+      return { status: response.status, ok: response.ok, display };
+    });
   } catch {
     onUnknown();
     throw new Error(unknownSubmission);
-  } finally {
-    sendSignal.removeEventListener("abort", onUnknown);
   }
 
-  const { status, ok } = response;
+  const { status, ok, display } = receipt;
   const summary = ok ? "The site received the request." : `The site answered ${status}. Nothing is confirmed. Use the page: ${action.pageUrl}`;
-  const display = await localReceiptDetails(response, personal, live.hidden);
   try {
     if (!signal?.aborted) onReceipt({ summary, ...display });
   } catch {

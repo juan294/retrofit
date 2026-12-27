@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { getAnalysis } from "@/lib/analysis/record";
-import { isSameOrigin, startAnalysis, withDefaultScheme } from "@/lib/analysis/run";
+import { withDefaultScheme } from "@/lib/analysis/address";
+import { isSameOrigin, startAnalysis } from "@/lib/analysis/run";
 import { visitorFailure, visitorTexts } from "@/lib/analysis/texts";
 import { handleAnalysisStatus } from "@/lib/api/status";
 import { handleAnalyze } from "@/lib/api/analyze";

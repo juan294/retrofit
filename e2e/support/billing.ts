@@ -7,8 +7,8 @@ import { ACCOUNT_TEXT, SAVE_REPORT_TEXT } from "@/lib/site/account-texts";
 import { PRICING_TEXT } from "@/lib/site/pricing-texts";
 import { PUBLISH_TEXT } from "@/lib/site/publish-texts";
 import { E2E_BILLING_START } from "../../playwright.config";
-import { newEmail, signIn } from "./account";
-import { analyzeFixture } from "./agent";
+import { accountFault, confirmDeletion, newEmail, signIn } from "./account";
+import { analyzeFixture, RESULT_POLL } from "./agent";
 import { claimPanel, setClockOffset, verifyByDns, panelButton } from "./claims";
 
 /** The fixture site that only specs after BILLING_START analyze. */
@@ -68,17 +68,18 @@ export async function billingStates(page: Page, label: string, check: (texts: Re
   await page.getByRole("button", { name: API_KEY_TEXT.create }).click();
   await check({ keyRefused: page.getByTestId("api-keys-message") });
 
-  const id = await analyzeFixture(page, BILLING_HOST);
+  await analyzeFixture(page, BILLING_HOST);
   await page.getByRole("button", { name: SAVE_REPORT_TEXT.button }).click();
   await check({ saveRefused: page.getByTestId("save-report").getByRole("alert"), plans: page.getByTestId("save-report").getByRole("link", { name: PLAN_TEXT.seePlans }) });
-  // A failed analysis whose retry meets the free limit.
-  await page.route(`**/api/analyze/${id}`, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "failed", step: "failed", scoreReady: false, failure: { code: "crawl_error", message: visitorTexts.crawlError } }) }));
+  // The completed report above reopens without a poll. Fail the first read of a fresh analysis instead.
+  await page.route(RESULT_POLL, (route) => route.fulfill({
+    json: { status: "failed", step: "failed", scoreReady: false, failure: { code: "crawl_error", message: visitorTexts.crawlError }, report: null, bundleReady: false },
+  }), { times: 1 });
+  await analyzeFixture(page, "blocked.fixture.test", (p) => p.getByRole("button", { name: "Retry" }));
   await mockFreeLimit(page);
-  await page.goto(`/r/${id}`);
   await page.getByRole("button", { name: "Retry" }).click();
   await check({ retryLimit: page.getByText(visitorTexts.freeLimit), signIn: page.getByRole("button", { name: "Email me a sign-in link" }) });
   await page.unroute("**/api/analyze");
-  await page.unroute(`**/api/analyze/${id}`);
 
   await verifyByDns(page, BILLING_HOST);
   const panel = claimPanel(page, BILLING_HOST);
@@ -98,6 +99,11 @@ export async function billingStates(page: Page, label: string, check: (texts: Re
   await check({ kept: page.getByText(ACCOUNT_TEXT.deleteSubscriptionKept), deleteIntro: page.getByText(ACCOUNT_TEXT.deleteIntro) });
   await page.goto("/account?delete=cancelled");
   await check({ cancelled: page.getByText(ACCOUNT_TEXT.deleteFailedCancelled) });
-  await page.goto("/account?delete=partial-cancelled");
-  await check({ partial: page.getByText(ACCOUNT_TEXT.deletePartialCancelled) });
+  await accountFault(page, "deleteUser", true);
+  try {
+    await confirmDeletion(page);
+    await check({ partial: page.getByText(ACCOUNT_TEXT.deletePartialCancelled), finish: page.getByRole("button", { name: ACCOUNT_TEXT.finishButton }) });
+  } finally {
+    await accountFault(page, "deleteUser", false);
+  }
 }

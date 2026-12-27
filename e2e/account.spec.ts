@@ -2,7 +2,7 @@ import { test, expect } from "./fixtures/csp";
 import { ACCOUNT_TEXT, SAVE_REPORT_TEXT } from "@/lib/site/account-texts";
 import { SIGN_IN_TEXT } from "@/lib/site/sign-in-texts";
 import { BASE_URL } from "../playwright.config";
-import { askForLink, newEmail, openLink, signIn } from "./support/account";
+import { askForLink, confirmDeletion, newEmail, openLink, signIn } from "./support/account";
 import { analyzeFixture } from "./support/agent";
 
 // This spec runs before analyze.spec.ts, which needs bakery's first crawl (it watches the progress state), so it
@@ -67,8 +67,7 @@ test.describe("accounts", () => {
     await expect(page.getByLabel("Email")).toHaveValue("");
 
     await signIn(page, email);
-    await page.getByRole("checkbox", { name: ACCOUNT_TEXT.deleteConfirm }).check();
-    await page.getByRole("button", { name: ACCOUNT_TEXT.deleteButton }).click();
+    await confirmDeletion(page);
     await expect(page).toHaveURL(/\/sign-in\?account=deleted$/);
     await expect(page.getByRole("status").filter({ hasText: SIGN_IN_TEXT.deleted })).toHaveText(SIGN_IN_TEXT.deleted);
     expect((await page.context().cookies()).some((c) => c.name === "retrofit_account")).toBe(false);
@@ -127,3 +126,61 @@ test.describe("accounts", () => {
     await expect(page.getByText(SIGN_IN_TEXT.confirmInvalid)).toBeVisible();
   });
 });
+
+test("the deletion notice needs proof and a lost redirect leaves both sessions revoked", async ({ page, browser }) => {
+  const email = newEmail("lost-delete");
+  await signIn(page, email);
+  await page.goto("/sign-in?account=deleted");
+  await expect(page.getByText(SIGN_IN_TEXT.deleted)).toHaveCount(0);
+  await page.goto("/account");
+  const other = await browser.newContext();
+  const second = await other.newPage();
+  await signIn(second, email);
+  const expectedSession = await page.locator("input[name=expectedSession]").inputValue();
+  const response = await page.request.post("/api/account/delete", { form: { confirm: "yes", expectedSession }, headers: { origin: BASE_URL }, maxRedirects: 0 });
+  expect(response.status()).toBe(303);
+  expect(response.headers().location).toBe(`${BASE_URL}/sign-in?account=deleted`);
+  for (const old of [page, second]) {
+    await old.goto("/account");
+    await expect(old).toHaveURL(/\/sign-in\?returnTo=%2Faccount$/);
+  }
+  await other.close();
+});
+
+for (const javaScriptEnabled of [true, false]) {
+  test(`an old form and a late deletion redirect leave the new account intact (scripts ${javaScriptEnabled})`, async ({ page, browser }) => {
+    const original = newEmail("first");
+    await signIn(page, original);
+    const old = await browser.newContext({ javaScriptEnabled, storageState: await page.context().storageState() });
+    const first = await old.newPage();
+    await first.goto("/account");
+    const replacement = newEmail("second");
+    const other = await browser.newContext();
+    const second = await other.newPage();
+    await signIn(second, replacement);
+    const nextCookie = (await other.cookies()).filter((cookie) => cookie.name === "retrofit_account");
+    await old.addCookies(nextCookie);
+    await confirmDeletion(first);
+    await expect(first).toHaveURL(/\/account\?delete=stale$/);
+    await expect(first.getByTestId("account-email")).toHaveText(replacement);
+    await old.addCookies(await page.context().cookies());
+    await first.goto("/account");
+    await expect(first.getByTestId("account-email")).toHaveText(original);
+
+    // Return the committed response only after the browser switched accounts.
+    await first.route("**/api/account/delete", async (route) => {
+      const response = await route.fetch({ maxRedirects: 0 });
+      expect(response.status()).toBe(303);
+      await old.addCookies(nextCookie);
+      await route.fulfill({ response });
+    });
+    await confirmDeletion(first);
+    await expect(first).toHaveURL(/\/sign-in\?account=deleted$/);
+    await expect(first.getByText(SIGN_IN_TEXT.deleted)).toHaveCount(0);
+    expect((await old.cookies()).some((cookie) => cookie.name === "retrofit_deleted")).toBe(false);
+    await first.goto("/account");
+    await expect(first.getByTestId("account-email")).toHaveText(replacement);
+    await old.close();
+    await other.close();
+  });
+}

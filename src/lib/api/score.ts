@@ -1,15 +1,16 @@
-import { dispatchQueued, startCrawlJob } from "@/lib/analysis/capacity";
+import { beginInvocation, dispatchQueued, startCrawlJob } from "@/lib/analysis/capacity";
 import { reportBody } from "@/lib/analysis/record";
-import { withDefaultScheme } from "@/lib/analysis/run";
+import { withDefaultScheme } from "@/lib/analysis/address";
 import { agentTexts, COUNTING_RETRY_S, type AgentErrorCode } from "@/lib/analysis/texts";
 import { VISITOR_COOKIE } from "@/lib/analysis/visitor";
-import { isQueueExpired, readJobMarkingStale, type CrawlJob } from "@/lib/crawl/jobs";
+import { homeRetryAt, isQueueExpired, readJobMarkingStale, type CrawlJob } from "@/lib/crawl/jobs";
 import { readApiKey } from "@/lib/billing/api-keys";
 import { accountPlan, billingStarted } from "@/lib/billing/entitlements";
 import { countAccountSite } from "@/lib/billing/daily-sites";
 import { planOf, type PlanId } from "@/lib/billing/plans";
 import { NotPublicError } from "@/lib/fetch/errors";
 import { clientIdFromRequest, countClientOrigin, nextUtcMidnight } from "@/lib/fetch/limits";
+import { beforeDeadline, realSleep, TIMED_OUT } from "@/lib/fetch/timers";
 import { validateUrl } from "@/lib/fetch/url";
 import type { ServerDeps } from "@/lib/server/runtime";
 
@@ -23,6 +24,7 @@ import type { ServerDeps } from "@/lib/server/runtime";
 
 export const MAX_REPORT_BYTES = 16 * 1024;
 const POLL_MS = 250;
+const MAX_QUEUED_POLL_MS = 2000;
 const RUNNING_RETRY_S = 20;
 const BUSY_RETRY_S = 120;
 
@@ -66,6 +68,7 @@ function error(code: AgentErrorCode, message: string, o: { retryAfterSeconds?: n
 
 const fixed = (code: "missing_url" | "invalid_url" | "not_public" | "robots_blocked" | "crawl_error" | "method_not_allowed" | "invalid_key" | "plan_required") => error(code, agentTexts[code]);
 const unavailable = () => error("unavailable", agentTexts.unavailable, { retryAfterSeconds: BUSY_RETRY_S });
+const runningResponse = () => json(202, { status: "running", retryAfterSeconds: RUNNING_RETRY_S, message: agentTexts.running });
 /** A job held back because the site's daily count was undecided (agentTexts.countingSite says 2 seconds). */
 const countingSite = () => error("unavailable", agentTexts.countingSite, { retryAfterSeconds: COUNTING_RETRY_S });
 const secondsUntil = (at: number, now: number) => Math.max(0, Math.ceil((at - now) / 1000));
@@ -98,9 +101,28 @@ export function handleScoreMethodNotAllowed(): Response {
   return fixed("method_not_allowed");
 }
 
-/** Whom rule 6 counts, and its hourly limit. */
+// At the deadline only a read that settles in this turn can count. A zero-ms timer would add a millisecond.
+const endOfTurn = () => new Promise<void>((resolve) => process.nextTick(resolve));
+
+/** One deadline for every stage, including the body of each read. A zero-wait fixture still makes its first read. */
+function scoreBudget(deps: ServerDeps, startedAt: number) {
+  const deadline = deps.config.scoreWaitMs === 0 ? undefined : startedAt + deps.config.scoreWaitMs;
+  async function run<T>(task: () => Promise<T>, finalRead = false): Promise<T | typeof TIMED_OUT> {
+    if (deadline === undefined) return task();
+    const remaining = deadline - deps.clock();
+    if (!Number.isFinite(remaining) || remaining < 0 || (remaining === 0 && !finalRead)) return TIMED_OUT;
+    const result = await beforeDeadline(task(), remaining, remaining === 0 ? endOfTurn : undefined);
+    // A reply can arrive after the deadline before the timer callback runs.
+    return deps.clock() <= deadline ? result : TIMED_OUT;
+  }
+  return { deadline, run };
+}
+
+type ScoreBudget = ReturnType<typeof scoreBudget>;
+
+/** An omitted id uses the network's daily salt at the time of the count. */
 interface ScoreWindow {
-  readonly id: string;
+  readonly id?: string;
   readonly limit: number;
 }
 
@@ -118,11 +140,12 @@ interface ScoreCaller {
  * capacity: the call counts against its network exactly as an anonymous one, and also per account with
  * the anonymous limit. Throws when the key cannot be looked up.
  */
-async function scoreCaller(request: Request, deps: ServerDeps, now: number): Promise<ScoreCaller | Response> {
-  const network: ScoreWindow = { id: clientIdFromRequest(request, deps.config, now), limit: deps.config.analysesPerClientHour };
+async function scoreCaller(request: Request, deps: ServerDeps, budget: ScoreBudget): Promise<ScoreCaller | Response> {
+  const network: ScoreWindow = { limit: deps.config.analysesPerClientHour };
   const key = readApiKey(request);
   if (key.kind === "none") return { windows: [network] };
-  const accountId = key.kind === "key" ? await deps.accounts.findApiKeyAccount(key.hash) : null;
+  const accountId = key.kind === "key" ? await budget.run(() => deps.accounts.findApiKeyAccount(key.hash)) : null;
+  if (accountId === TIMED_OUT) return unavailable();
   if (accountId === null) {
     const refused = fixed("invalid_key");
     refused.headers.set("www-authenticate", "Bearer");
@@ -130,16 +153,16 @@ async function scoreCaller(request: Request, deps: ServerDeps, now: number): Pro
   }
   const account = (limit: number): ScoreWindow => ({ id: `account-${accountId}`, limit });
   if (!billingStarted(deps)) return { windows: [network, account(network.limit)] };
-  const plan = await accountPlan(deps, accountId);
+  const plan = await budget.run(() => accountPlan(deps, accountId));
+  if (plan === TIMED_OUT) return unavailable();
   if (plan === null) return { windows: [network, account(network.limit)], daily: { accountId, plan } };
   const limit = planOf(plan).limits.scoresPerHour;
   return limit === null ? fixed("plan_required") : { windows: [account(limit)], daily: { accountId, plan } };
 }
 
 export async function handleScore(request: Request, deps: ServerDeps): Promise<Response> {
-  const invocation = { startedAt: deps.clock() };
-  // Every request dispatches queued work, including the early returns below.
-  deps.waitUntil(dispatchQueued(deps, invocation));
+  const invocation = beginInvocation(deps);
+  if (!invocation) return unavailable();
 
   // Rule 1: method.
   if (request.method === "OPTIONS") return handleScoreOptions();
@@ -162,39 +185,60 @@ export async function handleScore(request: Request, deps: ServerDeps): Promise<R
 
   try {
     // Rule 6: client limit, each origin counted once per client per window.
-    const now = deps.clock();
-    const caller = await scoreCaller(request, deps, now);
+    const budget = scoreBudget(deps, invocation.startedAt);
+    const caller = await scoreCaller(request, deps, budget);
     if (caller instanceof Response) return caller;
     // Another call for this origin by this client is still being counted: retry in a moment.
     const counting = () => error("unavailable", agentTexts.counting, { retryAfterSeconds: COUNTING_RETRY_S });
     const limited = (at: number, text: (retryAfterSeconds: number, retryAt: Date) => string) => {
-      const retryAfterSeconds = secondsUntil(at, now);
+      const retryAfterSeconds = secondsUntil(at, deps.clock());
       const retryAt = new Date(at);
       return error("client_limit", text(retryAfterSeconds, retryAt), { retryAfterSeconds, retryAt });
     };
     for (const window of caller.windows) {
-      const limit = await countClientOrigin(deps.store, { analysesPerClientHour: window.limit }, window.id, origin, now);
+      const limit = await budget.run(() => {
+        const now = deps.clock();
+        const id = window.id ?? clientIdFromRequest(request, deps.config, now);
+        return countClientOrigin(deps.store, { analysesPerClientHour: window.limit }, id, origin, now, { clock: deps.clock, deadline: budget.deadline });
+      });
+      if (limit === TIMED_OUT) return unavailable();
       if (!limit.ok && "undecided" in limit) return counting();
       if (!limit.ok) return limited(limit.retryAt, (s, at) => agentTexts.client_limit(window.limit, s, at));
     }
-    if (caller.daily) {
-      const sites = await countAccountSite(deps, caller.daily.accountId, caller.daily.plan, origin, now);
+    const daily = caller.daily;
+    if (daily) {
+      const sites = await budget.run(() => countAccountSite(deps, daily.accountId, daily.plan, origin, deps.clock(), budget.deadline));
+      if (sites === TIMED_OUT) return unavailable();
       if (!sites.ok && "undecided" in sites) return counting();
       if (!sites.ok) return limited(sites.retryAt, (s, at) => agentTexts.account_limit(sites.limit, s, at));
     }
 
     // Rule 7: start or join, capacity and daily cap, then dispatch.
-    const crawl = await startCrawlJob(deps, origin);
+    const crawl = await budget.run(() => startCrawlJob(deps, origin, { deadline: budget.deadline }));
+    if (crawl === TIMED_OUT) return unavailable();
     // The site's daily count is undecided: nothing was queued; retry in a moment.
     if (!crawl.ok && crawl.code === "counting") return countingSite();
+    if (!crawl.ok && crawl.code === "home_unavailable") return homeUnavailable(crawl.retryAt, deps.clock());
     if (!crawl.ok) {
       return error("daily_limit", agentTexts.daily_limit, { retryAfterSeconds: secondsUntil(crawl.retryAt, deps.clock()), retryAt: new Date(crawl.retryAt) });
     }
-    await dispatchQueued(deps, invocation);
+    // Reuse already read the complete ready report. Arrival dispatch still runs on every request.
+    if (crawl.job.status === "ready") return readyReport(crawl.job, deps);
+    const observed = deps.clock();
+    const onTimeout = () => respondFor(crawl.job, deps);
+    const dispatched = await budget.run(() => {
+      // The dispatch may outlive this response, under the invocation's own worker deadline.
+      const task = dispatchQueued(deps, invocation);
+      deps.waitUntil(task);
+      return task.catch(() => 0);
+    });
+    if (dispatched === TIMED_OUT) return onTimeout();
 
     // Rules 8 and 9: wait for a final state, then map it.
-    const job = await waitForJob(deps, crawl.jobId);
-    return respondFor(job, deps);
+    // Only reuse a recent queued read. Active work gets an immediate check after dispatch.
+    const queuedAt = !crawl.created && crawl.job.status === "queued" && deps.clock() - observed < POLL_MS ? observed : undefined;
+    const job = await waitForJob(deps, crawl.job, queuedAt, budget);
+    return job === TIMED_OUT ? onTimeout() : respondFor(job, deps);
   } catch (e) {
     console.error("GET /api/score failed:", e instanceof Error ? e.message : String(e));
     return unavailable();
@@ -205,15 +249,31 @@ function running(job: CrawlJob, deps: ServerDeps): boolean {
   return (job.status === "queued" && !isQueueExpired(job, deps.config, deps.clock())) || job.status === "crawling";
 }
 
-async function waitForJob(deps: ServerDeps, jobId: string): Promise<CrawlJob | null> {
-  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const deadline = deps.clock() + deps.config.scoreWaitMs;
-  let job = await readJobMarkingStale(deps, jobId);
-  while (job && running(job, deps) && deps.clock() < deadline) {
-    await sleep(Math.max(1, Math.min(POLL_MS, deadline - deps.clock())));
-    job = await readJobMarkingStale(deps, jobId);
+async function waitForJob(deps: ServerDeps, initial: CrawlJob, observed: number | undefined, budget: ScoreBudget): Promise<CrawlJob | null | typeof TIMED_OUT> {
+  const sleep = deps.sleep ?? realSleep;
+  let slot = observed ?? deps.clock();
+  let interval = POLL_MS;
+  let previous: CrawlJob | typeof TIMED_OUT = TIMED_OUT;
+  for (;;) {
+    const sent = deps.clock();
+    const job: CrawlJob | null | typeof TIMED_OUT = observed !== undefined && previous === TIMED_OUT
+      ? initial : await budget.run(() => readJobMarkingStale(deps, initial.id), previous !== TIMED_OUT);
+    if (job === TIMED_OUT) return previous;
+    const now = deps.clock();
+    if (!job || !running(job, deps) || budget.deadline === undefined || now >= budget.deadline) return job;
+    previous = job;
+
+    // Schedule by start time. A slow read consumes missed slots without delaying subsequent active checks.
+    if (job.status === "crawling") interval = POLL_MS;
+    do {
+      slot += interval;
+      if (job.status === "queued") interval = Math.min(interval * 2, MAX_QUEUED_POLL_MS);
+    } while (slot < now);
+    // Leave room for the last measured round trip. Zero-cost reads can still finish exactly at the deadline.
+    const lastStart = budget.deadline - Math.max(0, now - sent);
+    const pause = Math.min(slot, lastStart) - now;
+    if (pause > 0 && await budget.run(() => sleep(pause)) === TIMED_OUT) return job;
   }
-  return job;
 }
 
 function respondFor(job: CrawlJob | null, deps: ServerDeps): Response {
@@ -226,7 +286,7 @@ function respondFor(job: CrawlJob | null, deps: ServerDeps): Response {
       if (isQueueExpired(job, deps.config, now)) return error("queue_expired", agentTexts.queue_expired, { retryAfterSeconds: BUSY_RETRY_S });
     // falls through: a live queued job answers like a crawling one.
     case "crawling":
-      return json(202, { status: "running", retryAfterSeconds: RUNNING_RETRY_S, message: agentTexts.running });
+      return runningResponse();
     case "failed":
       return failureResponse(job, now);
     default:
@@ -234,7 +294,15 @@ function respondFor(job: CrawlJob | null, deps: ServerDeps): Response {
   }
 }
 
+function homeUnavailable(at: number | null, now: number): Response {
+  if (at === null || !Number.isFinite(now)) return unavailable();
+  const retryAt = new Date(at);
+  return error("unavailable", agentTexts.homeUnavailable(retryAt), { retryAfterSeconds: Math.max(1, secondsUntil(at, now)), retryAt });
+}
+
 function failureResponse(job: CrawlJob, now: number): Response {
+  if (job.failure?.code === "home_unavailable") return homeUnavailable(homeRetryAt(job.failure), now);
+  if (job.failure?.code === "home_address") return fixed("crawl_error");
   const code = job.failure?.code;
   switch (code) {
     case "robots_blocked":

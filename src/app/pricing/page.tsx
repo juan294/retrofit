@@ -1,3 +1,7 @@
+import { cookies } from "next/headers";
+import { accountCookieName, expectedSession } from "@/lib/accounts/session";
+import { sha256Hex } from "@/lib/security/tokens";
+import { AccountForms } from "@/components/AccountForms";
 import type { Metadata } from "next";
 import { NotifyForm } from "@/components/NotifyForm";
 import { PageShell } from "@/components/PageShell";
@@ -26,6 +30,9 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
   const prices = deps.config.billing?.prices ?? {};
   const unpriced = Object.keys(prices).length === 0;
   const amounts = await planAmounts(deps);
+  const offers = PLANS.map(plan => isPaidPlan(plan.id) ? planOffer({ started: !free, priced: prices[plan.id] !== undefined, amount: amounts[plan.id] }) : null);
+  const token = offers.some(offer => offer?.upgrade) ? (await cookies()).get(accountCookieName(deps.config))?.value : null;
+  const binding = token ? expectedSession(sha256Hex(token)) : null;
   const fixtureOrigin = fixtureOriginOf(deps.config);
   return (
     <PageShell form="Form R-04 · Rates">
@@ -45,7 +52,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
         <section aria-label="Plans" className="fi-rate-plans">
           <ul className="fi-rate-sheets" role="list">
             {PLANS.map((plan, index) => {
-              const offer = isPaidPlan(plan.id) ? planOffer({ started: !free, priced: prices[plan.id] !== undefined, amount: amounts[plan.id] }) : null;
+              const offer = offers[index];
               return (
                 <li key={plan.id} className={plan.id === "pro" ? "fi-rate-plan fi-on-ink" : "fi-rate-plan"}>
                   <MonoLabel>Plan {String(index + 1).padStart(2, "0")}</MonoLabel>
@@ -58,7 +65,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
                   <ul className="fi-rate-features" role="list">
                     {plan.features.map((f) => <li key={f}>{FEATURE_LABELS[f]}</li>)}
                   </ul>
-                  {offer?.upgrade ? <BillingButton path="/api/billing/checkout" body={{ plan: plan.id }} label={BILLING_TEXT.upgrade(plan.name)} returnTo="/pricing" fixtureOrigin={fixtureOrigin} /> : null}
+                  {offer?.upgrade ? <AccountForms binding={binding}><BillingButton path="/api/billing/checkout" body={{ plan: plan.id }} label={BILLING_TEXT.upgrade(plan.name)} returnTo="/pricing" fixtureOrigin={fixtureOrigin} /></AccountForms> : null}
                 </li>
               );
             })}

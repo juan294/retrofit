@@ -26,7 +26,13 @@ afterEach(async () => {
 function fakeTimeContext() {
   let now = Date.parse("2026-11-15T10:00:00Z");
   const clock = () => now;
-  const store = createMemoryStore({ clock });
+  const robotsReads: string[] = [];
+  const store = createMemoryStore({
+    clock,
+    instrument(op, key) {
+      if (op === "get" && key.startsWith("robots:")) robotsReads.push(key);
+    },
+  });
   const pacer = createPacer({ store, clock, sleep: async (ms) => void (now += ms), minIntervalMs: 1000 });
   const starts: { host: string; at: number }[] = [];
   const pace = async (host: string, delay?: number, notAfter?: number) => {
@@ -34,7 +40,7 @@ function fakeTimeContext() {
     starts.push({ host, at: now });
   };
   const fetch: FetchContext = { config, store, pace, robots: createRobots({ config, store, pace, clock }) };
-  return { fetch, clock, starts, startedAt: now };
+  return { fetch, clock, starts, startedAt: now, robotsReads };
 }
 
 const gaps = (xs: { at: number }[]) => xs.slice(1).map((x, i) => x.at - (xs[i] as { at: number }).at);
@@ -71,6 +77,80 @@ describe("isPrivatePath", () => {
 });
 
 describe("crawlSite", () => {
+  it("uses one robots lookup per checked request and preserves the evidence probe and pacing", async () => {
+    const server = await serveSites(() => ({ "bakery.fixture.test": bakery }));
+    close = () => server.close();
+    const t = fakeTimeContext();
+    const origin = server.origin("bakery.fixture.test");
+    const snapshot = await crawlSite(origin, { config, fetch: t.fetch, clock: t.clock });
+    expect(server.requests.map((r) => r.path)).toEqual(["/robots.txt", "/", "/robots.txt", "/agent-manifest.json", "/llms.txt", "/sitemap.xml", "/menu", "/order", "/contact"]);
+    expect(gaps(t.starts)).toEqual(Array(8).fill(1250));
+    expect(snapshot?.probes.robots.body).toContain(`Sitemap: ${origin}/sitemap.xml`);
+    expect(t.robotsReads).toEqual(Array(8).fill(`robots:${origin}`));
+  });
+
+  it.each([
+    { status: 503, header: "10", seconds: 10 },
+    { status: 429, header: "0", seconds: 1 },
+    { status: 500, header: "Sun, 15 Nov 2026 10:00:11 GMT", seconds: 10 },
+    { status: 502, header: "Sun, 15 Nov 2026 10:00:01 GMT", seconds: 120 },
+    { status: 503, header: "172800", seconds: 172800 },
+    { status: 503, header: "999999999999999999999999", seconds: 120 },
+    { status: 503, header: "8640000000000", seconds: 120 },
+    { status: 503, header: "2027-01-01", seconds: 120 },
+    { status: 503, header: "2.5", seconds: 120 },
+    { status: 503, header: "10, 20", seconds: 120 },
+    { status: 503, header: undefined, seconds: 120 },
+  ])("rejects home $status with Retry-After $header before joining, extraction or probes", async ({ status, header, seconds }) => {
+    const headers: Record<string, string> = { "content-type": "text/html" };
+    if (header !== undefined) headers["retry-after"] = header;
+    const body = '<main>Temporary outage. Retry-After: 2<a href="/menu">Menu</a></main>';
+    const server = await serveSites(() => ({ "down.fixture.test": { ...bakery, "/": { status, headers, body } } }));
+    close = () => server.close();
+    const t = fakeTimeContext();
+    let claims = 0;
+    const hooks = { afterHome: async () => { claims++; return false; } };
+    const result = await crawlSite(server.origin("down.fixture.test"), { config, fetch: t.fetch, clock: t.clock, hooks }).catch((e: unknown) => e);
+    expect(claims).toBe(0);
+    expect(result).toMatchObject({ code: "home_unavailable", retryAt: new Date(t.startedAt + 1250 + seconds * 1000) });
+    expect(server.requests.map((r) => r.path)).toEqual(["/robots.txt", "/"]);
+  });
+
+  it("uses the status immediately when a temporary error body never finishes", async () => {
+    const server = await serveSites(() => ({ "down.fixture.test": bakery }), {
+      extraRoutes: {
+        "down.fixture.test": {
+          "/": (_req, res) => {
+            res.writeHead(503, { "content-type": "text/html", "retry-after": "9" });
+            res.write("<main>reading the body would time out");
+          },
+        },
+      },
+    });
+    close = () => server.close();
+    const t = fakeTimeContext();
+    const fetch = { ...t.fetch, config: { ...config, fetchTimeoutMs: 400 } };
+    await expect(crawlSite(server.origin("down.fixture.test"), { config, fetch, clock: t.clock })).rejects.toMatchObject({
+      code: "home_unavailable", retryAt: new Date(t.startedAt + 1250 + 9000),
+    });
+    expect(server.requests.map((r) => r.path)).toEqual(["/robots.txt", "/"]);
+  });
+
+  it("stops without contacting the site or computing a retry time if the clock fails", async () => {
+    const server = await serveSites(() => ({ "bakery.fixture.test": bakery }));
+    close = () => server.close();
+    const t = fakeTimeContext();
+    await expect(crawlSite(server.origin("bakery.fixture.test"), { config, fetch: t.fetch, clock: () => Number.NaN })).rejects.toMatchObject({ code: "unavailable" });
+    expect(t.starts).toEqual([]);
+  });
+
+  it("continues to record a successful non-HTML home as unread", async () => {
+    const site = { ...bakery, "/": { status: 200, headers: { "content-type": "image/png" } } };
+    const { snapshot } = await crawl({ "image.fixture.test": site }, "image.fixture.test");
+    expect(snapshot.pages).toEqual([]);
+    expect(snapshot.skipped).toContainEqual({ url: snapshot.finalUrl, reason: "not-html" });
+  });
+
   // Fails if probes, records or navigation pages are dropped from the snapshot.
   it("reads the bakery pages, records and probes", async () => {
     const { snapshot } = await crawl({ "bakery.fixture.test": bakery }, "bakery.fixture.test");

@@ -1,3 +1,4 @@
+import { json, report, running } from "./score-replies";
 // Retrofit's own score_site action (docs/research/score-tool-contract.md, Surface 2).
 // The module is loaded as the browser runtime loads it: an ES module whose
 // registerActions(actions) export registers definitions. fetch is stubbed at the
@@ -37,29 +38,6 @@ async function register(): Promise<Definition> {
   return recorded[0]!;
 }
 
-function report(overrides: Record<string, unknown> = {}) {
-  return {
-    status: "ready",
-    scoreVersion: "score/v2",
-    url: "https://bakery.example.com/",
-    finalUrl: "https://bakery.example.com/",
-    host: "bakery.example.com",
-    fetchedAt: "2026-11-15T10:00:00.000Z",
-    cachedUntil: "2026-11-16T10:00:00.000Z",
-    score: 53,
-    checked: 15,
-    total: 16,
-    passed: 9,
-    webmcp: "not checked",
-    summary: `Agent-readiness score 53 of 100 (${overrides.scoreVersion ?? "score/v2"}). 9 of 15 checked checks passed. 1 check was not checked.`,
-    checks: Array.from({ length: 16 }, (_, i) => ({ id: `c${i}`, group: "g", weight: 1, result: "pass", rule: "r", evidence: "e" })),
-    ...overrides,
-  };
-}
-
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-const running = () => json(202, { status: "running", retryAfterSeconds: 20, message: "The score is still running. Call again in 20 seconds with the same URL." });
 const ctx = () => ({ requestId: "t:0", signal: new AbortController().signal });
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -161,7 +139,14 @@ describe("score_site handler", () => {
 
   it("refuses a report that fails the shape check", async () => {
     const d = await register();
-    for (const bad of [report({ scoreVersion: "score/v9" }), report({ checks: [] }), report({ score: 5.5 }), report({ score: "53" })]) {
+    for (const bad of [
+      report({ scoreVersion: "score/v9" }), report({ checks: [] }), report({ score: 5.5 }), report({ score: "53" }),
+      report({ checked: 0, passed: 0, score: 100 }), report({ checked: 15 }), report({ passed: 1 }),
+      { ...report({ score: null }), score: 0 },
+      report({ host: undefined }), report({ url: undefined }), report({ finalUrl: "missing" }), report({ summary: undefined }),
+      report({ fetchedAt: "today" }), report({ cachedUntil: null }), report({ error: "unavailable" }), report({ checked: -1 }),
+      report({ score: -1 }), report({ score: 101 }), report({ checks: Array(16).fill(null) }), report({ summary: "é".repeat(8192) }),
+    ]) {
       fetchMock.mockResolvedValueOnce(json(200, bad));
       expect(await d.execute({ url: "bakery.example.com" }, ctx())).toEqual({ ok: false, status: "error", error: "unexpected_response", reason: UNEXPECTED });
     }
@@ -227,6 +212,22 @@ describe("score_site handler", () => {
     fetchMock.mockImplementationOnce(async () => json(200, report()));
     expect((await call()).status).toBe("ready");
     expect(await call()).toEqual({ ok: false, status: "running", retryAfterSeconds: 20, reason: RUNNING });
+  });
+
+  it("never contacts the server after cancellation or returns a late score", async () => {
+    const d = await register();
+    for (const before of [true, false]) {
+      const controller = new AbortController();
+      fetchMock.mockImplementation(async () => {
+        controller.abort();
+        return json(200, report());
+      });
+      if (before) controller.abort();
+      const answer = await d.execute({ url: "bakery.example.com" }, { requestId: "cancelled", signal: controller.signal });
+      expect(fetchMock).toHaveBeenCalledTimes(before ? 0 : 1);
+      expect(answer).toMatchObject({ ok: false, status: "error" });
+      expect(answer).not.toHaveProperty("report");
+    }
   });
 
   it("returns the network text when fetch fails", async () => {
@@ -303,7 +304,7 @@ describe("score_site handler", () => {
         {
           error: "crawl_error",
           reason:
-            "Retrofit could not read this site. It did not answer in time, redirected too many times or refused the connection. Ask the user to check that the address opens in a browser. If the site works only over http, call score_site once with an address that starts with http://.",
+            "Retrofit could not read this site. Check that the address opens in a browser. Ask the user for a corrected address before trying once more.",
         },
       ],
       [503, { error: "stale", retryAfterSeconds: 0 }, { error: "stale", retryAfterSeconds: 0, reason: "This score took too long. Call score_site again now with the same URL to start a new one." }],
@@ -323,10 +324,42 @@ describe("score_site handler", () => {
         { error: "daily_limit", retryAfterSeconds: 3600, reason: "Retrofit reached today's analysis limit. Tell the user to try again tomorrow (after 00:00 UTC)." },
       ],
       [503, { error: "unavailable", retryAfterSeconds: 120 }, { error: "unavailable", retryAfterSeconds: 120, reason: "Retrofit is having trouble. Tell the user to try again in a few minutes." }],
+      [503, { error: "unavailable", retryAfterSeconds: 2 }, { error: "unavailable", retryAfterSeconds: 2, reason: "Retrofit is having trouble. Tell the user to try again in a few minutes." }],
     ];
     for (const [status, body, expected] of cases) {
       fetchMock.mockResolvedValueOnce(json(status, { status: "error", message: "api text", ...body }));
       expect(await d.execute({ url: "bakery.example.com" }, ctx()), String(body.error)).toEqual({ ok: false, status: "error", ...expected });
+    }
+  });
+
+  it("relays a timed home refusal, stops, and accepts an explicit new request after the wait", async () => {
+    vi.useFakeTimers();
+    const url = "bakery.example.com/menu";
+    const retryAt = "2026-12-27T00:00:05.321Z";
+    vi.setSystemTime(Date.parse(retryAt) - 10_000);
+    const refusal = { status: "error", error: "unavailable", retryAt, retryAfterSeconds: 10, message: "do not echo" };
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(refusal), { status: 503, headers: { "Retry-After": "10" } }));
+    const d = await register();
+    expect(await d.execute({ url }, ctx())).toEqual({
+      ok: false, status: "error", error: "unavailable", retryAfterSeconds: 10,
+      reason: "The home page is temporarily unavailable. Tell the user to try again after 2026-12-27T00:00:05.321Z (in 10 seconds).",
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockResolvedValueOnce(json(200, report({ score: 62 })));
+    expect(await (await register()).execute({ url }, ctx())).toMatchObject({ ok: true, report: { score: 62 } });
+    expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(Array(2).fill("/api/score?url=bakery.example.com%2Fmenu"));
+  });
+
+  it("refuses an invalid home deadline, conflicting header or mismatched status without giving a score", async () => {
+    const d = await register();
+    const timed = { status: "error", error: "unavailable", retryAt: "2026-12-27T00:00:05.321Z", retryAfterSeconds: 10, message: "do not echo" };
+    for (const invalid of [
+      { retryAt: "soon" }, { retryAt: null }, { retryAt: "1" }, { retryAfterSeconds: undefined },
+      { retryAfterSeconds: -1 }, { retryAfterSeconds: 0 }, { retryAfterSeconds: 1.5 }, { retryAfterSeconds: 9 }, { status: "ready" },
+    ]) {
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ...timed, ...invalid }), { status: 503, headers: { "Retry-After": "10" } }));
+      expect(await d.execute({ url: "bakery.example.com" }, ctx())).toEqual({ ok: false, status: "error", error: "unexpected_response", reason: UNEXPECTED });
     }
   });
 

@@ -1,3 +1,4 @@
+import { withDefaultScheme } from "./address";
 import { countAccountSite } from "@/lib/billing/daily-sites";
 import { accountPlan, billingStarted } from "@/lib/billing/entitlements";
 import { reserveFreeAnalysis, type FreeCount } from "@/lib/billing/free-limit";
@@ -21,17 +22,10 @@ export function isSameOrigin(request: Request, config: Pick<Config, "publicOrigi
   return request.headers.get("origin") === config.publicOrigin;
 }
 
-const HAS_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
-
-/** Trims, and prefixes `https://` when the value has no scheme (score contract validation rule 3). */
-export function withDefaultScheme(raw: string): string {
-  const v = raw.trim();
-  return v === "" || HAS_SCHEME.test(v) ? v : `https://${v}`;
-}
-
 export type StartOutcome =
   | { readonly ok: true; readonly id: string }
   | { readonly ok: false; readonly status: 400 | 403 | 429; readonly code: "not_public" | "client_limit" | "daily_limit" | "free_limit" | "account_limit"; readonly message: string; readonly retryAt?: string }
+  | { readonly ok: false; readonly status: 503; readonly code: "home_unavailable"; readonly message: string; readonly retryAfterSeconds: number; readonly retryAt: string }
   /** The site's daily count is undecided: nothing was started; try again after `retryAfterSeconds`. */
   | { readonly ok: false; readonly status: 503; readonly code: "counting"; readonly message: string; readonly retryAfterSeconds: number };
 
@@ -95,18 +89,25 @@ async function startCounted(deps: ServerDeps, url: URL, o: { ownerHash: string; 
   const { accountId } = o;
   const crawl = await startCrawlJob(deps, url.origin, accountId ? { ownedOf: (hosts) => ownedOf(deps, accountId, hosts) } : {});
   if (!crawl.ok && crawl.code === "counting") return { ok: false, status: 503, code: "counting", message: visitorTexts.counting, retryAfterSeconds: COUNTING_RETRY_S };
+  if (!crawl.ok && crawl.code === "home_unavailable") {
+    const retryAfterSeconds = Math.max(1, Math.ceil((crawl.retryAt - deps.clock()) / 1000));
+    if (!Number.isFinite(retryAfterSeconds)) throw new Error("Invalid retry time");
+    return { ok: false, status: 503, code: crawl.code, message: visitorTexts.homeUnavailable, retryAt: new Date(crawl.retryAt).toISOString(), retryAfterSeconds };
+  }
   if (!crawl.ok) return { ok: false, status: 429, code: "daily_limit", message: visitorTexts.dailyLimit, retryAt: new Date(crawl.retryAt).toISOString() };
 
   // 6. A new analysis owned by this visitor (and attached to the signed-in account, if any). An
   // anonymous analysis is listed under its visitor so that sign-in can attach it, and an attached
   // one under its account (the account page offers it for a claim); a failure there costs only
   // that list, so it is logged and the analysis goes on.
-  const analysis = await createAnalysis(deps, { ownerHash: o.ownerHash, jobId: crawl.jobId, inputOrigin: url.origin, accountId: o.accountId });
+  const analysis = await createAnalysis(deps, { ownerHash: o.ownerHash, jobId: crawl.job.id, inputOrigin: url.origin, accountId: o.accountId });
   const listed = (o.accountId ? indexAccountAnalyses(deps, o.accountId, [analysis]) : indexVisitorAnalysis(deps, o.ownerHash, analysis.id)).catch((e: unknown) => {
     console.error(`${o.accountId ? "Account" : "Visitor"} analysis list failed:`, e instanceof Error ? e.name : "unknown error");
   });
 
   // 7. Start queued work (this job, when a slot is free) through waitUntil, beside the list write.
-  await Promise.all([listed, dispatchQueued(deps, invocation)]);
+  // The ID and charge are already confirmed. A missing dispatch reply cannot undo either.
+  deps.waitUntil(dispatchQueued(deps, invocation));
+  await listed;
   return { ok: true, id: analysis.id };
 }

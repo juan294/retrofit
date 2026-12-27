@@ -12,6 +12,7 @@ function VerifyForm({ label, busyLabel, secondary, children }: { label: string; 
   const [busy, setBusy] = useState(false);
   return (
     <form method="post" action="/auth/verify" onSubmit={() => setBusy(true)} className="fi-auth-verify">
+      {!secondary && <p>If interrupted, open your account to check your sign-in. Request a fresh link if this one was used.</p>}
       {children}
       <Button type="submit" disabled={busy || !hydrated} tone={secondary ? "quiet" : "primary"} display={!secondary}>
         {busy ? busyLabel : label}

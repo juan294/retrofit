@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { localizeRetry } from "./analysis/retry-time";
+import { withDefaultScheme } from "@/lib/analysis/address";
+import { retryMessage } from "./analysis/retry-time";
+import { useRetryDeadline } from "./analysis/useRetryDeadline";
 import type { RequestFailure } from "./analysis/request";
 import { SignInForm } from "./SignInForm";
 import { createStartController, type StartController, type StartState } from "./analysis/start-controller";
@@ -12,13 +14,26 @@ import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { Notice } from "./ui/Notice";
 
+/** Match the server's origin key. The server still validates every address. */
+function originOf(raw: string): string {
+  try {
+    return new URL(withDefaultScheme(raw)).origin;
+  } catch {
+    return "";
+  }
+}
+
 /**
  * The home page's address form. Before hydration the button is disabled (so is implicit submission with
  * Enter), and the form is a POST to the API, so an early click never reloads the page with the address in its URL.
  */
 export function UrlForm() {
   const router = useRouter();
-  const [error, setError] = useState<Pick<RequestFailure, "code" | "message"> | null>(null);
+  const [error, setError] = useState<RequestFailure | null>(null);
+  const [origin, setOrigin] = useState("");
+  const [refusals, setRefusals] = useState<Record<string, RequestFailure>>({});
+  const blocked = useRetryDeadline(refusals[origin]?.retryAt);
+  const shown = blocked ? refusals[origin] : error;
   const [{ busy, waiting }, setState] = useState<StartState>({ busy: false, waiting: null });
   const starts = useRef<StartController | null>(null);
   const hydrated = useHydrated();
@@ -27,7 +42,15 @@ export function UrlForm() {
   useEffect(() => {
     const controller = createStartController({
       onState: setState,
-      onResult: (r) => (r.ok ? router.push(`/r/${r.id}`) : setError({ code: r.failure.code, message: localizeRetry(r.failure.message, r.failure.retryAt) })),
+      onResult: (r, submitted) => {
+        if (r.ok) return router.push(`/r/${r.id}`);
+        const { failure } = r;
+        if (failure.code === "home_unavailable" && failure.retryAt && Date.parse(failure.retryAt) > Date.now()) {
+          setRefusals((previous) => ({ ...previous, [originOf(submitted)]: failure }));
+        } else {
+          setError(failure);
+        }
+      },
     });
     starts.current = controller;
     return () => controller.dispose();
@@ -39,6 +62,10 @@ export function UrlForm() {
     if (busy) return;
     setError(null);
     const url = String(new FormData(event.currentTarget).get("url") ?? "").trim();
+    const submitted = originOf(url);
+    setOrigin(submitted);
+    const retryAt = refusals[submitted]?.retryAt;
+    if (retryAt && Date.parse(retryAt) > Date.now()) return;
     if (!url) {
       setError({ code: "empty", message: "Paste the address of a public website." });
       return;
@@ -60,18 +87,19 @@ export function UrlForm() {
             inputMode="url"
             autoComplete="url"
             placeholder="https://example.com"
-            aria-describedby={error ? "site-url-error" : undefined}
+            onChange={(event) => setOrigin(originOf(event.currentTarget.value))}
+            aria-describedby={shown ? "site-url-error" : undefined}
           />
-          <Button type="submit" display lift {...buttonState(hydrated, busy)}>
+          <Button type="submit" display lift {...buttonState(hydrated, busy || blocked)}>
             {busy ? "Starting…" : "Score my site"}
             <span aria-hidden="true">→</span>
           </Button>
         </div>
         {/* Always mounted, so a screen reader announces the text when it appears. */}
         <p role="status">{waiting ?? ""}</p>
-        {error ? (
+        {shown ? (
           <Notice tone="action" id="site-url-error" role="alert">
-            {error.message}
+            {retryMessage(shown, blocked)}
           </Notice>
         ) : null}
       </form>

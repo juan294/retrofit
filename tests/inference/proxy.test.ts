@@ -274,7 +274,10 @@ describe("chat: refusals before any upstream call", () => {
     const cookie = await session(d);
     const res = await handleChat(chat("x".repeat(d.config.free.maxBodyBytes + 1), { cookie }), d);
     expect(res.status).toBe(400);
-    expect((await errorOf(res)).message).toContain(`larger than ${d.config.free.maxBodyBytes} bytes`);
+    const refusal = await errorOf(res);
+    expect(refusal.message).toContain(`larger than ${d.config.free.maxBodyBytes} bytes`);
+    expect(refusal.message).toContain("Ask a narrower question in a new chat");
+    expect(refusal.code).toBe("request_too_large");
     const big = { ...BODY, messages: [...(BODY.messages as unknown[]), { role: "user", content: "y".repeat(d.config.free.maxBodyBytes) }] };
     expect((await handleChat(chat(big, { cookie }), d)).status).toBe(400);
     expect(upstream).toHaveLength(0);

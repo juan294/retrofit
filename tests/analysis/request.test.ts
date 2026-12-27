@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { COUNTING_ATTEMPTS, requestAnalysis } from "@/components/analysis/request";
 import { visitorTexts } from "@/lib/analysis/texts";
 
@@ -65,14 +65,14 @@ describe("requestAnalysis (validation V04)", () => {
     expect(calls).toHaveLength(1);
   });
 
-  // Fails if a network error or a body without text throws instead of giving the general visitor text.
+  // V04. A missing reply makes confirmation unavailable. Warn that the report may still exist.
   it("returns the unavailable text when the request fails or the body is unreadable", async () => {
     const down = (async () => {
       throw new TypeError("network down");
     }) as typeof globalThis.fetch;
-    expect(await requestAnalysis("https://a.example.com", { fetch: down })).toEqual({ ok: false, failure: { code: "unavailable", message: visitorTexts.unavailable } });
+    expect(await requestAnalysis("https://a.example.com", { fetch: down })).toEqual({ ok: false, failure: { code: "unknown", message: expect.stringMatching(/could not confirm.*report/i) } });
     const garbled = (async () => new Response("not json", { status: 502 })) as typeof globalThis.fetch;
-    expect(await requestAnalysis("https://a.example.com", { fetch: garbled })).toEqual({ ok: false, failure: { code: "unavailable", message: visitorTexts.unavailable } });
+    expect(await requestAnalysis("https://a.example.com", { fetch: garbled })).toEqual({ ok: false, failure: { code: "unknown", message: expect.stringMatching(/could not confirm.*report/i) } });
   });
 
   // Review F4. Fails if an aborted start keeps retrying, or resolves with an id the page would navigate to.
@@ -97,7 +97,66 @@ describe("requestAnalysis (validation V04)", () => {
       throw new DOMException("aborted", "AbortError");
     }) as typeof globalThis.fetch;
     const r = await requestAnalysis("https://a.example.com", { fetch, signal: controller.signal });
-    expect(seen).toBe(controller.signal);
+    expect(seen?.aborted).toBe(true);
     expect(r).toEqual({ ok: false, failure: { code: "aborted", message: visitorTexts.unavailable } });
   });
+});
+
+it("never repeats a malformed or contradictory counting refusal", async () => {
+  for (const body of [
+    { error: "counting" },
+    { ...COUNTING, message: "" },
+    { ...COUNTING, id: "c".repeat(32) },
+    { ...COUNTING, status: "ready" },
+    { ...COUNTING, retryAt: "2026-12-27T14:00:00.000Z" },
+    ...[undefined, null, 0, -2, "2", 1_000_000_000].map((retryAfterSeconds) => ({ ...COUNTING, retryAfterSeconds })),
+  ]) {
+    const { fetch, calls } = scripted([{ status: 503, body }]);
+    const result = await requestAnalysis("https://pending.example.com", { fetch, sleep: async () => {} });
+    expect(result.ok).toBe(false);
+    expect(calls, JSON.stringify(body)).toHaveLength(1);
+  }
+});
+
+it("caps a caller's attempts at three even when every refusal is valid", async () => {
+  const { fetch, calls } = scripted(Array.from({ length: 5 }, () => ({ status: 503, body: COUNTING })));
+  await requestAnalysis("https://pending.example.com", { fetch, attempts: 5, sleep: async () => {} });
+  expect(calls).toHaveLength(3);
+});
+
+it("does not start again if Retry-After contradicts the counting delay", async () => {
+  let calls = 0;
+  const fetch = async () => {
+    calls++;
+    return Response.json(COUNTING, { status: 503, headers: { "Retry-After": "90" } });
+  };
+  await requestAnalysis("https://pending.example.com", { fetch, sleep: async () => {} });
+  expect(calls).toBe(1);
+});
+
+it.each([[200, "../account"], [201, "c".repeat(32)], [200, ""]])("an ambiguous start at %s with id %s stays on the form", async (status, id) => {
+  const { fetch, calls } = scripted([{ status: Number(status), body: { id } }]);
+  expect(await requestAnalysis("https://a.example", { fetch })).toMatchObject({ ok: false, failure: { code: "unknown" } });
+  expect(calls).toHaveLength(1);
+});
+
+it("a start has one 45-second budget through the last counting wait", async () => {
+  vi.useFakeTimers();
+  try {
+    const { fetch, calls } = scripted(Array(3).fill({ status: 503, body: { ...COUNTING, retryAfterSeconds: 30 } }));
+    const answer = requestAnalysis("https://a.example", { fetch });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(calls).toHaveLength(2);
+    expect(await answer).toMatchObject({ ok: false });
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps the home page's explicit refusal and retry time without another start", async () => {
+  const retryAt = "2026-12-27T00:01:00.000Z";
+  const { fetch, calls } = scripted([{ status: 503, body: { error: "home_unavailable", message: visitorTexts.homeUnavailable, retryAt, retryAfterSeconds: 30 } }]);
+  expect(await requestAnalysis("https://a.example", { fetch })).toEqual({ ok: false, failure: { code: "home_unavailable", message: visitorTexts.homeUnavailable, retryAt } });
+  expect(calls).toHaveLength(1);
 });

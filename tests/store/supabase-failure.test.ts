@@ -10,7 +10,9 @@ import { createMemoryAccountData } from "@/lib/accounts/memory";
 import { AccountDataUnavailable } from "@/lib/accounts/data";
 import { handleHealth, HEALTH_DEGRADED_MESSAGE } from "@/lib/api/health";
 import { loadConfig } from "@/lib/config";
-import { getStore } from "@/lib/server/runtime";
+import { getStore, serverClock } from "@/lib/server/runtime";
+import { setFixtureClockOffset } from "@/lib/test-fixtures/clock";
+import { startCrawlJob } from "@/lib/analysis/capacity";
 import { createMemoryStore } from "@/lib/store/memory";
 import { createSupabaseStore, StoreUnavailable } from "@/lib/store/supabase";
 import type { Store } from "@/lib/store/types";
@@ -29,12 +31,40 @@ afterEach(() => {
   errorLog.mockRestore();
 });
 
+const privateAnalysis = { version: 1, id: "secret-tail", ownerHash: "owner-secret", inputOrigin: "https://private.example.test", jobId: "job-secret", createdAt: 1, expiresAt: 2_000_000_000_000 };
+const terminalJob = { version: 2, id: privateAnalysis.jobId, inputOrigin: privateAnalysis.inputOrigin, status: "failed", step: "failed", createdAt: 1, updatedAt: 2 } as const;
+
+it("rejects malformed commit replies before confirming private registration or completion", async () => {
+  vi.stubGlobal("fetch", async () => Response.json("true"));
+  try {
+    const store = closedStore();
+    await expect(store.registerAnalysis(privateAnalysis, 600)).rejects.toThrow(StoreUnavailable);
+    await expect(store.finishCrawl(terminalJob, "token-xyz", 600)).rejects.toThrow(StoreUnavailable);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps all private job identifiers, owners and lease tokens out of outage logs", async () => {
+  const store = closedStore();
+  await expect(store.registerAnalysis(privateAnalysis, 600)).rejects.toThrow(StoreUnavailable);
+  await expect(store.finishCrawl(terminalJob, "token-xyz", 600)).rejects.toThrow(StoreUnavailable);
+  await expect(store.getPrivateJob(terminalJob.id)).rejects.toThrow(StoreUnavailable);
+  expect(logged()).toHaveLength(3);
+  for (const line of logged()) {
+    expect(line).toContain("[TABLE_FALLBACK] store");
+    expect(line).not.toMatch(/secret|xyz|example/);
+  }
+});
+
 describe("Supabase adapter on a closed port", () => {
   const ops: Array<[string, (s: Store) => Promise<unknown>]> = [
     ["get", (s) => s.get("analysis:secret-tail")],
     ["set", (s) => s.set("analysis:secret-tail", { private: "value-xyz" }, 60)],
     ["delete", (s) => s.delete("analysis:secret-tail")],
     ["putIfAbsent", (s) => s.putIfAbsent("analysis:secret-tail", { private: "value-xyz" }, 60)],
+    ["attachAnalysis", (s) => s.attachAnalysis({ id: "secret-tail", ownerHash: "secret-owner", version: 1 }, "secret-account", Date.now() + 1000)],
+    ["analysisCandidates", (s) => s.analysisCandidates("secret-account", ["secret-tail"])],
     ["compareAndSet", (s) => s.compareAndSet("analysis:secret-tail", { version: 1 }, { version: 2 }, 60)],
     ["incrementWindow", (s) => s.incrementWindow("analysis:secret-tail", 60)],
     ["acquireLease", (s) => s.acquireLease("analysis:secret-tail", 60)],
@@ -165,6 +195,27 @@ describe("getStore", () => {
   it("uses the Supabase store when SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set", async () => {
     const config = loadConfig({ SESSION_SECRET: "s".repeat(32), SUPABASE_URL: CLOSED, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY });
     await expect(getStore(config).get("probe:x")).rejects.toBeInstanceOf(StoreUnavailable);
+  });
+
+  it("uses the fixture clock for a worker lease and returns to wall time on reset", async () => {
+    const config = loadConfig({ SESSION_SECRET: "s".repeat(32), RETROFIT_TEST_FIXTURES: "1" });
+    const clock = serverClock(config);
+    const store = getStore(config);
+    for (const offset of [61 * 60_000, 0]) {
+      setFixtureClockOffset(offset);
+      try {
+        const admitted = await startCrawlJob({ store, config, clock }, `https://clock-${offset}.example.com`);
+        if (!admitted.ok) throw new Error("Missing admission");
+        const claim = await store.claimCrawl(["slot"], 60);
+        const before = clock();
+        const job = await store.startCrawl({ ...claim!, version: 1, jobTtl: 600, ttlSeconds: 60, maxAgeSeconds: 120, latestStart: before + 5000 });
+        expect(job?.leaseExpiresAt).toBeGreaterThanOrEqual(before + 60_000);
+        expect(job?.leaseExpiresAt).toBeLessThanOrEqual(clock() + 60_000);
+        await store.releaseLease("slot", claim!.token);
+      } finally {
+        setFixtureClockOffset(0);
+      }
+    }
   });
 
   // Fails if local development without Supabase stops working.

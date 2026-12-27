@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ConfirmAddressForm, ConfirmSignInForm } from "@/components/ConfirmSignInForm";
-import { createAccountSession, readAccount, readAccountByToken } from "@/lib/accounts/session";
-import { getAnalysis } from "@/lib/analysis/record";
+import { deleteAccount } from "@/lib/accounts/delete";
+import { createAccountSession, readAccount, readAccountByToken, readAccountAccess } from "@/lib/accounts/session";
+import { listAccountAnalyses } from "@/lib/analysis/account-list";
+import { analysisKey, getAnalysis } from "@/lib/analysis/record";
 import { handleAnalyze } from "@/lib/api/analyze";
 import { confirmPageState, handleConfirm } from "@/lib/api/confirm";
 import { handleSignIn, isRememberedBrowser, pendingSignIn, PENDING_TTL_S } from "@/lib/api/sign-in";
@@ -53,6 +55,57 @@ async function startAnalysis(d: TestDeps, cookie: string): Promise<string> {
 afterEach(() => vi.restoreAllMocks());
 
 describe("POST /auth/verify (the confirm page's Sign in button)", () => {
+  it("does not restore an Auth identity removed between verification and issuance", async () => {
+    const d = testDeps();
+    const { link, signIn } = await askForLink(d, "gone@example.test");
+    const auth = { ...d.auth, verifyOtp: async (...args: Parameters<typeof d.auth.verifyOtp>) => {
+      const proof = await d.auth.verifyOtp(...args);
+      if (proof.ok) await d.auth.deleteUser(proof.userId);
+      return proof;
+    } };
+    const res = await handleConfirm(confirmPost(link, signIn), { ...d, auth });
+    expect(setCookies(res)[ACCOUNT_COOKIE]).toBeUndefined();
+  });
+
+  it.each([true, false])("fresh proof after failed Auth removal only grants recovery, direct=%s", async (direct) => {
+    const clock = fakeClock();
+    const d = testDeps({ clock: clock.clock });
+    const email = "recover@example.test";
+    const first = await askForLink(d, email);
+    const stale = pendingCookie(await open(d, first.link));
+    const userId = d.fixtureAuth.userIdOf(email)!;
+    const { token } = await createAccountSession(d, { userId, email }, null, d.clock());
+    const account = (await readAccountByToken(token, d))!;
+    clock.advance(1000);
+    d.fixtureAuth.fail("deleteUser");
+    expect(await deleteAccount(d, account)).toMatchObject({ stage: "user" });
+    expect(setCookies(await proceed(d, stale))[ACCOUNT_COOKIE]).toBeUndefined();
+    expect(await readAccountAccess(token, d)).toMatchObject({ cancelled: false });
+    clock.advance(61_000);
+    const fresh = await askForLink(d, email, { visitor: VISITOR, returnTo: "/pricing" });
+    const old = await createAccountSession(d, { userId: crypto.randomUUID(), email: "other@example.test" }, null, d.clock());
+    const reply = await open(d, fresh.link, direct ? `${VISITOR}; ${fresh.signIn}; ${ACCOUNT_COOKIE}=${old.token}` : OTHER_VISITOR);
+    const res = direct ? reply : await proceed(d, pendingCookie(reply));
+    expect(res.headers.get("location")).toBe(PUBLIC_ORIGIN + "/account");
+    const replacement = valueOf(setCookies(res)[ACCOUNT_COOKIE]);
+    if (direct) expect(await readAccountByToken(old.token, d)).toBeNull();
+    else expect(await readAccountByToken(old.token, d)).not.toBeNull();
+    expect(await readAccountByToken(replacement, d)).toBeNull();
+    expect(await readAccountAccess(token, d)).toBeNull();
+    const recovery = await readAccountAccess(replacement, d);
+    expect(recovery).toMatchObject({ accountId: userId, cancelled: false });
+    expect(await d.accounts.getProfile(userId)).toBeNull();
+    d.fixtureAuth.heal();
+    if (direct) {
+      expect(await deleteAccount(d, recovery!)).toMatchObject({ stage: "deleted" });
+    } else {
+      const another = await askForLink(d, "switched@example.test");
+      const next = await open(d, another.link, `${another.signIn}; ${ACCOUNT_COOKIE}=${replacement}`);
+      expect(await readAccountByToken(valueOf(setCookies(next)[ACCOUNT_COOKIE]), d)).not.toBeNull();
+      expect(await readAccountAccess(replacement, d)).toBeNull();
+    }
+  });
+
   // Fails if a confirmed link does not sign in (cookie, session), return to the starting page, or attach the visitor's analyses.
   it("sets retrofit_account, returns to the page sign-in started from and attaches the visitor's analyses", async () => {
     const d = testDeps({ clock: fakeClock().clock });
@@ -76,6 +129,58 @@ describe("POST /auth/verify (the confirm page's Sign in button)", () => {
       expect(a?.ownerHash).toEqual(expect.any(String));
     }
     expect(await d.accounts.getProfile(account!.accountId)).not.toBeNull();
+  });
+
+  it("lists both confirmed attachments despite a failed middle read and fills the gap on a later sign-in", async () => {
+    const clock = fakeClock();
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let failedKey = "";
+    let failures = 0;
+    const d = testDeps({ clock: clock.clock, instrument(op, key) {
+      if (op === "get" && key === failedKey) {
+        failures++;
+        failedKey = "";
+        throw Object.assign(new Error(key), { name: key });
+      }
+    } });
+    await holdAllSlots(d);
+    const ids = [await startAnalysis(d, VISITOR), await startAnalysis(d, VISITOR), await startAnalysis(d, VISITOR)];
+    const foreign = await startAnalysis(d, OTHER_VISITOR);
+    const signInAgain = async () => {
+      const { link, signIn } = await askForLink(d, "recover@example.test", { visitor: VISITOR });
+      const res = await open(d, link, `${VISITOR}; ${signIn}`);
+      expect(res.headers.get("location")).toBe(`${PUBLIC_ORIGIN}/account`);
+      const session = await readAccountByToken(valueOf(setCookies(res)[ACCOUNT_COOKIE]), d);
+      expect(session?.email).toBe("recover@example.test");
+      return session!.accountId;
+    };
+    failedKey = analysisKey(ids[1]!);
+    const account = await signInAgain();
+    expect(failures).toBe(1);
+    const owners = () => Promise.all([...ids, foreign].map(async id => (await getAnalysis(d.store, id))?.accountId));
+    const listed = async () => (await listAccountAnalyses(d, account, 50)).map(entry => entry.id);
+    expect(await owners()).toEqual([account, undefined, account, undefined]);
+    expect.soft(await listed()).toEqual([ids[2], ids[0]]);
+    expect(log).toHaveBeenCalledTimes(1);
+    for (const secret of [...ids, account, sha256Hex("a".repeat(32))]) expect.soft(JSON.stringify(log.mock.calls)).not.toContain(secret);
+
+    clock.advance(61_000);
+    expect(await signInAgain()).toBe(account);
+    expect(await owners()).toEqual([account, account, account, undefined]);
+    expect(await listed()).toEqual([ids[1], ids[2], ids[0]]);
+  });
+
+  it("keeps the session and omits the visitor hash from the log when the index cannot be read", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const d = testDeps({ instrument(op, key) {
+      if (op === "get" && key.startsWith("visitor-analyses:")) throw Object.assign(new Error(key), { name: key });
+    } });
+    const { link, signIn } = await askForLink(d, "index@example.test", { visitor: VISITOR });
+    const res = await open(d, link, `${VISITOR}; ${signIn}`);
+    const session = await readAccountByToken(valueOf(setCookies(res)[ACCOUNT_COOKIE]), d);
+    expect(session?.email).toBe("index@example.test");
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(sha256Hex("a".repeat(32)));
   });
 
   // Fails if another visitor's analyses are attached, or analyses are attached for a link opened in a browser that did not ask for it.
@@ -112,7 +217,7 @@ describe("POST /auth/verify (the confirm page's Sign in button)", () => {
   it("shows the address of a link this browser did not ask for, and signs in only after Continue", async () => {
     const clock = fakeClock();
     const d = testDeps({ clock: clock.clock });
-    const old = (await createAccountSession(d, { userId: "5f1c2b8e-1d2a-4e55-9c3b-2a1b0c9d8e7f", email: "me@example.test" })).token;
+    const old = (await createAccountSession(d, { userId: "5f1c2b8e-1d2a-4e55-9c3b-2a1b0c9d8e7f", email: "me@example.test" }, null, d.clock())).token;
     for (const kind of ["none", "other address", "made up"] as const) {
       const asked = kind === "none" ? "" : kind === "made up" ? `${SIGN_IN_COOKIE}=${"0".repeat(32)}` : (await askForLink(d, "me@example.test", { visitor: VISITOR })).signIn;
       const { link } = await askForLink(d, "attacker@example.test", { visitor: OTHER_VISITOR });
@@ -370,7 +475,7 @@ describe("sign-in confirm page review repairs", () => {
   // P2-R4. Fails if signing in on a browser that already has a session leaves that older session usable.
   it("ends the browser's current session before issuing the new one", async () => {
     const d = testDeps();
-    const old = (await createAccountSession(d, { userId: "5f1c2b8e-1d2a-4e55-9c3b-2a1b0c9d8e7f", email: "previous@example.test" })).token;
+    const old = (await createAccountSession(d, { userId: "5f1c2b8e-1d2a-4e55-9c3b-2a1b0c9d8e7f", email: "previous@example.test" }, null, d.clock())).token;
     const { link, signIn } = await askForLink(d, "next@example.test", { visitor: VISITOR });
     const res = await open(d, link, `${VISITOR}; ${signIn}; ${ACCOUNT_COOKIE}=${old}`);
     expect(setCookies(res)[ACCOUNT_COOKIE]).toBeDefined();

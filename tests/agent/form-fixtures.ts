@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { load } from "cheerio";
 import { expect, vi } from "vitest";
+import { FORM_ASSETS } from "@/lib/generate/site-assets";
 
 // Cheerio supplies the inert DOM query boundary in Node. Browser specs use native
 // template parsing, labels, constraint validation and the dialog.
@@ -75,13 +76,12 @@ export async function withBridgeAssets<T>(files: "read" | "write", run: (assetUr
   const publicDir = new URL("../../public/", import.meta.url);
   const copies = [
     ["preview-assets/content-actions.js", "content-actions.js"],
-    ["site-assets/form-submit.js", "form-submit.js"],
+    ...FORM_ASSETS.filter(name => name.endsWith(".js")).map(name => ["site-assets/" + name, name]),
     ["site-assets/bridge-actions.js", "bridge/bridge-actions.js"],
   ];
   if (files === "write") {
     copies.push(
       ["runtime/actions.js", "runtime/actions.js"],
-      ["site-assets/form-dialog.js", "form-dialog.js"],
       ["site-assets/bridge-partners.js", "bridge/bridge-partners.js"],
       ["site-assets/write-window.js", "bridge/write-window.js"],
     );

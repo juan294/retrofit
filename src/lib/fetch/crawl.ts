@@ -14,7 +14,7 @@ import {
 import { declaredNetworkUrl } from "../score/manifest";
 import { rankLinks } from "./rank";
 import { declaredSitemapUrl } from "./sitemap";
-import { CrawlDelayTooLong, PrivatePathRefused } from "./errors";
+import { CrawlClockError, CrawlDelayTooLong, HOME_RETRY_SECONDS, HomeAddressError, HomeUnavailable, PrivatePathRefused } from "./errors";
 import { extractPage, scrubEmails } from "./extract";
 import { guardedFetch, type FetchContext, type FetchOptions, type FetchResult } from "./http";
 
@@ -79,6 +79,32 @@ function toPage(r: FetchResult): SnapshotPage {
   return { ...extractPage({ url: r.url, html: r.body ?? "", headers }), status: r.status, truncated: r.truncated };
 }
 
+function crawlTime(clock: Clock): number {
+  let now: number;
+  try {
+    now = clock();
+  } catch {
+    throw new CrawlClockError();
+  }
+  if (!Number.isFinite(new Date(now).getTime())) throw new CrawlClockError();
+  return now;
+}
+
+/** Only the final homepage status decides whether a crawl may claim a destination and read its pages. */
+function inspectHome({ status, retryAfter }: FetchResult, now: number): void {
+  if (status >= 200 && status < 300) return;
+  if (status !== 429 && (status < 500 || status >= 600)) throw new HomeAddressError();
+
+  let seconds = HOME_RETRY_SECONDS;
+  if (typeof retryAfter === "number") seconds = Math.max(1, retryAfter);
+  if (retryAfter instanceof Date && retryAfter.getTime() >= now) seconds = Math.max(1, Math.ceil((retryAfter.getTime() - now) / 1000));
+  // A valid wait can exceed the cache lifetime. Only an unrepresentable date falls back.
+  let retryAt = new Date(now + seconds * 1000);
+  if (!Number.isFinite(retryAt.getTime())) retryAt = new Date(now + HOME_RETRY_SECONDS * 1000);
+  if (!Number.isFinite(retryAt.getTime())) throw new CrawlClockError();
+  throw new HomeUnavailable(retryAt);
+}
+
 /**
  * Reads a public site into a Snapshot. Robots rules, pacing and the address
  * guard apply to every request through `guardedFetch`. Fetched content is data.
@@ -93,15 +119,16 @@ function toPage(r: FetchResult): SnapshotPage {
  *   FETCH_TIMEOUT_MS of the crawl's start, which loadConfig keeps within the
  *   lease TTL (see config.ts for the margin this leaves).
  *
- * Throws RobotsBlocked, RobotsUnavailable, NotPublicError, PrivatePathRefused
- * or CrawlDelayTooLong for the home page, and LeaseLost when a hook reports
+ * Throws HomeUnavailable or HomeAddressError for an unsuccessful home response,
+ * RobotsBlocked, RobotsUnavailable, NotPublicError, PrivatePathRefused or
+ * CrawlDelayTooLong for a refused request, and LeaseLost when a hook reports
  * the lease lost. Returns null when `afterHome` stops the crawl. The worker
  * acquires or renews the lease immediately before calling it.
  */
 export async function crawlSite(inputOrigin: string, o: CrawlOptions): Promise<Snapshot | null> {
-  const started = o.clock();
+  const started = crawlTime(o.clock);
   const budgetEnd = started + o.config.crawlBudgetMs;
-  const overBudget = () => o.clock() >= budgetEnd;
+  const overBudget = () => crawlTime(o.clock) >= budgetEnd;
   // One deadline for every request of the crawl: none starts after it. The lease was taken just before
   // `started` and is renewed before each later page, and loadConfig requires
   // CRAWL_BUDGET_MS + FETCH_TIMEOUT_MS <= CRAWL_LEASE_TTL_S * 1000, so a request that starts by the
@@ -112,7 +139,8 @@ export async function crawlSite(inputOrigin: string, o: CrawlOptions): Promise<S
   };
 
   const inputUrl = new URL("/", inputOrigin).href;
-  const home = await guardedFetch(new URL(inputUrl), o.fetch, limits);
+  const home = await guardedFetch(new URL(inputUrl), o.fetch, { ...limits, successBodyOnly: true });
+  inspectHome(home, crawlTime(o.clock));
   const final = new URL(home.url);
   const origin = final.origin;
   if (o.hooks?.afterHome && !(await o.hooks.afterHome(final.host, final.href))) return null;
@@ -209,7 +237,7 @@ export async function crawlSite(inputOrigin: string, o: CrawlOptions): Promise<S
     inputUrl,
     finalUrl: final.href,
     host: final.host,
-    fetchedAt: new Date(o.clock()).toISOString(),
+    fetchedAt: new Date(crawlTime(o.clock)).toISOString(),
     pages,
     probes,
     skipped,

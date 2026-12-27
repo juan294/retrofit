@@ -14,9 +14,9 @@ const contact = { ...booking, name: "send_message", kind: "contact" };
 const signup = { ...booking, name: "sign_up", kind: "signup" };
 const snapshot = {
   source: owner,
-  fetchedAt: "2026-12-08",
+  fetchedAt: "2026-12-08T00:00:00Z",
   pages: [{ url: owner + "/menu", title: "Menu", text: "Our rosemary focaccia is available at lunch." }],
-  records: { menu_items: [{ id: "focaccia", name: "Focaccia" }] },
+  records: { menu_items: [{ id: "focaccia", name: "Focaccia", type: "MenuItem", url: owner + "/menu" }] },
 };
 
 async function registerBridge(

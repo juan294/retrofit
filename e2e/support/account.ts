@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect } from "../fixtures/csp";
+import { ACCOUNT_TEXT } from "@/lib/site/account-texts";
 import { SIGN_IN_TEXT } from "@/lib/site/sign-in-texts";
 
 /** A new address per call, so specs never share an account. */
@@ -61,4 +62,21 @@ export async function signInFormState(page: Page, state: "sent" | "limit" | "err
   const message = page.locator("#sign-in-status");
   await expect(message).toBeVisible();
   return message;
+}
+
+/** The receipt is bound to the browser. Always reach the notice through the real form. */
+export async function confirmDeletion(page: Page): Promise<void> {
+  await page.getByRole("checkbox", { name: ACCOUNT_TEXT.deleteConfirm }).check();
+  await page.getByRole("button", { name: ACCOUNT_TEXT.deleteButton }).click();
+}
+
+export async function deletedNotice(page: Page): Promise<void> {
+  await signIn(page, newEmail("deleted"));
+  await confirmDeletion(page);
+  await expect(page.getByText(SIGN_IN_TEXT.deleted)).toBeVisible();
+}
+
+export async function accountFault(page: Page, target: "lists" | "deleteUser", on: boolean): Promise<void> {
+  const response = await page.request.post("/test-fixtures/outage", { data: { target, on } });
+  expect(response.status()).toBe(200);
 }

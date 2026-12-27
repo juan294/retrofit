@@ -147,6 +147,7 @@ describe("the open paths before the start", () => {
       const account = await accountCookie(d);
       const answers: number[] = [];
       ops.length = 0;
+      spy.calls.length = 0;
       const session = await handleSession(postRequest("/api/inference/session", undefined), d);
       answers.push(session.status);
       answers.push((await handleSession(postRequest("/api/inference/session", undefined, { cookie: account }), d)).status);

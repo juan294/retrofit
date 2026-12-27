@@ -1,3 +1,4 @@
+import type { AccountData } from "@/lib/accounts/data";
 import path from "node:path";
 import { isAnalysisId, readAnalysisView } from "@/lib/analysis/record";
 import { bundleFiles } from "@/lib/bundle/files";
@@ -11,6 +12,7 @@ import { GenerationFailed, generateNetwork, type GeneratedPreview, type NetworkV
 import { assetResponse, jsonResponse, respond } from "./agent-response";
 
 export interface PreviewDeps extends JobDeps {
+  readonly accounts: AccountData;
   /** Replaces the vendored validator (tests force a failure through it). */
   readonly validate?: NetworkValidator;
   /** Folder holding content-actions.js and bridge/. Defaults to public/preview-assets. */

@@ -10,6 +10,7 @@ import { expect, it } from "vitest";
 import type { AccountData, Claim } from "@/lib/accounts/data";
 import { createSupabaseAccountData } from "@/lib/accounts/supabase";
 import { sha256Hex } from "@/lib/security/tokens";
+import { createSupabaseStore } from "@/lib/store/supabase";
 import { createServiceClient } from "@/lib/supabase/client";
 import { storedSnapshotOf } from "../helpers/agent-snapshot";
 import { newAccount } from "./new-account";
@@ -23,6 +24,7 @@ const admin = createServiceClient({ url, serviceRoleKey });
 const data = (): AccountData => createSupabaseAccountData({ url, serviceRoleKey });
 
 async function claimOf(d: AccountData, accountId: string, host: string): Promise<Claim> {
+  await d.ensureProfile(accountId);
   const r = await d.createClaim(accountId, { host, method: "dns", tokenHash: sha256Hex(`${accountId}-${host}`) });
   if (r.outcome !== "created") throw new Error(r.outcome);
   return r.claim;
@@ -48,14 +50,29 @@ async function twoPublished() {
 }
 
 // Fails (40P01, AccountDataUnavailable) if account deletion locks published_sites before site_claims.
-it("account deletion and a publish of the same account never deadlock; the deletion wins or the publish finds no claim", async () => {
+it.each(["hard", "session"])("%s account deletion and a publish of the same account never deadlock", async (mode) => {
   const { a, b, owner, hosts } = await twoPublished();
+  let remove = () => a.deleteAccountData(owner);
+  if (mode === "session") {
+    const key = sha256Hex(crypto.randomUUID());
+    const now = Date.now();
+    expect(await a.issueSession(key, { accountId: owner, email: "race@example.test", createdAt: now, verifiedAt: now, replaceHash: null, replaceAccountId: null })).toBe("active");
+    const lease = await createSupabaseStore(admin).acquireLease(`billing-checkout:${owner}`, 60);
+    if (!lease) throw new Error("missing lease");
+    remove = async () => {
+      if (!await a.commitDeletion(key, { accountId: owner, lease, customerId: null, cancelled: false })) throw new Error("not deleted");
+    };
+  }
   const held = await holdPublication(hosts[1]);
-  const deletion = a.deleteAccountData(owner).then(() => "deleted", (e: Error) => e.message);
-  const deleting = await waiterOf(held.pid);
-  const refresh = publish(b, owner, hosts[0], 21).then((r) => r.outcome, (e: Error) => e.message);
-  await waiterOf(deleting);
-  await held.release();
+  const deletion = remove().then(() => "deleted", (e: Error) => e.message);
+  let refresh: Promise<string>;
+  try {
+    const deleting = await waiterOf(held.pid);
+    refresh = publish(b, owner, hosts[0], 21).then((r) => r.outcome, (e: Error) => e.message);
+    await waiterOf(deleting);
+  } finally {
+    await held.release();
+  }
   expect(await Promise.all([deletion, refresh])).toEqual(["deleted", "no_claim"]);
   for (const host of hosts) expect(await a.getPublicSite(host)).toBeNull();
   expect(await a.listPublishedSites(owner)).toEqual([]);

@@ -15,24 +15,28 @@ const ATTEMPTS = 5;
 
 /**
  * Applies `change` to the list with compare-and-set (creating it when absent),
- * so two writers never lose each other's ids. Every call also renews the
- * list's TTL to `ttlSeconds`. Returns the ids before and after the change.
+ * so two writers never lose each other's ids. Return null from `change` to
+ * skip the write and TTL renewal. Returns the ids before and after the change.
  */
 export async function updateIdList<T = string>(
   store: Store,
   key: string,
-  change: (ids: readonly T[]) => readonly T[],
+  change: (ids: readonly T[]) => readonly T[] | null,
   ttlSeconds: number,
 ): Promise<{ before: readonly T[]; after: readonly T[] }> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     let current = await store.get<IdList<T>>(key);
     if (!current) {
-      const first: IdList<T> = { version: 1, ids: change([]) };
+      const ids = change([]);
+      if (!ids) return { before: [], after: [] };
+      const first: IdList<T> = { version: 1, ids };
       const put = await store.putIfAbsent<IdList<T>>(key, first, ttlSeconds);
       if (put.created) return { before: [], after: first.ids };
       current = put.value;
     }
-    const next: IdList<T> = { version: current.version + 1, ids: change(current.ids) };
+    const ids = change(current.ids);
+    if (!ids) return { before: current.ids, after: current.ids };
+    const next: IdList<T> = { version: current.version + 1, ids };
     if (await store.compareAndSet(key, current, next, ttlSeconds)) return { before: current.ids, after: next.ids };
   }
   throw new Error(`id list ${key.split(":")[0]} kept changing`);

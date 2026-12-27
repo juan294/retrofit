@@ -2,7 +2,7 @@ import { Agent, request } from "undici";
 import type { Config } from "@/lib/config";
 import { KEPT_HEADERS, type KeptHeaders } from "@/lib/snapshot/types";
 import type { Store } from "@/lib/store/types";
-import { FetchTimeoutError, NotPublicError, PrivatePathRefused, TooManyRedirects } from "./errors";
+import { FetchTimeoutError, InvalidRedirect, NotPublicError, PrivatePathRefused, TooManyRedirects } from "./errors";
 import { guardedLookup, resolvePublic, systemResolver, type Resolver } from "./guard";
 import { validateUrl } from "./url";
 
@@ -22,10 +22,9 @@ export interface RobotsChecker {
   /**
    * Throws RobotsBlocked or RobotsUnavailable. A robots.txt request it makes
    * starts no later than `opts.notAfter` and follows no redirect to `opts.privatePath`.
+   * On permission, returns the same record's Crawl-delay in seconds, if any.
    */
-  check(url: URL, opts?: FetchOptions): Promise<void>;
-  /** The Crawl-delay (seconds) of `origin` (`URL.origin`), from its cached robots record. */
-  crawlDelay(origin: string): Promise<number | undefined>;
+  check(url: URL, opts?: FetchOptions): Promise<number | undefined>;
 }
 
 export interface FetchContext {
@@ -52,6 +51,8 @@ export interface FetchOptions {
   readonly notAfter?: number;
   /** Paths that are never requested (given URL.pathname): a matching URL or redirect target throws PrivatePathRefused before contact. */
   readonly privatePath?: (pathname: string) => boolean;
+  /** Skip non-2xx bodies when only the status and retry guidance matter. */
+  readonly successBodyOnly?: boolean;
 }
 
 export interface RawGetOptions extends FetchOptions {
@@ -65,7 +66,9 @@ export interface FetchResult {
   readonly status: number;
   /** Only content-type, x-robots-tag and access-control-allow-origin. */
   readonly headers: KeptHeaders;
-  /** Null when the content type is not HTML, text, XML or JSON. */
+  /** Transient final response metadata, as delay seconds or a date. Never part of the snapshot headers. */
+  readonly retryAfter?: number | Date;
+  /** Null for a skipped body or when the content type is not HTML, text, XML or JSON. */
   readonly body: string | null;
   /** True when the body was cut at FETCH_MAX_BYTES. */
   readonly truncated: boolean;
@@ -106,6 +109,17 @@ function headerValue(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v.join(", ") : v;
 }
 
+/** Reject duplicate fields, non-integer delays and dates that a permissive Date parser would normalize. */
+function parseRetryAfter(value: string | string[] | undefined): number | Date | undefined {
+  if (typeof value !== "string") return undefined;
+  if (/^\d+$/.test(value)) {
+    const seconds = Number(value);
+    return Number.isSafeInteger(seconds) ? seconds : undefined;
+  }
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toUTCString() === value ? date : undefined;
+}
+
 function isReadableType(contentType: string | undefined): boolean {
   if (!contentType) return false;
   const mime = (contentType.split(";")[0] ?? "").trim().toLowerCase();
@@ -127,13 +141,7 @@ function notPublicCause(e: unknown): NotPublicError | undefined {
   return undefined;
 }
 
-interface HopResult {
-  status: number;
-  location: string | undefined;
-  headers: KeptHeaders;
-  body: string | null;
-  truncated: boolean;
-}
+type HopResult = Omit<FetchResult, "url" | "redirects"> & { location: string | undefined };
 
 /** One GET within FETCH_TIMEOUT_MS: headers and body stream share the deadline. */
 async function sendOnce(url: URL, ctx: RawFetchContext, resolver: Resolver, opts: RawGetOptions): Promise<HopResult> {
@@ -159,6 +167,11 @@ async function sendOnce(url: URL, ctx: RawFetchContext, resolver: Resolver, opts
       if (v !== undefined) headers[name] = v;
     }
     const location = headerValue(res.headers.location);
+    if (opts.successBodyOnly && (res.statusCode < 200 || res.statusCode >= 300)) {
+      res.body.destroy();
+      const retryAfter = res.statusCode >= 400 ? parseRetryAfter(res.headers["retry-after"]) : undefined;
+      return { status: res.statusCode, location, headers, retryAfter, body: null, truncated: false };
+    }
     if ((REDIRECT_STATUS.has(res.statusCode) && location) || !(opts.anyContentType || isReadableType(headers["content-type"]))) {
       res.body.destroy();
       return { status: res.statusCode, location, headers, body: null, truncated: false };
@@ -199,26 +212,23 @@ async function follow(start: URL, ctx: RawFetchContext, robots: RobotsChecker | 
   for (;;) {
     if (opts.privatePath?.(current.pathname)) throw new PrivatePathRefused(current.href);
     await resolvePublic(current.hostname, ctx.config, resolver);
-    let crawlDelay: number | undefined;
-    if (robots) {
-      await robots.check(current, { notAfter: opts.notAfter, privatePath: opts.privatePath });
-      crawlDelay = await robots.crawlDelay(current.origin);
-    }
+    const crawlDelay = await robots?.check(current, { notAfter: opts.notAfter, privatePath: opts.privatePath });
     await ctx.pace(current.host, crawlDelay, opts.notAfter);
-    const hop = await sendOnce(current, ctx, resolver, opts);
-    if (REDIRECT_STATUS.has(hop.status) && hop.location) {
+    const { location, ...hop } = await sendOnce(current, ctx, resolver, opts);
+    if (REDIRECT_STATUS.has(hop.status) && location) {
       if (redirects.length >= MAX_REDIRECTS) throw new TooManyRedirects(start.href);
       let target: URL;
       try {
-        target = new URL(hop.location, current);
+        target = new URL(location, current);
       } catch {
-        throw new NotPublicError("invalid redirect target");
+        if (!robots) throw new NotPublicError("invalid redirect target");
+        throw new InvalidRedirect();
       }
       current = validateUrl(target.href, ctx.config);
       redirects.push(current.href);
       continue;
     }
-    return { url: current.href, status: hop.status, headers: hop.headers, body: hop.body, truncated: hop.truncated, redirects };
+    return { url: current.href, ...hop, redirects };
   }
 }
 

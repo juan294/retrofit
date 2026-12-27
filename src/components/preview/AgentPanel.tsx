@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { KeyPanel } from "@/components/key-panel/KeyPanel";
+import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Panel } from "@/components/ui/Surface";
 import { pageGuard } from "@/lib/preview/page-guard";
 import type { Notice as RuntimeNotice } from "@/lib/preview/notices";
-import { Preview } from "./Preview";
+import { loadRuntime, Preview } from "./Preview";
 import { useFreeSession } from "./useFreeSession";
 import { useOwnKey } from "./useOwnKey";
 
@@ -26,8 +27,13 @@ export interface AgentPanelProps {
  */
 export function AgentPanel({ basePath, label, title, network }: AgentPanelProps) {
   const { ownKey, originUrl, hasStoredKey, onConnect, onForget } = useOwnKey(basePath);
+  useEffect(() => {
+    // The local module needs no credentials. Preview reports import errors when setup is ready.
+    if (originUrl) void loadRuntime().catch(() => undefined);
+  }, [originUrl]);
   const free = useFreeSession(originUrl !== null && ownKey === null && !hasStoredKey);
-  const inference = ownKey ?? (free.status === "ready" ? free.inference : null);
+  const ready = !ownKey && free.status === "ready" ? free : null;
+  const inference = ownKey ?? ready?.inference;
   // A free-path refusal seen in chat (cap, hold, provider error) also shows as a banner with the key offer.
   const [freeNotice, setFreeNotice] = useState<string | null>(null);
   const onNotice = useCallback((n: RuntimeNotice) => n.kind === "free" && setFreeNotice(n.text), []);
@@ -50,12 +56,12 @@ export function AgentPanel({ basePath, label, title, network }: AgentPanelProps)
       {label ? <p data-testid="preview-label" className="fi-preview-label">{label}</p> : null}
       {banner ? (
         <Notice tone="action" role="status" data-testid="free-banner" className="fi-agent-notice">
-          {banner} <a href="#key-panel" className="underline">Go to Advanced</a>
+          {banner} {chatStartUnavailable ? <Button tone="quiet" onClick={free.retry}>Retry chat</Button> : null} <a href="#key-panel" className="underline">Go to Advanced</a>
         </Notice>
       ) : null}
       {guard && originUrl ? (
         <Panel raised className="fi-agent-frame">
-          {inference ? <Preview originUrl={originUrl} inference={inference} onNotice={onNotice} network={network} /> : null}
+          {inference ? <Preview originUrl={originUrl} inference={inference} startedAt={ready?.startedAt} onRetry={ready?.retry} onNotice={onNotice} network={network} /> : null}
           <KeyPanel
             guard={guard}
             onConnect={onConnect}

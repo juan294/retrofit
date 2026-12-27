@@ -1,3 +1,6 @@
+import type { Analysis } from "../analysis/record";
+import type { CrawlJob } from "../crawl/jobs";
+
 /**
  * Store contract shared by the memory adapter (tests, local development) and the
  * Supabase adapter (production, Phase 7). Every operation is async and atomic.
@@ -16,7 +19,72 @@ export interface LeasedClaim {
   readonly token: string;
 }
 
+export type CountDecision = "admitted" | "refused" | "undecided";
+
+export interface CountInput {
+  marker: string;
+  counter: string;
+  limit: number;
+  ttlSeconds: number;
+  endsAt?: number;
+  waitMs: number;
+  deadline?: number;
+}
+
+export interface CrawlAlias {
+  version: number;
+  jobId: string;
+}
+
+export interface Admission {
+  job: CrawlJob;
+  expected: CrawlAlias | null;
+  jobTtl: number;
+  aliasTtl: number;
+  queueTtl: number;
+  count: CountInput & { endsAt: number };
+}
+
+export interface CrawlStart extends LeasedClaim {
+  version: number;
+  ttlSeconds: number;
+  jobTtl: number;
+  maxAgeSeconds: number;
+  latestStart: number;
+}
+
+export const CRAWL_QUEUE = "crawl-queue";
+
+/** Metadata for the publish shortlist. Only the full record can authorize publication. */
+export interface AnalysisCandidate {
+  id: string;
+  version: number;
+  expiresAt: number;
+  host: string | null;
+  fetchedAt: string | null;
+  complete: boolean;
+}
+
 export interface Store {
+  /** Attach one live, unbound version without renewing storage. keptUntil is an absolute deadline in ms. */
+  attachAnalysis(expected: Pick<Analysis, "id" | "version" | "ownerHash">, accountId: string, keptUntil: number): Promise<boolean>;
+  analysisCandidates(accountId: string, ids: readonly string[]): Promise<AnalysisCandidate[]>;
+  /** The counter and its admitted marker commit together. */
+  countOnce(input: CountInput): Promise<CountDecision>;
+  /** Commit the daily decision, job, queue entry and input alias together. */
+  admitCrawl(input: Admission): Promise<CountDecision | "conflict">;
+  /** Reserve a slot without consuming the original queue entry. */
+  claimCrawl(leaseKeys: readonly string[], ttlSeconds: number): Promise<LeasedClaim | null>;
+  /** Transition under the exact reservation, or prove that transition after a lost reply. */
+  startCrawl(input: CrawlStart, verifyOnly?: boolean): Promise<CrawlJob | null>;
+
+  /** Register against the live public job, or upgrade a versioned pending record. */
+  registerAnalysis(analysis: Analysis, ttlSeconds: number, adopt?: boolean): Promise<Analysis | null>;
+  /** Commit the worker's terminal transition and any demanded result under the same lease. */
+  finishCrawl(next: CrawlJob, token: string, ttlSeconds: number): Promise<boolean>;
+  /** Owner-authorized read of one job or its still-live private result. */
+  getPrivateJob<S, R>(id: string): Promise<CrawlJob<S, R> | null>;
+
   get<T = unknown>(key: string): Promise<T | null>;
   set<T = unknown>(key: string, value: T, ttlSeconds: number): Promise<void>;
   delete(key: string): Promise<void>;
