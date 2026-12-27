@@ -4,6 +4,31 @@ All notable changes to Retrofit are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-27
+
+This release has six database migrations and its own [deployment order](docs/release/2026-12-27-v0.8.0-notes.md#deployment-order).
+
+### Added
+
+- A report that finishes after the visitor leaves stays available to that visitor for seven days.
+- An owner whose account deletion was interrupted by the sign-in provider can finish it from the same browser or with a new sign-in link. The privacy notice describes the cookie and the data this needs.
+- The agent panel has its own Retry when the chat cannot start. The analysis page can resume an interrupted read of the same report.
+
+### Changed
+
+- A site whose home page answers 429 or a 5xx error is no longer scored. The score API and the score action return `unavailable` (503) with `retryAt` and `retryAfterSeconds`. A home page that answers another error returns `crawl_error` (502). Both error codes existed before. An unsaved report of such a page shows the failure in place of its score.
+- A finished report that was already opened loads without status requests, and the chat on a report accepts input sooner.
+- Large catalogs return whole records to the assistant, or ask for a narrower question.
+- Daily ownership checks run once per UTC day, which can be less than 24 hours after a late verification.
+- Account forms opened before a change of account must be refreshed before they change anything.
+
+### Fixed
+
+- Deleting an account ends every one of its sessions. Before, a second session could stay signed in.
+- Forms keep the visitor's input after a lost or malformed reply, and ask them to check the result before they send again.
+- A lost reply no longer counts an analysis twice or loses its place in the queue.
+- Signing in recovers analyses that an interrupted sign-in left out of the account's list.
+
 ## [0.7.1] - 2026-12-15
 
 ### Changed
@@ -152,6 +177,7 @@ First public release, live at https://retrofit.thecreativetoken.com.
 - S3: a visitor's EU Otari key is sent to Otari's US host and gets HTTP 421; the free path is not affected.
 - S4: some vendored runtime text is below WCAG AA contrast; the runtime's action review dialog is untested in dark mode.
 
+[0.8.0]: docs/release/2026-12-27-v0.8.0-notes.md
 [0.7.1]: docs/release/2026-12-15-v0.7.1-notes.md
 [0.7.0]: docs/release/2026-12-09-v0.7.0-notes.md
 [0.6.0]: https://github.com/juan294/retrofit/releases/tag/v0.6.0

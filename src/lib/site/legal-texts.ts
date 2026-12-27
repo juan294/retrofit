@@ -1,6 +1,6 @@
 // ============================================================================
-// Juan approved the 2026-11-25 copy (parent plan, manual check 1). The deletion
-// and recovery update of 2026-12-26 awaits review. A change of
+// APPROVED BY JUAN: the 2026-11-25 copy (parent plan, manual check 1) and, on
+// 2026-12-27, the account deletion and recovery update for v0.8.0. A change of
 // either text needs a new approval before its release. They are product
 // text written from what the code stores and sends, not legal advice, and
 // they make no legal claims. Juan owns the final wording.
