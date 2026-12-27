@@ -4,13 +4,15 @@ This is the single release procedure for Retrofit. Native `rpi-release` delegate
 
 ## Present readiness
 
-Retrofit and Harbor have served v0.7.1 since 15 December 2026. Deployment `dpl_Bm2Vd52jbqVspoz348gLraktvMZC` runs merge `c647e12`. All 24 production checks and the owner checks passed. The [v0.7.1 tag and GitHub Release](https://github.com/juan294/retrofit/releases/tag/v0.7.1) point to the deployed merge. The separate bakery installation remains on v0.7.0. [Deployment record](../plans/2026-12-15-record-id-performance-notes.md#production-deployment-of-v071) · [Release notes](2026-12-15-v0.7.1-notes.md)
+Retrofit and Harbor have served v0.8.0 since 27 December 2026. Deployment `dpl_EhVnKKzfF4LR9UbG6wGMRS4Ed7o9` runs merge `42d4394`, on a database with all 17 migrations. All 24 production checks and the owner checks passed. The [v0.8.0 tag and GitHub Release](https://github.com/juan294/retrofit/releases/tag/v0.8.0) point to the deployed merge. The separate bakery installation did not change: `dpl_GHTr6bP93sbhT2gMwczNVFXBPSfE`, with a published score of 100. [Deployment record](../plans/2026-12-26-performance-and-outage-recovery-notes.md#production-deployment-of-v080) · [Release notes](2026-12-27-v0.8.0-notes.md)
+
+v0.7.1 served from 15 to 27 December 2026 at `c647e12`, deployment `dpl_Bm2Vd52jbqVspoz348gLraktvMZC`. It is the rollback target for v0.8.0. [Deployment record](../plans/2026-12-15-record-id-performance-notes.md#production-deployment-of-v071) · [Release notes](2026-12-15-v0.7.1-notes.md)
 
 v0.1.0 (2026-11-20), v0.2.0 (2026-11-22, `7aa6eb1`), v0.3.0 (2026-11-28, `a585f14`) and v0.3.1 (2026-11-28, `9efc974`, deployment `dpl_3qyUAkdyp8jD4N9ugHSAWtLyo56q`) are released; the machine-readable record is `.rpi/release-profile.json`. v0.4.0 shipped score/v2 on 2026-11-28 at `3fb6789`, deployment `dpl_BSPKNwxqEj7AhKjAjHQ2xEP1gfTN`. Each production step of a release needs Juan's authorization by name.
 
 v0.5.0 (`3c3ec98`, deployment `dpl_2a3XaJE1kCpuFtYUf7fdSxRqA7HY`) was tagged on 2026-12-09. v0.6.0 shipped the confirmed form actions and the demo sites on 2026-12-09 at `792d46a`, deployment `dpl_Gb9A51NNwCGab8LfVpDdpenc2oNt`. See [its release notes](2026-12-09-v0.6.0-notes.md) for scope, accepted known issues and the rollback target.
 
-v0.7.0 shipped the demo UI on 2026-12-09 at `cf1d37f`, deployment `dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3`, and its production evidence passed 24 cases. Its rollback target is the v0.6.0 deployment `dpl_BsMkQSMJk7vqydWWcp3JQTPK7Adr` at `792d46a`, which enabled the bakery and Harbor demo origins. The bakery serves the v0.7.0 install `dpl_Dy4XyN7FotKZtBSHdd3pn79FC5Z6` (the v0.6.0 install was `dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7`), and its saved public score is 71. [v0.7.0 release notes](2026-12-09-v0.7.0-notes.md) · [Demo deployment record](../plans/2026-12-08-agent-acts-demo-notes.md)
+v0.7.0 shipped the demo UI on 2026-12-09 at `cf1d37f`, deployment `dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3`, and its production evidence passed 24 cases. Its rollback target is the v0.6.0 deployment `dpl_BsMkQSMJk7vqydWWcp3JQTPK7Adr` at `792d46a`, which enabled the bakery and Harbor demo origins. The bakery then served the v0.7.0 install `dpl_Dy4XyN7FotKZtBSHdd3pn79FC5Z6` (the v0.6.0 install was `dpl_B3sn16JwJfDSGSiMVg3NXj78Vjr7`), with a saved public score of 71. [v0.7.0 release notes](2026-12-09-v0.7.0-notes.md) · [Demo deployment record](../plans/2026-12-08-agent-acts-demo-notes.md)
 
 Do not report a test count or coverage that the current gate run did not produce.
 

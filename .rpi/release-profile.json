@@ -179,13 +179,19 @@
         "node tools/release/analyze-evidence.mjs c647e123dce94803365b1d4146309a8d695fa362 --production .local/evidence/production/dpl_Bm2Vd52jbqVspoz348gLraktvMZC (ACCEPTED, 24 cases)"
       ],
       "rollback_deployment": "dpl_3pCFWKfDTRxgjceCpt6BvXQPQcR3"
+    },
+    {
+      "version": "v0.8.0",
+      "commit": "42d4394c800b2be22a80bfecd9cb0cb4020261cb",
+      "date": "2026-12-27",
+      "deployment": "dpl_EhVnKKzfF4LR9UbG6wGMRS4Ed7o9",
+      "release": "https://github.com/juan294/retrofit/releases/tag/v0.8.0",
+      "evidence": [
+        "docs/release/2026-12-27-v0.8.0-notes.md",
+        "docs/plans/2026-12-26-performance-and-outage-recovery-notes.md#production-deployment-of-v080",
+        "node tools/release/analyze-evidence.mjs 42d4394c800b2be22a80bfecd9cb0cb4020261cb --production .local/evidence/production/dpl_EhVnKKzfF4LR9UbG6wGMRS4Ed7o9 (ACCEPTED, 24 cases)"
+      ],
+      "rollback_deployment": "dpl_Bm2Vd52jbqVspoz348gLraktvMZC"
     }
-  ],
-  "prepared_release": {
-    "version": "v0.8.0",
-    "status": "release-candidate: Wave A gate on the local main merge",
-    "notes": "docs/release/2026-12-27-v0.8.0-notes.md",
-    "rollback_deployment": "dpl_Bm2Vd52jbqVspoz348gLraktvMZC",
-    "production_release_authorized": false
-  }
+  ]
 }

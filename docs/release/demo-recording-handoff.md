@@ -2,9 +2,9 @@
 
 Deliver one 4K master, 1:57 long, with Juan explaining the project in his own words over actual browser footage. Open on Larch & Loaf Bakery. A visitor on the Harbor tour site wants lunch after a tour. By the end, Harbor can ask the bakery about its hours and help the visitor request a table. The bakery still uses the booking form we saw in the first shot.
 
-## Production status · 15 December 2026
+## Production status · 27 December 2026
 
-Retrofit and Harbor now run [v0.7.1](../plans/2026-12-15-record-id-performance-notes.md#production-deployment-of-v071) on `dpl_Bm2Vd52jbqVspoz348gLraktvMZC`. Harbor's updated instructions tell the guide when to ask the bakery. The bakery keeps its v0.7.0 installation.
+Retrofit and Harbor now run [v0.8.0](../plans/2026-12-26-performance-and-outage-recovery-notes.md#production-deployment-of-v080) on `dpl_EhVnKKzfF4LR9UbG6wGMRS4Ed7o9`. The bakery runs `dpl_GHTr6bP93sbhT2gMwczNVFXBPSfE`, and its published score is 100. The baseline and steps below describe the recording from 9 December.
 
 ## Recording baseline · 9 December 2026
 
