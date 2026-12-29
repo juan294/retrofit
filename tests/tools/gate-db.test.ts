@@ -163,6 +163,8 @@ afterEach(() => {
 
 describe("gate-db run", () => {
   it("gate-db: a clean run starts, verifies, resets, tests, stops, verifies removal and only then writes the teardown line", () => {
+    // Warnings of a start that works stay in the log file.
+    setScenario({ startStderr: "WARN: fake deprecation" });
     const result = gate();
     expect(result.stderr).toBe("");
     expect(result.status).toBe(0);
@@ -280,6 +282,48 @@ describe("gate-db run", () => {
     expect(recover.stderr).toMatch(/supabase_rest_retrofit-gate/);
     expect(supabaseCalls("stop")).toEqual([]);
     expect(fs.existsSync(receiptPath())).toBe(true);
+  });
+
+  it("gate-db: a failed start prints the last lines of the CLI's error output, without secrets, and still disposes", () => {
+    const progress = Array.from({ length: 80 }, (_, i) => `pulling layer ${i + 1}`);
+    setScenario({
+      startExit: 1,
+      startStderr: [
+        ...progress,
+        "GOTRUE_JWT_SECRET=fake-jwt-secret",
+        "dial postgresql://postgres:fake-password@127.0.0.1:54732/postgres",
+        "bearer eyJhbGciOiJIUzI1NiJ9.e30.fake-stderr",
+        "failed to pull docker image: toomanyrequests",
+      ].join("\n"),
+    });
+    const result = gate();
+    expect(result.status).toBe(4);
+    expect(result.stderr).toContain("first failure: supabase start exited 1");
+    expect(result.stderr).toContain("    | failed to pull docker image: toomanyrequests");
+    expect(result.stderr).toContain("pulling layer 80");
+    expect(result.stderr).not.toContain("pulling layer 1\n");
+
+    const log = fs.readFileSync(logPath(), "utf8");
+    expect(log).toContain("pulling layer 1\n");
+    for (const text of [result.stdout, result.stderr, log]) {
+      expect(text).not.toMatch(/fake-jwt-secret|fake-password|eyJ/);
+    }
+    expect(gateResources()).toEqual([]);
+    expect(logLines()).toContain(MARKER);
+  });
+
+  it("gate-db: a failed start prints the error the CLI puts on stdout for agents and withholds the rest of stdout", () => {
+    const error = { _tag: "Error", error: { code: "StartConfigLoadError", message: "failed to read config: invalid value" } };
+    setScenario({ startExit: 1, startStdout: `Secret Key: fake-storage-secret\n${JSON.stringify(error)}` });
+    const result = gate();
+    expect(result.status).toBe(4);
+    const log = fs.readFileSync(logPath(), "utf8");
+    for (const text of [result.stderr, log]) {
+      expect(text).toContain("    | StartConfigLoadError: failed to read config: invalid value");
+    }
+    for (const text of [result.stdout, result.stderr, log]) {
+      expect(text).not.toMatch(/fake-storage-secret|eyJ/);
+    }
   });
 
   it("gate-db: a test failure still disposes and releases, with exit 4 and the teardown line", () => {

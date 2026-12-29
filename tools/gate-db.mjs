@@ -28,6 +28,8 @@
 // Every step is logged with a timestamp to .local/evidence/current/gate-db.log. The line
 // `GATE-DB TEARDOWN COMPLETE` is written only after the stack was stopped, its removal verified
 // and the receipt deleted. Secrets from `supabase start` and `supabase status` are never logged.
+// When `supabase start` fails, the end of its error output also goes to the console, because hosted
+// CI keeps the console and not the log file.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -42,6 +44,7 @@ const LABEL_WORKDIR = "com.supabase.cli.workdir";
 const PORTS = { first: 54730, last: 54739 };
 const DEV_PORT = /\b5472(\d)\b/g;
 const EXIT = { ok: 0, refused: 1, usage: 2, runFailed: 4, cleanupFailed: 8 };
+const START_ERROR_LINES = 60;
 const CURRENT = path.join(".local", "evidence", "current");
 const VITEST_REPORT = path.join(CURRENT, "vitest-db.json");
 const DEFAULT_COORD = path.join(os.homedir(), "Library", "Application Support", "retrofit", "gate-db");
@@ -74,7 +77,8 @@ function redact(text) {
   let out = String(text)
     .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, "[redacted]")
     .replace(/sb_(secret|publishable)_[\w-]+/g, "[redacted]")
-    .replace(/(postgres(?:ql)?:\/\/[^:\s/]+:)[^@\s]+@/g, "$1[redacted]@");
+    .replace(/(postgres(?:ql)?:\/\/[^:\s/]+:)[^@\s]+@/g, "$1[redacted]@")
+    .replace(/\b([A-Z][A-Z0-9_]*(?:SECRET|PASSWORD|TOKEN|KEY)[A-Z0-9_]*=)\S+/g, "$1[redacted]");
   for (const secret of secrets) out = out.split(secret).join("[redacted]");
   return out;
 }
@@ -99,12 +103,29 @@ function createLog(file) {
       append(`${text}\n`);
       process.stdout.write(`${text}\n`);
     },
-    output(text) {
+    output(text, { console = false } = {}) {
       // Child output, indented so every log line that is not output starts with a timestamp.
       const body = redact(text).replace(/\n$/, "");
-      if (body) append(`${body.split("\n").map((l) => `    | ${l}`).join("\n")}\n`);
+      if (!body) return;
+      const lines = `${body.split("\n").map((l) => `    | ${l}`).join("\n")}\n`;
+      append(lines);
+      if (console) process.stderr.write(lines);
     },
   };
+}
+
+// Why `supabase start` failed. The CLI writes the reason to stderr or, when it detects an agent
+// session, as one JSON line on stdout. The rest of stdout can hold keys and is never logged.
+function startError({ stdout, stderr }) {
+  const reported = stdout.split("\n").flatMap((line) => {
+    try {
+      const { _tag, error } = JSON.parse(line);
+      return _tag === "Error" && error?.message ? [`${error.code ?? "Error"}: ${error.message}`] : [];
+    } catch {
+      return [];
+    }
+  });
+  return [...stderr.split(/[\r\n]+/), ...reported].filter((line) => line.trim() !== "");
 }
 
 let currentChild = null;
@@ -561,7 +582,11 @@ async function runGateDb({ root, coordDir }) {
   }
 
   const start = interrupted ? null : await run(log, "supabase", ["start", "--workdir", gateWorkdir], { quiet: true });
-  if (start && start.code !== 0) fail(`supabase start exited ${start.code}`);
+  if (start && start.code !== 0) {
+    fail(`supabase start exited ${start.code}`);
+    const reason = startError(start).slice(-START_ERROR_LINES);
+    log.output(reason.length > 0 ? reason.join("\n") : "supabase start gave no reason", { console: true });
+  }
 
   // 5. verify, record, reset, test
   const verifyAndRecord = async (label) => {

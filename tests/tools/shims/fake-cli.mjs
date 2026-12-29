@@ -141,6 +141,8 @@ function supabase() {
       if (scenario.startAddsConsumer) state.containers.push({ id: newId(), created: now(), labels: {}, ...scenario.startAddsConsumer });
       writeState(state);
       out("Started supabase local development setup.\nservice_role key: eyJhbGciOiJIUzI1NiJ9.e30.fake-signature");
+      if (scenario.startStdout) out(scenario.startStdout);
+      if (scenario.startStderr) process.stderr.write(`${scenario.startStderr}\n`);
       return process.exit(scenario.startExit ?? 0);
     }
     case "db reset": {
