@@ -112,3 +112,7 @@ The exact gate and its analyzer result are in `.local/runs/2026-11-29-field-insp
 The first full gate at `335be29` found a 27 px Developer button after the conformance runtime loaded. The trace identified the control, and the focused test reproduced the result after waiting for it. The reference-page stylesheet gives it a 44 px target (`src/app/globals.css:2065`, `e2e/field-inspection.spec.ts:415`). Three consecutive runs passed the viewport matrix and the conformance partner check. `p4-first-gate/` in the evidence directory holds the first failure and trace.
 
 The gallery from `3b6237f` showed the public report splitting the Discoverability label at 390 px. The public score grid now reserves enough width for its group label (`src/app/globals.css:1598`). The regression failed with two text rectangles before the repair. It then passed at all four planned widths, and the published page still fit at 320 px (`e2e/field-inspection.spec.ts:384`, `e2e/phone-width.spec.ts:96`).
+
+## Owner visual review
+
+Juan accepted Field Inspection on desktop and phone on 29 December 2026, with v0.8.0 in production, and asked to close the review. This closes criteria 7 and 8 of the [plan](2026-11-26-field-inspection-ui.md) and the matching gap in `.rpi/release-profile.json`. The record rests on Juan's statement. Juan reported no findings and gave no details of the pages or phone used. The release notes up to v0.8.0 keep the status they had at publication.
