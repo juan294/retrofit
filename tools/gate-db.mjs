@@ -28,8 +28,8 @@
 // Every step is logged with a timestamp to .local/evidence/current/gate-db.log. The line
 // `GATE-DB TEARDOWN COMPLETE` is written only after the stack was stopped, its removal verified
 // and the receipt deleted. Secrets from `supabase start` and `supabase status` are never logged.
-// When `supabase start` fails, the end of its error output also goes to the console, because hosted
-// CI keeps the console and not the log file.
+// When `supabase start` or `supabase db reset` fails, the end of its error output also goes to the
+// console, because hosted CI keeps the console and not the log file.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -44,7 +44,7 @@ const LABEL_WORKDIR = "com.supabase.cli.workdir";
 const PORTS = { first: 54730, last: 54739 };
 const DEV_PORT = /\b5472(\d)\b/g;
 const EXIT = { ok: 0, refused: 1, usage: 2, runFailed: 4, cleanupFailed: 8 };
-const START_ERROR_LINES = 60;
+const SUPABASE_ERROR_LINES = 60;
 const CURRENT = path.join(".local", "evidence", "current");
 const VITEST_REPORT = path.join(CURRENT, "vitest-db.json");
 const DEFAULT_COORD = path.join(os.homedir(), "Library", "Application Support", "retrofit", "gate-db");
@@ -114,9 +114,10 @@ function createLog(file) {
   };
 }
 
-// Why `supabase start` failed. The CLI writes the reason to stderr or, when it detects an agent
-// session, as one JSON line on stdout. The rest of stdout can hold keys and is never logged.
-function startError({ stdout, stderr }) {
+// The last lines of why a supabase command failed. The CLI writes the reason to stderr or, when it
+// detects an agent session, as one JSON line on stdout. The rest of stdout can hold keys (`start`
+// prints them), so it is left out.
+function supabaseError({ stdout, stderr }) {
   const reported = stdout.split("\n").flatMap((line) => {
     try {
       const { _tag, error } = JSON.parse(line);
@@ -125,7 +126,8 @@ function startError({ stdout, stderr }) {
       return [];
     }
   });
-  return [...stderr.split(/[\r\n]+/), ...reported].filter((line) => line.trim() !== "");
+  const lines = [stderr, ...reported].join("\n").split(/[\r\n]+/).filter((line) => line.trim() !== "");
+  return lines.slice(-SUPABASE_ERROR_LINES).join("\n");
 }
 
 let currentChild = null;
@@ -507,6 +509,10 @@ async function runGateDb({ root, coordDir }) {
     if (!runFailure) runFailure = text;
     log.problem(`run failure: ${text}`);
   };
+  const failSupabase = (command, result) => {
+    fail(`${command} exited ${result.code}`);
+    log.output(supabaseError(result) || `${command} gave no reason`, { console: true });
+  };
   let interrupted = null;
   const onSignal = (signal) => {
     if (interrupted) {
@@ -582,11 +588,7 @@ async function runGateDb({ root, coordDir }) {
   }
 
   const start = interrupted ? null : await run(log, "supabase", ["start", "--workdir", gateWorkdir], { quiet: true });
-  if (start && start.code !== 0) {
-    fail(`supabase start exited ${start.code}`);
-    const reason = startError(start).slice(-START_ERROR_LINES);
-    log.output(reason.length > 0 ? reason.join("\n") : "supabase start gave no reason", { console: true });
-  }
+  if (start && start.code !== 0) failSupabase("supabase start", start);
 
   // 5. verify, record, reset, test
   const verifyAndRecord = async (label) => {
@@ -607,7 +609,7 @@ async function runGateDb({ root, coordDir }) {
     await verifyAndRecord("after start");
     if (!runFailure) {
       const reset = await run(log, "supabase", ["db", "reset", "--local", "--workdir", gateWorkdir]);
-      if (reset.code !== 0) fail(`supabase db reset exited ${reset.code}`);
+      if (reset.code !== 0) failSupabase("supabase db reset", reset);
       // A local reset recreates the database container; record the identities it left.
       await verifyAndRecord("after reset");
     }

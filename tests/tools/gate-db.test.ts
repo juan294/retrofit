@@ -326,6 +326,30 @@ describe("gate-db run", () => {
     }
   });
 
+  it("gate-db: a failed reset prints the CLI's error from both streams, without secrets, runs no tests and still disposes", () => {
+    const error = { _tag: "Error", error: { code: "DbResetError", message: 'relation "fake" does not exist\nAt statement: 2' } };
+    setScenario({
+      resetExit: 1,
+      resetStderr: [
+        ...Array.from({ length: 80 }, (_, i) => `applying migration ${i + 1}`),
+        "dial postgresql://postgres:fake-password@127.0.0.1:54732/postgres",
+      ].join("\n"),
+      resetStdout: JSON.stringify(error),
+    });
+    const result = gate();
+    expect(result.status).toBe(4);
+    expect(result.stderr).toContain("first failure: supabase db reset exited 1");
+    expect(result.stderr).toContain('    | DbResetError: relation "fake" does not exist\n    | At statement: 2\n');
+    expect(result.stderr).toContain("applying migration 80\n");
+    expect(result.stderr.split("\n").filter((l) => l.startsWith("    | "))).toHaveLength(60);
+    for (const text of [result.stdout, result.stderr, fs.readFileSync(logPath(), "utf8")]) {
+      expect(text).not.toContain("fake-password");
+    }
+    expect(calls().some((c) => c.tool === "pnpm")).toBe(false);
+    expect(gateResources()).toEqual([]);
+    expect(logLines()).toContain(MARKER);
+  });
+
   it("gate-db: a test failure still disposes and releases, with exit 4 and the teardown line", () => {
     setScenario({ vitestExit: 1 });
     const result = gate();

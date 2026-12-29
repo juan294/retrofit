@@ -146,7 +146,8 @@ function supabase() {
       return process.exit(scenario.startExit ?? 0);
     }
     case "db reset": {
-      if (scenario.resetExit) fail(scenario.resetExit, "fake reset failure");
+      if (scenario.resetStdout) out(scenario.resetStdout);
+      if (scenario.resetExit) fail(scenario.resetExit, scenario.resetStderr ?? "fake reset failure");
       const { project } = configOf(workdir);
       // Like the real CLI, a local reset recreates the database container.
       const db = state.containers.find((c) => c.name === `supabase_db_${project}`);
